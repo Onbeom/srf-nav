@@ -1,4 +1,4 @@
-#include "krosc/nodes/nav2/theta_star_planner.hpp"
+#include "krosc/nodes/nav2/planners/theta_star_planner.hpp"
 
 #include <cmath>
 #include <map>

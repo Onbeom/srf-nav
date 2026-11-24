@@ -1,4 +1,4 @@
-#include "krosc/nodes/nav2/costmap_2d_ros.hpp"
+#include "krosc/nodes/nav2/costmap/costmap_2d_ros.hpp"
 
 #include <algorithm>
 #include <cmath>

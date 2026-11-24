@@ -1,4 +1,4 @@
-#include "krosc/nodes/nav2/smac_planner_hybrid.hpp"
+#include "krosc/nodes/nav2/planners/smac_planner_hybrid.hpp"
 
 #include <cmath>
 #include <cstddef>

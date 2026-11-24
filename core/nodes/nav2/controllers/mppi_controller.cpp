@@ -1,4 +1,4 @@
-#include "krosc/nodes/nav2/mppi_controller.hpp"
+#include "krosc/nodes/nav2/controllers/mppi_controller.hpp"
 
 #include <algorithm>
 #include <cmath>

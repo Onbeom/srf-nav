@@ -1,4 +1,4 @@
-#include "krosc/nodes/nav2/regulated_pure_pursuit_controller.hpp"
+#include "krosc/nodes/nav2/controllers/regulated_pure_pursuit_controller.hpp"
 
 #include <algorithm>
 #include <cmath>

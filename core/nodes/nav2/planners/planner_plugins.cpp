@@ -1,11 +1,11 @@
-#include "krosc/nodes/nav2/planner_plugins.hpp"
+#include "krosc/nodes/nav2/planners/planner_plugins.hpp"
 
 #include <memory>
 
-#include "krosc/nodes/nav2/navfn_planner.hpp"
-#include "krosc/nodes/nav2/smac_planner_2d.hpp"
-#include "krosc/nodes/nav2/smac_planner_hybrid.hpp"
-#include "krosc/nodes/nav2/theta_star_planner.hpp"
+#include "krosc/nodes/nav2/planners/navfn_planner.hpp"
+#include "krosc/nodes/nav2/planners/smac_planner_2d.hpp"
+#include "krosc/nodes/nav2/planners/smac_planner_hybrid.hpp"
+#include "krosc/nodes/nav2/planners/theta_star_planner.hpp"
 
 namespace krosc::nodes::nav2 {
 

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "krosc/nodes/nav2/global_planner.hpp"
+#include "krosc/nodes/nav2/planners/global_planner.hpp"
 
 namespace krosc::nodes::nav2 {
 

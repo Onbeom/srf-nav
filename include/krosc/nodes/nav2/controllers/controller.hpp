@@ -14,8 +14,8 @@
 #include "krosc/msgs/nav2_msgs.hpp"
 #include "krosc/node.hpp"
 
-#include "krosc/nodes/nav2/costmap.hpp"
-#include "krosc/nodes/nav2/global_planner.hpp"
+#include "krosc/nodes/nav2/costmap/costmap.hpp"
+#include "krosc/nodes/nav2/planners/global_planner.hpp"
 
 namespace krosc::nodes::nav2 {
 

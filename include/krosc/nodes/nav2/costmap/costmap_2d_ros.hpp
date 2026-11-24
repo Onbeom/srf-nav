@@ -18,7 +18,7 @@
 #include "krosc/timer.hpp"
 #include "krosc/topic.hpp"
 
-#include "krosc/nodes/nav2/costmap.hpp"
+#include "krosc/nodes/nav2/costmap/costmap.hpp"
 
 namespace krosc::nodes::nav2 {
 

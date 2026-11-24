@@ -1,6 +1,6 @@
 #pragma once
 
-#include "krosc/nodes/nav2/controller.hpp"
+#include "krosc/nodes/nav2/controllers/controller.hpp"
 
 namespace krosc::nodes::nav2 {
 

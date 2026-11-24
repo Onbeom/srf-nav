@@ -1,4 +1,4 @@
-#include "krosc/nodes/nav2/navfn_planner.hpp"
+#include "krosc/nodes/nav2/planners/navfn_planner.hpp"
 
 #include <cmath>
 #include <map>

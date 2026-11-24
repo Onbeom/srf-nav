@@ -1,4 +1,4 @@
-#include "krosc/nodes/nav2/smac_planner_2d.hpp"
+#include "krosc/nodes/nav2/planners/smac_planner_2d.hpp"
 
 #include <cmath>
 #include <map>

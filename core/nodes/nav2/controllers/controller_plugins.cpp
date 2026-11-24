@@ -1,10 +1,10 @@
-#include "krosc/nodes/nav2/controller_plugins.hpp"
+#include "krosc/nodes/nav2/controllers/controller_plugins.hpp"
 
 #include <memory>
 
-#include "krosc/nodes/nav2/dwb_local_planner.hpp"
-#include "krosc/nodes/nav2/mppi_controller.hpp"
-#include "krosc/nodes/nav2/regulated_pure_pursuit_controller.hpp"
+#include "krosc/nodes/nav2/controllers/dwb_local_planner.hpp"
+#include "krosc/nodes/nav2/controllers/mppi_controller.hpp"
+#include "krosc/nodes/nav2/controllers/regulated_pure_pursuit_controller.hpp"
 
 namespace krosc::nodes::nav2 {
 
