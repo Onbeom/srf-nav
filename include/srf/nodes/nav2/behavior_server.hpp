@@ -5,12 +5,12 @@
 #include <mutex>
 #include <string>
 
-#include "krosc/action.hpp"
-#include "krosc/msgs/nav2_msgs.hpp"
-#include "krosc/node.hpp"
-#include "krosc/tf/tf.hpp"
+#include "srf/action.hpp"
+#include "srf/msgs/nav2_msgs.hpp"
+#include "srf/node.hpp"
+#include "srf/tf/tf.hpp"
 
-namespace krosc::nodes::nav2 {
+namespace srf::nodes::nav2 {
 
 // nav2 behavior_server 흉내: spin(제자리 회전) · backup(후진) · wait(대기).
 // cmd_vel 토픽에 직접 속도를 내고 odom으로 진행을 확인한다. bt_navigator가 controller 실패 시 부른다.
@@ -56,4 +56,4 @@ class BehaviorServer final : public Node {
       wait_action_;
 };
 
-}  // namespace krosc::nodes::nav2
+}  // namespace srf::nodes::nav2

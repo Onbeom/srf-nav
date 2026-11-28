@@ -9,12 +9,12 @@
 #include <string>
 #include <vector>
 
-#include "krosc/msgs.hpp"
-#include "krosc/node.hpp"
-#include "krosc/tf/tf.hpp"
-#include "krosc/tf/tf_ros.hpp"
+#include "srf/msgs.hpp"
+#include "srf/node.hpp"
+#include "srf/tf/tf.hpp"
+#include "srf/tf/tf_ros.hpp"
 
-namespace krosc::nodes {
+namespace srf::nodes {
 
 // nav2의 planner + controller 최소 버전:
 //   goal_pose / goal_poses 를 받아 지도(map) 위에서 A*로 경로를 만들고 pure pursuit으로 따라간다.
@@ -106,4 +106,4 @@ class Navigator final : public Node {
   std::string last_status_;
 };
 
-}  // namespace krosc::nodes
+}  // namespace srf::nodes

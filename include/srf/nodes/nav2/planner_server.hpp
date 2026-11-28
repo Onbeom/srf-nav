@@ -8,16 +8,16 @@
 #include <optional>
 #include <stdexcept>
 
-#include "krosc/action.hpp"
-#include "krosc/msgs/nav2_msgs.hpp"
-#include "krosc/node.hpp"
-#include "krosc/tf/tf.hpp"
-#include "krosc/tf/tf_ros.hpp"
+#include "srf/action.hpp"
+#include "srf/msgs/nav2_msgs.hpp"
+#include "srf/node.hpp"
+#include "srf/tf/tf.hpp"
+#include "srf/tf/tf_ros.hpp"
 
-#include "krosc/nodes/nav2/costmap/costmap_2d_ros.hpp"
-#include "krosc/nodes/nav2/planners/global_planner.hpp"
+#include "srf/nodes/nav2/costmap/costmap_2d_ros.hpp"
+#include "srf/nodes/nav2/planners/global_planner.hpp"
 
-namespace krosc::nodes::nav2 {
+namespace srf::nodes::nav2 {
 
 // nav2 planner_server 흉내: compute_path_to_pose 액션을 받아 NavPlannerPlugin 플러그인으로 계획하고
 // plan(nav_msgs/Path)을 latch로 낸다. costmap은 별도 Costmap2DROS 노드에서 읽는다.
@@ -59,4 +59,4 @@ class PlannerServer final : public Node {
       through_action_;
 };
 
-}  // namespace krosc::nodes::nav2
+}  // namespace srf::nodes::nav2

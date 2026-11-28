@@ -2,9 +2,9 @@
 
 #include <random>
 
-#include "krosc/nodes/nav2/controllers/controller.hpp"
+#include "srf/nodes/nav2/controllers/controller.hpp"
 
-namespace krosc::nodes::nav2 {
+namespace srf::nodes::nav2 {
 
 // nav2_mppi_controller::MPPIController 흉내: 지난 제어 시퀀스에 잡음을 섞은 후보를 굴려 critic 비용을 매기고,
 // exp(-비용/temperature) 가중 평균 시퀀스의 첫 명령을 낸다.
@@ -50,4 +50,4 @@ class MPPIController final : public NavControllerPlugin {
   std::vector<Velocity> control_;
 };
 
-}  // namespace krosc::nodes::nav2
+}  // namespace srf::nodes::nav2

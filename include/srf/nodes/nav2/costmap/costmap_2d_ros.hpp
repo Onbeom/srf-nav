@@ -10,17 +10,17 @@
 #include <utility>
 #include <vector>
 
-#include "krosc/msgs.hpp"
-#include "krosc/node.hpp"
-#include "krosc/parameter.hpp"
-#include "krosc/tf/tf.hpp"
-#include "krosc/tf/tf_ros.hpp"
-#include "krosc/time/timer.hpp"
-#include "krosc/topic.hpp"
+#include "srf/msgs.hpp"
+#include "srf/node.hpp"
+#include "srf/parameter.hpp"
+#include "srf/tf/tf.hpp"
+#include "srf/tf/tf_ros.hpp"
+#include "srf/time/timer.hpp"
+#include "srf/topic.hpp"
 
-#include "krosc/nodes/nav2/costmap/costmap.hpp"
+#include "srf/nodes/nav2/costmap/costmap.hpp"
 
-namespace krosc::nodes::nav2 {
+namespace srf::nodes::nav2 {
 
 // nav2_costmap_2d::Costmap2DROS 흉내.
 //   플러그인 레이어(static/obstacle/inflation)를 겹쳐 costmap을 만들고 "<name>/costmap"(OccupancyGrid, latch)으로 낸다.
@@ -75,4 +75,4 @@ class Costmap2DROS final : public Node {
   Timer update_timer_;
 };
 
-}  // namespace krosc::nodes::nav2
+}  // namespace srf::nodes::nav2

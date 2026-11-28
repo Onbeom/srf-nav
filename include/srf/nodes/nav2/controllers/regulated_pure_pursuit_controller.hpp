@@ -1,8 +1,8 @@
 #pragma once
 
-#include "krosc/nodes/nav2/controllers/controller.hpp"
+#include "srf/nodes/nav2/controllers/controller.hpp"
 
-namespace krosc::nodes::nav2 {
+namespace srf::nodes::nav2 {
 
 // nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController 흉내:
 // 경로 위 lookahead 거리의 점(carrot)으로 가는 원호의 곡률로 회전 속도를 정하고, 급커브/목표 근처에서 앞 속도를 줄인다.
@@ -40,4 +40,4 @@ class RegulatedPurePursuitController final : public NavControllerPlugin {
   std::vector<Pose2> carrot_;
 };
 
-}  // namespace krosc::nodes::nav2
+}  // namespace srf::nodes::nav2

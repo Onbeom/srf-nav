@@ -11,13 +11,13 @@
 #include <utility>
 #include <vector>
 
-#include "krosc/msgs/nav2_msgs.hpp"
-#include "krosc/node.hpp"
+#include "srf/msgs/nav2_msgs.hpp"
+#include "srf/node.hpp"
 
-#include "krosc/nodes/nav2/costmap/costmap.hpp"
-#include "krosc/nodes/nav2/planners/global_planner.hpp"
+#include "srf/nodes/nav2/costmap/costmap.hpp"
+#include "srf/nodes/nav2/planners/global_planner.hpp"
 
-namespace krosc::nodes::nav2 {
+namespace srf::nodes::nav2 {
 
 struct Velocity {
   double linear = 0.0;
@@ -143,4 +143,4 @@ inline const ControllerRegistry& builtin_controller_registry() {
   return registry;
 }
 
-}  // namespace krosc::nodes::nav2
+}  // namespace srf::nodes::nav2

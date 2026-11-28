@@ -14,12 +14,12 @@
 #include <utility>
 #include <vector>
 
-#include "krosc/msgs/nav2_msgs.hpp"
-#include "krosc/node.hpp"
+#include "srf/msgs/nav2_msgs.hpp"
+#include "srf/node.hpp"
 
-#include "krosc/nodes/nav2/costmap/costmap.hpp"
+#include "srf/nodes/nav2/costmap/costmap.hpp"
 
-namespace krosc::nodes::nav2 {
+namespace srf::nodes::nav2 {
 
 struct Pose2 {
   double x = 0.0;
@@ -231,4 +231,4 @@ class PlannerRegistry {
 // 플러그인 cpp에서 명시적으로 등록한다 (정적 라이브러리 링커가 registrar를 버리지 않게).
 PlannerRegistry builtin_planners();
 
-}  // namespace krosc::nodes::nav2
+}  // namespace srf::nodes::nav2

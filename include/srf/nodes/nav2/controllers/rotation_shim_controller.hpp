@@ -4,9 +4,9 @@
 #include <string>
 #include <vector>
 
-#include "krosc/nodes/nav2/controllers/controller.hpp"
+#include "srf/nodes/nav2/controllers/controller.hpp"
 
-namespace krosc::nodes::nav2 {
+namespace srf::nodes::nav2 {
 
 // nav2_rotation_shim_controller 흉내: 새 경로의 초기 방향과 로봇 yaw 차이가 크면
 // 제자리에서 돌고(회전 중에는 선속도 0), threshold 안이면 primary controller(RPP 기본)에 넘긴다.
@@ -51,4 +51,4 @@ class RotationShimController final : public NavControllerPlugin {
   double last_angular_vel_ = 0.0;
 };
 
-}  // namespace krosc::nodes::nav2
+}  // namespace srf::nodes::nav2

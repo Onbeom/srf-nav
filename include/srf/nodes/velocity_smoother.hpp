@@ -4,13 +4,13 @@
 #include <mutex>
 #include <string>
 
-#include "krosc/msgs.hpp"
-#include "krosc/node.hpp"
-#include "krosc/parameter.hpp"
-#include "krosc/time/timer.hpp"
-#include "krosc/topic.hpp"
+#include "srf/msgs.hpp"
+#include "srf/node.hpp"
+#include "srf/parameter.hpp"
+#include "srf/time/timer.hpp"
+#include "srf/topic.hpp"
 
-namespace krosc::nodes {
+namespace srf::nodes {
 
 // nav2 velocity_smoother의 최소 버전.
 // cmd_vel 입력을 가속도 한계로 부드럽게 만들고 cmd_vel_out으로 낸다.
@@ -44,4 +44,4 @@ class VelocitySmoother final : public Node {
   Timer timer_;
 };
 
-}  // namespace krosc::nodes
+}  // namespace srf::nodes

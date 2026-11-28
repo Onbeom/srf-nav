@@ -9,13 +9,13 @@
 #include <thread>
 #include <vector>
 
-#include "krosc/action.hpp"
-#include "krosc/msgs/nav2_msgs.hpp"
-#include "krosc/node.hpp"
-#include "krosc/tf/tf.hpp"
-#include "krosc/tf/tf_ros.hpp"
+#include "srf/action.hpp"
+#include "srf/msgs/nav2_msgs.hpp"
+#include "srf/node.hpp"
+#include "srf/tf/tf.hpp"
+#include "srf/tf/tf_ros.hpp"
 
-namespace krosc::nodes::nav2 {
+namespace srf::nodes::nav2 {
 
 // nav2 bt_navigator 흉내: navigate_to_pose / navigate_through_poses 액션을 받아
 // planner_server로 계획하고 controller_server로 따라가게 한다. 두 액션 모두 nav2 표준 인터페이스다.
@@ -103,4 +103,4 @@ class BtNavigator final : public Node {
   std::string last_status_;
 };
 
-}  // namespace krosc::nodes::nav2
+}  // namespace srf::nodes::nav2

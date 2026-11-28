@@ -10,17 +10,17 @@
 #include <string>
 #include <vector>
 
-#include "krosc/action.hpp"
-#include "krosc/msgs/nav2_msgs.hpp"
-#include "krosc/node.hpp"
-#include "krosc/tf/tf.hpp"
-#include "krosc/tf/tf_ros.hpp"
-#include "krosc/time/timer.hpp"
+#include "srf/action.hpp"
+#include "srf/msgs/nav2_msgs.hpp"
+#include "srf/node.hpp"
+#include "srf/tf/tf.hpp"
+#include "srf/tf/tf_ros.hpp"
+#include "srf/time/timer.hpp"
 
-#include "krosc/nodes/nav2/controllers/controller.hpp"
-#include "krosc/nodes/nav2/costmap/costmap_2d_ros.hpp"
+#include "srf/nodes/nav2/controllers/controller.hpp"
+#include "srf/nodes/nav2/costmap/costmap_2d_ros.hpp"
 
-namespace krosc::nodes::nav2 {
+namespace srf::nodes::nav2 {
 
 // nav2 controller_server 흉내: follow_path 액션으로 경로를 받아 controller_frequency마다 cmd_vel을 낸다.
 // local_costmap(Costmap2DROS)은 별도 노드에서 받는다. 경로가 새로 오면 진행 중인 goal은 물러난다.
@@ -93,4 +93,4 @@ class ControllerServer final : public Node {
       action_;
 };
 
-}  // namespace krosc::nodes::nav2
+}  // namespace srf::nodes::nav2

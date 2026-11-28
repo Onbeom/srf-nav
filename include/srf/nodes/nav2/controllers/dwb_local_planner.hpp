@@ -1,8 +1,8 @@
 #pragma once
 
-#include "krosc/nodes/nav2/controllers/controller.hpp"
+#include "srf/nodes/nav2/controllers/controller.hpp"
 
-namespace krosc::nodes::nav2 {
+namespace srf::nodes::nav2 {
 
 // dwb_core::DWBLocalPlanner 흉내 (DWA 계열): 가속 한계 안의 (v, w) 표본을 sim_time 동안 굴려 critic 점수의 합이 가장 낮은 것을 고른다.
 class DWBLocalPlanner final : public NavControllerPlugin {
@@ -38,4 +38,4 @@ class DWBLocalPlanner final : public NavControllerPlugin {
   Parameter<double> goal_align_forward_;
 };
 
-}  // namespace krosc::nodes::nav2
+}  // namespace srf::nodes::nav2

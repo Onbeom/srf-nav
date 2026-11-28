@@ -1,8 +1,8 @@
 #pragma once
 
-#include "krosc/nodes/nav2/planners/global_planner.hpp"
+#include "srf/nodes/nav2/planners/global_planner.hpp"
 
-namespace krosc::nodes::nav2 {
+namespace srf::nodes::nav2 {
 
 class SmacPlannerHybrid final : public NavPlannerPlugin {
  public:
@@ -25,4 +25,4 @@ class SmacPlannerHybrid final : public NavPlannerPlugin {
   int expanded_ = 0;
 };
 
-}  // namespace krosc::nodes::nav2
+}  // namespace srf::nodes::nav2

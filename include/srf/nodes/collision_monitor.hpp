@@ -8,13 +8,13 @@
 #include <utility>
 #include <vector>
 
-#include "krosc/msgs.hpp"
-#include "krosc/node.hpp"
-#include "krosc/parameter.hpp"
-#include "krosc/tf/tf.hpp"
-#include "krosc/tf/tf_ros.hpp"
+#include "srf/msgs.hpp"
+#include "srf/node.hpp"
+#include "srf/parameter.hpp"
+#include "srf/tf/tf.hpp"
+#include "srf/tf/tf_ros.hpp"
 
-namespace krosc::nodes {
+namespace srf::nodes {
 
 // nav2 collision_monitor의 C++ 최소 버전.
 //   cmd_vel_in을 라이다 점 + 로봇 주변 polygon/circle로 검사해 cmd_vel_out으로 낸다.
@@ -92,4 +92,4 @@ class CollisionMonitor final : public Node {
   Subscription<msgs::Twist> teleop_subscription_;
 };
 
-}  // namespace krosc::nodes
+}  // namespace srf::nodes

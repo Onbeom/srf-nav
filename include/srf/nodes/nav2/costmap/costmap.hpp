@@ -5,9 +5,9 @@
 #include <utility>
 #include <vector>
 
-#include "krosc/msgs.hpp"
+#include "srf/msgs.hpp"
 
-namespace krosc::nodes::nav2 {
+namespace srf::nodes::nav2 {
 
 // nav2_costmap_2d의 Costmap2D 흉내: 칸마다 0~255 비용.
 inline constexpr std::uint8_t FREE_SPACE = 0;
@@ -43,4 +43,4 @@ class Costmap {
   std::vector<std::uint8_t> costs;
 };
 
-}  // namespace krosc::nodes::nav2
+}  // namespace srf::nodes::nav2
