@@ -22,5 +22,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- One-step build: srf-engine is fetched from GitHub when it is not next to the repo (`SRF_ENGINE_GIT_TAG`, default `main`); README quick start in one command line.
 - Flat public layout: the path is the library is the namespace. Headers moved from `srf/nodes/nav2/…` and `srf/nodes/{navigator,velocity_smoother,collision_monitor}.hpp` to `srf/nav/…` (`costmap/`, `planners/`, `controllers/` kept as sub-folders), sources from `src/nodes/…` to `src/…`; the messages are `srf/nav/msgs.hpp` and `srf/nav/map_srv.hpp` (were `srf/msgs/nav2_msgs.hpp`, `nav2_srv.hpp` in the engine), the map nodes `srf/nav/map_*.hpp`, the explorer `srf/nav/explore/frontier_explorer.hpp`.
 - Namespaces `srf::nodes::nav2`, `srf::nodes` (for these nodes) and `srf::msgs::nav2` became `srf::nav`. Class, message, action, service and topic names are unchanged (they mirror Nav2), and so is the wire format.

@@ -50,6 +50,15 @@ All names are global (no node-name prefix; one nav2 stack per `Context`).
 
 A typical velocity chain: nav2 / navigator → `cmd_vel_nav` → `twist_mux` (srf-engine) → `velocity_smoother` → `collision_monitor` → `cmd_vel` → wheel controller. See [docs/nav2/README.md](docs/nav2/README.md) for the full data flow.
 
+## Quick start
+
+One command line — srf-engine is taken from a checkout next to this repo (`-DSRF_ENGINE_DIR=…`) or, when there is none, fetched from GitHub on the first configure (`-DSRF_ENGINE_GIT_TAG=main`).
+
+```bash
+git clone https://github.com/dooboostore-robotics/srf-nav.git && cd srf-nav
+cmake -S . -B build && cmake --build build -j && ctest --test-dir build
+```
+
 ## Requirements
 
 - C++20, CMake ≥ 3.25, Linux or macOS
@@ -57,7 +66,16 @@ A typical velocity chain: nav2 / navigator → `cmd_vel_nav` → `twist_mux` (sr
 
 ## Use it in your srf project
 
-Add it next to srf-engine (for example as a git submodule) and pull it in after the engine:
+With CMake's FetchContent — nothing to clone by hand (srf-engine comes along unless your project already has `srf::core`):
+
+```cmake
+include(FetchContent)
+FetchContent_Declare(srf_nav GIT_REPOSITORY https://github.com/dooboostore-robotics/srf-nav.git GIT_TAG main)
+FetchContent_MakeAvailable(srf_nav)
+target_link_libraries(my_robot PRIVATE srf::nav)
+```
+
+Or as a git submodule next to srf-engine (what [srf-examples](https://github.com/dooboostore-robotics/srf-examples) does):
 
 ```bash
 git submodule add https://github.com/dooboostore-robotics/srf-nav.git srf-nav
@@ -108,7 +126,7 @@ This repo's own `CMakeLists.txt` also ends with `add_subdirectory(viz)`. Example
 ## Build and test on its own
 
 ```bash
-cmake -S . -B build          # finds srf-engine next to this repo, or -DSRF_ENGINE_DIR=/path/to/srf-engine
+cmake -S . -B build          # srf-engine: next to this repo, -DSRF_ENGINE_DIR=/path, or fetched from GitHub (-DSRF_ENGINE_GIT_TAG=main)
 cmake --build build -j
 ctest --test-dir build       # srf_nav_tests (stack, plugins, codecs, map nodes, exploration)
 ./build/srf_nav2_bench       # planner / controller performance
