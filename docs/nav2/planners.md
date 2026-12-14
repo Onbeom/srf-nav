@@ -117,7 +117,7 @@ flowchart LR
 ## Example
 
 ```cpp
-srf::nav::PlannerServer planner(
+srf_nav::PlannerServer planner(
     context, *global, "planner_server",
     {{"planner_plugins", std::vector<std::string>{"GridBased", "Hybrid"}},
      {"GridBased.plugin", std::string("nav2_navfn_planner::NavfnPlanner")},
@@ -131,18 +131,18 @@ srf::nav::PlannerServer planner(
 ## Writing your own
 
 ```cpp
-class StraightLine final : public srf::nav::NavPlannerPlugin {
+class StraightLine final : public srf_nav::NavPlannerPlugin {
  public:
-  std::vector<std::pair<double, double>> create_plan(const srf::nav::Costmap& costmap,
-                                                     const srf::nav::Pose2& start,
-                                                     const srf::nav::Pose2& goal) override {
+  std::vector<std::pair<double, double>> create_plan(const srf_nav::Costmap& costmap,
+                                                     const srf_nav::Pose2& start,
+                                                     const srf_nav::Pose2& goal) override {
     // on failure, throw PlannerError(ComputePathToPoseResult::NO_VALID_PATH, "...")
     return {{start.x, start.y}, {goal.x, goal.y}};
   }
   std::string type() const override { return "my_pkg::StraightLine"; }
 };
 
-auto registry = srf::nav::builtin_planners();
+auto registry = srf_nav::builtin_planners();
 registry.add("my_pkg::StraightLine", [] { return std::make_unique<StraightLine>(); });
 // PlannerServer(context, global, name, params, registry)
 ```
@@ -169,5 +169,5 @@ If you need parameters, override `configure(Node& node, const std::string& name)
 
 ## Source locations
 
-- [`include/srf/nav/planners/`](../../include/srf/nav/planners/) — `global_planner.hpp` (base, registry, common helpers) and each plugin header
+- [`include/srf_nav/planners/`](../../include/srf_nav/planners/) — `global_planner.hpp` (base, registry, common helpers) and each plugin header
 - [`src/planners/`](../../src/planners/) — implementations, `planner_plugins.cpp` (default registry)

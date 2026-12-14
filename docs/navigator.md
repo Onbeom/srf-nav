@@ -116,17 +116,17 @@ An empty `goal_poses` (0 poses) clears the goals and stops ("no goals").
 ## Example
 
 ```cpp
-#include "srf/nav/navigator.hpp"
+#include "srf_nav/navigator.hpp"
 
-nodes.push_back(std::make_unique<srf::nav::Navigator>(
+nodes.push_back(std::make_unique<srf_nav::Navigator>(
     context, "navigator",
-    std::map<std::string, srf::ParamValue>{{"vx_max", 0.3}, {"inflation", 0.3}}));
+    std::map<std::string, srf_engine::ParamValue>{{"vx_max", 0.3}, {"inflation", 0.3}}));
 
 // Send a goal from another node
-srf::msgs::PoseStamped goal;
+srf_engine::msgs::PoseStamped goal;
 goal.header.frame_id = "map";
 goal.pose.position = {2.0, 1.0, 0.0};
-goal.pose.orientation = srf::tfmath::from_yaw(1.57);
+goal.pose.orientation = srf_engine::tfmath::from_yaw(1.57);
 publish("goal_pose", goal);
 ```
 
@@ -153,5 +153,5 @@ State: `navigator.active()`, `path_size()`.
 
 ## Source locations
 
-- [`include/srf/nav/navigator.hpp`](../include/srf/nav/navigator.hpp)
+- [`include/srf_nav/navigator.hpp`](../include/srf_nav/navigator.hpp)
 - [`src/navigator.cpp`](../src/navigator.cpp)

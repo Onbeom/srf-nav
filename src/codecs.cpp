@@ -254,7 +254,7 @@ void register_action_codecs() {
     }
     return std::any(std::move(result));
   };
-  net::register_action_codec(std::move(compute_path_through_poses));
+  srf_engine::net::register_action_codec(std::move(compute_path_through_poses));
 
   ActionCodec navigate_through_poses;
   navigate_through_poses.name = srf_nav::NAVIGATE_THROUGH_POSES_ACTION;
@@ -326,29 +326,29 @@ void register_action_codecs() {
     }
     return std::any(std::move(result));
   };
-  net::register_action_codec(std::move(navigate_through_poses));
+  srf_engine::net::register_action_codec(std::move(navigate_through_poses));
 }
 
 void register_map_service_codecs() {
-  net::register_rpc_codec<srf_nav::LoadMapRequest>(
+  srf_engine::net::register_rpc_codec<srf_nav::LoadMapRequest>(
       "nav2_msgs/srv/LoadMap_Request",
-      [](net::RpcWriter& w, const srf_nav::LoadMapRequest& value) { w.str(value.map_url); },
-      [](net::RpcReader& r, srf_nav::LoadMapRequest& value) {
+      [](srf_engine::net::RpcWriter& w, const srf_nav::LoadMapRequest& value) { w.str(value.map_url); },
+      [](srf_engine::net::RpcReader& r, srf_nav::LoadMapRequest& value) {
         value.map_url = r.str();
         return true;
       });
-  net::register_rpc_codec<srf_nav::LoadMapResponse>(
+  srf_engine::net::register_rpc_codec<srf_nav::LoadMapResponse>(
       "nav2_msgs/srv/LoadMap_Response",
-      [](net::RpcWriter& w, const srf_nav::LoadMapResponse& value) {
+      [](srf_engine::net::RpcWriter& w, const srf_nav::LoadMapResponse& value) {
         w.u8(static_cast<std::uint8_t>(value.result));
       },
-      [](net::RpcReader& r, srf_nav::LoadMapResponse& value) {
+      [](srf_engine::net::RpcReader& r, srf_nav::LoadMapResponse& value) {
         value.result = r.u8();
         return true;
       });
-  net::register_rpc_codec<srf_nav::SaveMapRequest>(
+  srf_engine::net::register_rpc_codec<srf_nav::SaveMapRequest>(
       "nav2_msgs/srv/SaveMap_Request",
-      [](net::RpcWriter& w, const srf_nav::SaveMapRequest& value) {
+      [](srf_engine::net::RpcWriter& w, const srf_nav::SaveMapRequest& value) {
         w.str(value.map_topic);
         w.str(value.map_url);
         w.str(value.image_format);
@@ -356,7 +356,7 @@ void register_map_service_codecs() {
         w.f64(value.free_thresh);
         w.f64(value.occupied_thresh);
       },
-      [](net::RpcReader& r, srf_nav::SaveMapRequest& value) {
+      [](srf_engine::net::RpcReader& r, srf_nav::SaveMapRequest& value) {
         value.map_topic = r.str();
         value.map_url = r.str();
         value.image_format = r.str();
@@ -365,29 +365,29 @@ void register_map_service_codecs() {
         value.occupied_thresh = r.f64();
         return true;
       });
-  net::register_rpc_codec<srf_nav::SaveMapResponse>(
+  srf_engine::net::register_rpc_codec<srf_nav::SaveMapResponse>(
       "nav2_msgs/srv/SaveMap_Response",
-      [](net::RpcWriter& w, const srf_nav::SaveMapResponse& value) {
+      [](srf_engine::net::RpcWriter& w, const srf_nav::SaveMapResponse& value) {
         w.u8(value.result ? 1U : 0U);
       },
-      [](net::RpcReader& r, srf_nav::SaveMapResponse& value) {
+      [](srf_engine::net::RpcReader& r, srf_nav::SaveMapResponse& value) {
         value.result = r.u8() != 0;
         return true;
       });
-  net::register_rpc_codec<srf_nav::DeleteMapRequest>(
+  srf_engine::net::register_rpc_codec<srf_nav::DeleteMapRequest>(
       "nav2_msgs/srv/DeleteMap_Request",
-      [](net::RpcWriter& w, const srf_nav::DeleteMapRequest& value) { w.str(value.map_url); },
-      [](net::RpcReader& r, srf_nav::DeleteMapRequest& value) {
+      [](srf_engine::net::RpcWriter& w, const srf_nav::DeleteMapRequest& value) { w.str(value.map_url); },
+      [](srf_engine::net::RpcReader& r, srf_nav::DeleteMapRequest& value) {
         value.map_url = r.str();
         return true;
       });
-  net::register_rpc_codec<srf_nav::DeleteMapResponse>(
+  srf_engine::net::register_rpc_codec<srf_nav::DeleteMapResponse>(
       "nav2_msgs/srv/DeleteMap_Response",
-      [](net::RpcWriter& w, const srf_nav::DeleteMapResponse& value) {
+      [](srf_engine::net::RpcWriter& w, const srf_nav::DeleteMapResponse& value) {
         w.u8(value.result ? 1U : 0U);
         w.str(value.message);
       },
-      [](net::RpcReader& r, srf_nav::DeleteMapResponse& value) {
+      [](srf_engine::net::RpcReader& r, srf_nav::DeleteMapResponse& value) {
         value.result = r.u8() != 0;
         value.message = r.str();
         return true;

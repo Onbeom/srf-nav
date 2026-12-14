@@ -113,11 +113,11 @@ Per source: `<source>.topic` (string, default: the source name).
 ## Example
 
 ```cpp
-#include "srf/nav/collision_monitor.hpp"
+#include "srf_nav/collision_monitor.hpp"
 
-nodes.push_back(std::make_unique<srf::nav::CollisionMonitor>(
+nodes.push_back(std::make_unique<srf_nav::CollisionMonitor>(
     context, "collision_monitor",
-    std::map<std::string, srf::ParamValue>{
+    std::map<std::string, srf_engine::ParamValue>{
         {"cmd_vel_in_topic", std::string("cmd_vel_smoothed")},
         {"polygons", std::vector<std::string>{"PolygonStop", "Around"}},
         {"Around.type", std::string("circle")},
@@ -153,5 +153,5 @@ To turn it off/on at runtime, change `enabled` via `collision_monitor/set_parame
 
 ## Source locations
 
-- [`include/srf/nav/collision_monitor.hpp`](../include/srf/nav/collision_monitor.hpp)
+- [`include/srf_nav/collision_monitor.hpp`](../include/srf_nav/collision_monitor.hpp)
 - [`src/collision_monitor.cpp`](../src/collision_monitor.cpp)

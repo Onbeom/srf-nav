@@ -153,9 +153,9 @@ Saves write to a temporary file (`.tmp`) and rename it — if power is lost mid-
 
 | Name | Request → Response |
 |---|---|
-| `<node_name>/load_map` | `srf::nav::LoadMapRequest{map_url=name}` → `srf::nav::LoadMapResponse{result}` |
-| `<node_name>/save_map` | `srf::nav::SaveMapRequest{map_url=name, …}` → `srf::nav::SaveMapResponse{result}` |
-| `<node_name>/delete_map` | `srf::nav::DeleteMapRequest{map_url=name}` → `srf::nav::DeleteMapResponse{result, message}` |
+| `<node_name>/load_map` | `srf_nav::LoadMapRequest{map_url=name}` → `srf_nav::LoadMapResponse{result}` |
+| `<node_name>/save_map` | `srf_nav::SaveMapRequest{map_url=name, …}` → `srf_nav::SaveMapResponse{result}` |
+| `<node_name>/delete_map` | `srf_nav::DeleteMapRequest{map_url=name}` → `srf_nav::DeleteMapResponse{result, message}` |
 | `<node_name>/unload_map` | `std_msgs/Empty` → `std_msgs/Empty` |
 | `<node_name>/set_slam_mode` | `std_msgs/String{mapping\|localization\|idle}` → `std_msgs/Bool` |
 
@@ -191,23 +191,23 @@ Saves write to a temporary file (`.tmp`) and rename it — if power is lost mid-
 ## Example
 
 ```cpp
-#include "srf/nodes/cartographer.hpp"
-#include "srf/nav/map_catalog.hpp"
-#include "srf/nodes/map/map_marker.hpp"
-#include "srf/nav/map_saver.hpp"
-#include "srf/nav/map_server.hpp"
+#include "srf_engine/nodes/cartographer.hpp"
+#include "srf_nav/map_catalog.hpp"
+#include "srf_engine/nodes/map/map_marker.hpp"
+#include "srf_nav/map_saver.hpp"
+#include "srf_nav/map_server.hpp"
 
 const std::string maps = "/home/robot/maps";
-nodes.push_back(std::make_unique<srf::nav::MapServer>(
-    context, "map_server", std::map<std::string, srf::ParamValue>{{"maps_directory", maps}}));
-nodes.push_back(std::make_unique<srf::nav::MapSaver>(
-    context, "map_saver", std::map<std::string, srf::ParamValue>{{"maps_directory", maps}}));
-nodes.push_back(std::make_unique<srf::nodes::MapMarker>(context));
-nodes.push_back(std::make_unique<srf::nodes::Cartographer>(
-    context, "cartographer_node", std::map<std::string, srf::ParamValue>{{"mode", std::string("idle")}}));
-nodes.push_back(std::make_unique<srf::nav::MapCatalog>(
+nodes.push_back(std::make_unique<srf_nav::MapServer>(
+    context, "map_server", std::map<std::string, srf_engine::ParamValue>{{"maps_directory", maps}}));
+nodes.push_back(std::make_unique<srf_nav::MapSaver>(
+    context, "map_saver", std::map<std::string, srf_engine::ParamValue>{{"maps_directory", maps}}));
+nodes.push_back(std::make_unique<srf_engine::nodes::MapMarker>(context));
+nodes.push_back(std::make_unique<srf_engine::nodes::Cartographer>(
+    context, "cartographer_node", std::map<std::string, srf_engine::ParamValue>{{"mode", std::string("idle")}}));
+nodes.push_back(std::make_unique<srf_nav::MapCatalog>(
     context, "map_catalog",
-    std::map<std::string, srf::ParamValue>{
+    std::map<std::string, srf_engine::ParamValue>{
         {"maps_directory", maps},
         {"state_file", maps + "/map.json"},   // on restart, resume from the last map and pose
         {"default_map", std::string("office")},
@@ -217,14 +217,14 @@ nodes.push_back(std::make_unique<srf::nav::MapCatalog>(
 From another node:
 
 ```cpp
-#include "srf/nav/map_srv.hpp"
+#include "srf_nav/map_srv.hpp"
 
-call_service<srf::msgs::String, srf::msgs::Bool>("map_catalog/set_slam_mode", srf::msgs::String{"mapping"});
+call_service<srf_engine::msgs::String, srf_engine::msgs::Bool>("map_catalog/set_slam_mode", srf_engine::msgs::String{"mapping"});
 // ... drive around building the map ...
-srf::nav::SaveMapRequest save;
+srf_nav::SaveMapRequest save;
 save.map_url = "warehouse";                // if empty, map_YYYYMMDD_HHMMSS
-call_service<srf::nav::SaveMapRequest, srf::nav::SaveMapResponse>("map_catalog/save_map", save);
-call_service<srf::nav::LoadMapRequest, srf::nav::LoadMapResponse>("map_catalog/load_map", srf::nav::LoadMapRequest{"warehouse"});
+call_service<srf_nav::SaveMapRequest, srf_nav::SaveMapResponse>("map_catalog/save_map", save);
+call_service<srf_nav::LoadMapRequest, srf_nav::LoadMapResponse>("map_catalog/load_map", srf_nav::LoadMapRequest{"warehouse"});
 ```
 
 Start marker (`maps/warehouse/markers.yaml`):
@@ -259,6 +259,6 @@ markers:
 
 ## Source locations
 
-- [`include/srf/nav/map_catalog.hpp`](../include/srf/nav/map_catalog.hpp)
+- [`include/srf_nav/map_catalog.hpp`](../include/srf_nav/map_catalog.hpp)
 - [`src/map_catalog.cpp`](../src/map_catalog.cpp)
 - Tests: [`tests/test_map_catalog_markers.cpp`](../tests/test_map_catalog_markers.cpp) (persistence and restore), [`tests/test_map_nodes.cpp`](../tests/test_map_nodes.cpp)

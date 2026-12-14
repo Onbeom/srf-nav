@@ -22,27 +22,27 @@ namespace {
 
 using srf_viz::web::WebRpc;
 
-using NavClient = ActionClient<NavigateToPoseGoal,
+using NavClient = srf_engine::ActionClient<NavigateToPoseGoal,
                                NavigateToPoseFeedback,
                                NavigateToPoseResult>;
-using ThroughClient = ActionClient<NavigateThroughPosesGoal,
+using ThroughClient = srf_engine::ActionClient<NavigateThroughPosesGoal,
                                    NavigateThroughPosesFeedback,
                                    NavigateThroughPosesResult>;
-using PathClient = ActionClient<ComputePathToPoseGoal,
+using PathClient = srf_engine::ActionClient<ComputePathToPoseGoal,
                                 ComputePathToPoseFeedback,
                                 ComputePathToPoseResult>;
-using PathThroughClient = ActionClient<ComputePathThroughPosesGoal,
+using PathThroughClient = srf_engine::ActionClient<ComputePathThroughPosesGoal,
                                        ComputePathThroughPosesFeedback,
                                        ComputePathThroughPosesResult>;
-using NavHandle = ClientGoalHandle<NavigateToPoseGoal,
+using NavHandle = srf_engine::ClientGoalHandle<NavigateToPoseGoal,
                                    NavigateToPoseFeedback,
                                    NavigateToPoseResult>;
-using ThroughHandle = ClientGoalHandle<NavigateThroughPosesGoal,
+using ThroughHandle = srf_engine::ClientGoalHandle<NavigateThroughPosesGoal,
                                        NavigateThroughPosesFeedback,
                                        NavigateThroughPosesResult>;
 
 struct NavState {
-  explicit NavState(Context& context)
+  explicit NavState(srf_engine::Context& context)
       : navigate(std::make_shared<NavClient>(context, NAVIGATE_TO_POSE_ACTION)),
         through(std::make_shared<ThroughClient>(context,
                                                 NAVIGATE_THROUGH_POSES_ACTION)),
@@ -59,18 +59,18 @@ struct NavState {
   std::mutex mutex;
 };
 
-msgs::PoseStamped pose_from_json(const Json& point, double stamp, const std::string& frame) {
+srf_engine::msgs::PoseStamped pose_from_json(const srf_engine::Json& point, double stamp, const std::string& frame) {
   const double yaw = point["yaw"].as_double(0.0);
-  msgs::PoseStamped pose;
-  pose.header = msgs::Header{stamp, frame};
+  srf_engine::msgs::PoseStamped pose;
+  pose.header = srf_engine::msgs::Header{stamp, frame};
   pose.pose.position = {point["x"].as_double(), point["y"].as_double(), 0.0};
   pose.pose.orientation = {0.0, 0.0, std::sin(yaw / 2.0), std::cos(yaw / 2.0)};
   return pose;
 }
 
-std::vector<msgs::PoseStamped> poses_from_json(const Json& params, double stamp,
+std::vector<srf_engine::msgs::PoseStamped> poses_from_json(const srf_engine::Json& params, double stamp,
                                                const std::string& frame) {
-  std::vector<msgs::PoseStamped> poses;
+  std::vector<srf_engine::msgs::PoseStamped> poses;
   for (const auto& point : params["poses"].as_array()) {
     poses.push_back(pose_from_json(point, stamp, frame));
   }
@@ -78,10 +78,10 @@ std::vector<msgs::PoseStamped> poses_from_json(const Json& params, double stamp,
 }
 
 // nav/*: the nav2 actions (moved from srf-viz's core RPCs; same names and parameters).
-void add_navigation_rpc(WebRpc& rpc, Context& context) {
+void add_navigation_rpc(WebRpc& rpc, srf_engine::Context& context) {
   auto nav = std::make_shared<NavState>(context);
 
-  rpc.add("nav/navigate_to_pose", [nav, &context](const Json& params, const WebRpc::Notify&) {
+  rpc.add("nav/navigate_to_pose", [nav, &context](const srf_engine::Json& params, const WebRpc::Notify&) {
     const std::string frame = params["frame"].as_string("map");
     const auto pose = pose_from_json(params, context.now(), frame);
     std::lock_guard<std::mutex> lock(nav->mutex);
@@ -90,7 +90,7 @@ void add_navigation_rpc(WebRpc& rpc, Context& context) {
       nav->through_handle.reset();
     }
     nav->nav_handle = nav->navigate->send_goal(NavigateToPoseGoal{pose, ""});
-    Json result = Json::object();
+    srf_engine::Json result = srf_engine::Json::object();
     result["accepted"] = nav->nav_handle->accepted();
     if (result["accepted"].as_bool()) {
       result["goal_id"] = nav->nav_handle->goal_id();
@@ -100,22 +100,22 @@ void add_navigation_rpc(WebRpc& rpc, Context& context) {
     return result;
   });
 
-  rpc.add("nav/compute_path_to_pose", [nav, &context](const Json& params,
+  rpc.add("nav/compute_path_to_pose", [nav, &context](const srf_engine::Json& params,
                                                       const WebRpc::Notify&) {
     const std::string frame = params["frame"].as_string("map");
     const auto pose = pose_from_json(params, context.now(), frame);
     const auto handle = nav->path->send_goal(
         ComputePathToPoseGoal{pose, {}, "", false});
-    Json result = Json::object();
+    srf_engine::Json result = srf_engine::Json::object();
     result["accepted"] = handle->accepted();
     return result;
   });
 
-  rpc.add("nav/navigate_through_poses", [nav, &context](const Json& params,
+  rpc.add("nav/navigate_through_poses", [nav, &context](const srf_engine::Json& params,
                                                         const WebRpc::Notify&) {
     const std::string frame = params["frame"].as_string("map");
     const auto poses = poses_from_json(params, context.now(), frame);
-    Json result = Json::object();
+    srf_engine::Json result = srf_engine::Json::object();
     if (poses.empty()) {
       result["accepted"] = false;
       result["error"] = "poses가 비어 있다";
@@ -137,11 +137,11 @@ void add_navigation_rpc(WebRpc& rpc, Context& context) {
     return result;
   });
 
-  rpc.add("nav/compute_path_through_poses", [nav, &context](const Json& params,
+  rpc.add("nav/compute_path_through_poses", [nav, &context](const srf_engine::Json& params,
                                                             const WebRpc::Notify&) {
     const std::string frame = params["frame"].as_string("map");
     const auto poses = poses_from_json(params, context.now(), frame);
-    Json result = Json::object();
+    srf_engine::Json result = srf_engine::Json::object();
     if (poses.empty()) {
       result["accepted"] = false;
       result["error"] = "poses가 비어 있다";
@@ -153,7 +153,7 @@ void add_navigation_rpc(WebRpc& rpc, Context& context) {
     return result;
   });
 
-  rpc.add("nav/cancel", [nav](const Json&, const WebRpc::Notify&) {
+  rpc.add("nav/cancel", [nav](const srf_engine::Json&, const WebRpc::Notify&) {
     std::lock_guard<std::mutex> lock(nav->mutex);
     bool canceled = false;
     if (nav->nav_handle) {
@@ -164,7 +164,7 @@ void add_navigation_rpc(WebRpc& rpc, Context& context) {
       canceled = nav->through_handle->cancel() || canceled;
       nav->through_handle.reset();
     }
-    Json result = Json::object();
+    srf_engine::Json result = srf_engine::Json::object();
     result["ok"] = true;
     result["canceled"] = canceled;
     return result;
@@ -172,24 +172,24 @@ void add_navigation_rpc(WebRpc& rpc, Context& context) {
 }
 
 // map/*: the map_catalog services (moved from srf-viz's core RPCs; same names and parameters).
-void add_map_rpc(WebRpc& rpc, Context& context) {
-  rpc.add("map/load", [&context](const Json& params, const WebRpc::Notify&) {
+void add_map_rpc(WebRpc& rpc, srf_engine::Context& context) {
+  rpc.add("map/load", [&context](const srf_engine::Json& params, const WebRpc::Notify&) {
     const std::string name = params["name"].as_string();
     const auto response = context.services().call<LoadMapRequest,
                                                   LoadMapResponse>(
         "map_catalog/load_map", LoadMapRequest{name});
-    Json result = Json::object();
+    srf_engine::Json result = srf_engine::Json::object();
     result["result"] = response.result;
     return result;
   });
 
-  rpc.add("map/save", [&context](const Json& params, const WebRpc::Notify&) {
+  rpc.add("map/save", [&context](const srf_engine::Json& params, const WebRpc::Notify&) {
     SaveMapRequest request;
     request.map_url = params["name"].as_string();
     const auto response = context.services().call<SaveMapRequest,
                                                   SaveMapResponse>(
         "map_catalog/save_map", request);
-    Json result = Json::object();
+    srf_engine::Json result = srf_engine::Json::object();
     result["result"] = response.result;
     return result;
   });
@@ -197,12 +197,12 @@ void add_map_rpc(WebRpc& rpc, Context& context) {
   // 지도 편집기: map.pgm 을 base64 로 주고받는다 (파일은 로봇 쪽 map_catalog 가 가진다)
   for (const char* method : {"map/image", "map/image_put"}) {
     const std::string service = std::string("map_catalog/") + (std::string(method) == "map/image" ? "get_map_image" : "put_map_image");
-    rpc.add(method, [&context, service](const Json& params, const WebRpc::Notify&) -> Json {
+    rpc.add(method, [&context, service](const srf_engine::Json& params, const WebRpc::Notify&) -> srf_engine::Json {
       try {
-        const auto response = context.services().call<msgs::String, msgs::String>(service, msgs::String{params.dump()});
-        return Json::parse(response.data).value_or(Json::object());
+        const auto response = context.services().call<srf_engine::msgs::String, srf_engine::msgs::String>(service, srf_engine::msgs::String{params.dump()});
+        return srf_engine::Json::parse(response.data).value_or(srf_engine::Json::object());
       } catch (const std::exception& error) {
-        Json result = Json::object();
+        srf_engine::Json result = srf_engine::Json::object();
         result["ok"] = false;
         result["message"] = error.what();
         return result;
@@ -210,27 +210,27 @@ void add_map_rpc(WebRpc& rpc, Context& context) {
     });
   }
 
-  rpc.add("map/delete", [&context](const Json& params, const WebRpc::Notify&) {
+  rpc.add("map/delete", [&context](const srf_engine::Json& params, const WebRpc::Notify&) {
     const auto response = context.services().call<DeleteMapRequest,
                                                   DeleteMapResponse>(
         "map_catalog/delete_map",
         DeleteMapRequest{params["name"].as_string()});
-    Json result = Json::object();
+    srf_engine::Json result = srf_engine::Json::object();
     result["result"] = response.result;
     result["message"] = response.message;
     return result;
   });
 
-  rpc.add("map/unload", [&context](const Json&, const WebRpc::Notify&) {
-    (void)context.services().call<msgs::Empty, msgs::Empty>("map_catalog/unload_map",
-                                                            msgs::Empty{});
-    return Json::object();
+  rpc.add("map/unload", [&context](const srf_engine::Json&, const WebRpc::Notify&) {
+    (void)context.services().call<srf_engine::msgs::Empty, srf_engine::msgs::Empty>("map_catalog/unload_map",
+                                                            srf_engine::msgs::Empty{});
+    return srf_engine::Json::object();
   });
 
-  rpc.add("map/slam_mode", [&context](const Json& params, const WebRpc::Notify&) {
-    const auto response = context.services().call<msgs::String, msgs::Bool>(
-        "map_catalog/set_slam_mode", msgs::String{params["mode"].as_string()});
-    Json result = Json::object();
+  rpc.add("map/slam_mode", [&context](const srf_engine::Json& params, const WebRpc::Notify&) {
+    const auto response = context.services().call<srf_engine::msgs::String, srf_engine::msgs::Bool>(
+        "map_catalog/set_slam_mode", srf_engine::msgs::String{params["mode"].as_string()});
+    srf_engine::Json result = srf_engine::Json::object();
     result["ok"] = response.data;
     return result;
   });

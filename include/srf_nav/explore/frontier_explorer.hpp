@@ -45,7 +45,7 @@ class FrontierExplorer final : public srf_engine::Node {
  private:
   using Server = srf_engine::ActionServer<srf_engine::msgs::String, srf_engine::msgs::String, srf_engine::msgs::String>;
   using Handle = srf_engine::ServerGoalHandle<srf_engine::msgs::String, srf_engine::msgs::String>;
-  using NavClient = ActionClient<srf_nav::NavigateToPoseGoal, srf_nav::NavigateToPoseFeedback,
+  using NavClient = srf_engine::ActionClient<srf_nav::NavigateToPoseGoal, srf_nav::NavigateToPoseFeedback,
                                  srf_nav::NavigateToPoseResult>;
 
   srf_engine::msgs::String execute(Handle& handle);

@@ -32,22 +32,22 @@ class BtNavigator final : public srf_engine::Node {
   BtNavigator& operator=(const BtNavigator&) = delete;
 
  private:
-  using NavigateHandle = ServerGoalHandle<srf_nav::NavigateToPoseGoal,
+  using NavigateHandle = srf_engine::ServerGoalHandle<srf_nav::NavigateToPoseGoal,
                                           srf_nav::NavigateToPoseFeedback>;
-  using ThroughHandle = ServerGoalHandle<srf_nav::NavigateThroughPosesGoal,
+  using ThroughHandle = srf_engine::ServerGoalHandle<srf_nav::NavigateThroughPosesGoal,
                                          srf_nav::NavigateThroughPosesFeedback>;
   using PlannerClient =
-      ActionClient<srf_nav::ComputePathToPoseGoal, srf_nav::ComputePathToPoseFeedback,
+      srf_engine::ActionClient<srf_nav::ComputePathToPoseGoal, srf_nav::ComputePathToPoseFeedback,
                    srf_nav::ComputePathToPoseResult>;
-  using ControllerClient = ActionClient<srf_nav::FollowPathGoal, srf_nav::FollowPathFeedback,
+  using ControllerClient = srf_engine::ActionClient<srf_nav::FollowPathGoal, srf_nav::FollowPathFeedback,
                                         srf_nav::FollowPathResult>;
   using SpinClient =
-      ActionClient<srf_nav::SpinGoal, srf_nav::SpinFeedback, srf_nav::SpinResult>;
+      srf_engine::ActionClient<srf_nav::SpinGoal, srf_nav::SpinFeedback, srf_nav::SpinResult>;
   using BackUpClient =
-      ActionClient<srf_nav::BackUpGoal, srf_nav::BackUpFeedback, srf_nav::BackUpResult>;
+      srf_engine::ActionClient<srf_nav::BackUpGoal, srf_nav::BackUpFeedback, srf_nav::BackUpResult>;
   using WaitClient =
-      ActionClient<srf_nav::WaitGoal, srf_nav::WaitFeedback, srf_nav::WaitResult>;
-  using FollowHandle = ClientGoalHandle<srf_nav::FollowPathGoal,
+      srf_engine::ActionClient<srf_nav::WaitGoal, srf_nav::WaitFeedback, srf_nav::WaitResult>;
+  using FollowHandle = srf_engine::ClientGoalHandle<srf_nav::FollowPathGoal,
                                         srf_nav::FollowPathFeedback,
                                         srf_nav::FollowPathResult>;
 
@@ -75,20 +75,20 @@ class BtNavigator final : public srf_engine::Node {
   srf_engine::Parameter<std::int64_t> number_of_recoveries_;
   srf_engine::Parameter<bool> recovery_backup_;
   srf_engine::Parameter<std::string> global_frame_;
-  Parameter<std::string> robot_base_frame_;
-  Parameter<std::string> status_topic_;
+  srf_engine::Parameter<std::string> robot_base_frame_;
+  srf_engine::Parameter<std::string> status_topic_;
 
-  Buffer buffer_;
-  std::unique_ptr<TransformListener> listener_;
+  srf_engine::Buffer buffer_;
+  std::unique_ptr<srf_engine::TransformListener> listener_;
   std::unique_ptr<PlannerClient> planner_;
   std::unique_ptr<ControllerClient> controller_;
   std::unique_ptr<SpinClient> spin_;
   std::unique_ptr<BackUpClient> backup_;
   std::unique_ptr<WaitClient> wait_;
-  std::unique_ptr<ActionServer<srf_nav::NavigateToPoseGoal, srf_nav::NavigateToPoseFeedback,
+  std::unique_ptr<srf_engine::ActionServer<srf_nav::NavigateToPoseGoal, srf_nav::NavigateToPoseFeedback,
                                srf_nav::NavigateToPoseResult>>
       action_;
-  std::unique_ptr<ActionServer<srf_nav::NavigateThroughPosesGoal,
+  std::unique_ptr<srf_engine::ActionServer<srf_nav::NavigateThroughPosesGoal,
                                srf_nav::NavigateThroughPosesFeedback,
                                srf_nav::NavigateThroughPosesResult>>
       through_action_;

@@ -36,22 +36,22 @@ using namespace srf_viz::qt;  // the viewer API (VizHost, VizModel, MapView2D, S
 // The nav2 action clients (formerly in VizModel). Each call returns false and fills error when the goal is not
 // accepted.
 struct NavigationPlugin::Actions {
-  using NavClient = ActionClient<NavigateToPoseGoal, NavigateToPoseFeedback, NavigateToPoseResult>;
-  using ThroughClient = ActionClient<NavigateThroughPosesGoal, NavigateThroughPosesFeedback, NavigateThroughPosesResult>;
-  using PathClient = ActionClient<ComputePathToPoseGoal, ComputePathToPoseFeedback, ComputePathToPoseResult>;
+  using NavClient = srf_engine::ActionClient<NavigateToPoseGoal, NavigateToPoseFeedback, NavigateToPoseResult>;
+  using ThroughClient = srf_engine::ActionClient<NavigateThroughPosesGoal, NavigateThroughPosesFeedback, NavigateThroughPosesResult>;
+  using PathClient = srf_engine::ActionClient<ComputePathToPoseGoal, ComputePathToPoseFeedback, ComputePathToPoseResult>;
   using PathThroughClient =
-      ActionClient<ComputePathThroughPosesGoal, ComputePathThroughPosesFeedback, ComputePathThroughPosesResult>;
-  using NavHandle = ClientGoalHandle<NavigateToPoseGoal, NavigateToPoseFeedback, NavigateToPoseResult>;
+      srf_engine::ActionClient<ComputePathThroughPosesGoal, ComputePathThroughPosesFeedback, ComputePathThroughPosesResult>;
+  using NavHandle = srf_engine::ClientGoalHandle<NavigateToPoseGoal, NavigateToPoseFeedback, NavigateToPoseResult>;
   using ThroughHandle =
-      ClientGoalHandle<NavigateThroughPosesGoal, NavigateThroughPosesFeedback, NavigateThroughPosesResult>;
+      srf_engine::ClientGoalHandle<NavigateThroughPosesGoal, NavigateThroughPosesFeedback, NavigateThroughPosesResult>;
 
-  explicit Actions(Context& context)
+  explicit Actions(srf_engine::Context& context)
       : nav_client(context, NAVIGATE_TO_POSE_ACTION),
         through_client(context, NAVIGATE_THROUGH_POSES_ACTION),
         path_client(context, COMPUTE_PATH_TO_POSE_ACTION),
         path_through_client(context, COMPUTE_PATH_THROUGH_POSES_ACTION) {}
 
-  bool navigate_to_pose(const msgs::PoseStamped& goal, std::string& error) {
+  bool navigate_to_pose(const srf_engine::msgs::PoseStamped& goal, std::string& error) {
     try {
       std::lock_guard<std::mutex> lock(mutex);
       if (through_handle) {
@@ -72,7 +72,7 @@ struct NavigationPlugin::Actions {
     }
   }
 
-  bool compute_path_to_pose(const msgs::PoseStamped& goal, std::string& error) {
+  bool compute_path_to_pose(const srf_engine::msgs::PoseStamped& goal, std::string& error) {
     try {
       const auto handle = path_client.send_goal(ComputePathToPoseGoal{goal, {}, "", false});
       if (!handle->accepted()) {
@@ -87,7 +87,7 @@ struct NavigationPlugin::Actions {
     }
   }
 
-  bool navigate_through_poses(const std::vector<msgs::PoseStamped>& goals, std::string& error) {
+  bool navigate_through_poses(const std::vector<srf_engine::msgs::PoseStamped>& goals, std::string& error) {
     if (goals.empty()) {
       error = "웨이포인트가 없다";
       return false;
@@ -112,7 +112,7 @@ struct NavigationPlugin::Actions {
     }
   }
 
-  bool compute_path_through_poses(const std::vector<msgs::PoseStamped>& goals, std::string& error) {
+  bool compute_path_through_poses(const std::vector<srf_engine::msgs::PoseStamped>& goals, std::string& error) {
     if (goals.empty()) {
       error = "웨이포인트가 없다";
       return false;
@@ -445,9 +445,9 @@ std::string NavigationPlugin::slam_status_text() const {
 void NavigationPlugin::handle_tool_pose(double x, double y, double yaw, bool from_map) {
   if (!from_map && host_->model().fixed_frame() != "map") {
     try {
-      const msgs::TransformStamped transform =
+      const srf_engine::msgs::TransformStamped transform =
           host_->model().tf_buffer().lookup_transform("map", host_->model().fixed_frame());
-      const double offset = tfmath::yaw_of(transform.transform.rotation);
+      const double offset = srf_engine::tfmath::yaw_of(transform.transform.rotation);
       const double c = std::cos(offset);
       const double s = std::sin(offset);
       const double px = x;
@@ -456,7 +456,7 @@ void NavigationPlugin::handle_tool_pose(double x, double y, double yaw, bool fro
       y = transform.transform.translation.y + s * px + c * py;
       yaw = std::atan2(std::sin(offset + yaw), std::cos(offset + yaw));
       from_map = true;
-    } catch (const TransformException&) {
+    } catch (const srf_engine::TransformException&) {
       status_->setText("no map TF (2D Pose Estimate first)");
       return;
     }
@@ -482,16 +482,16 @@ void NavigationPlugin::handle_tool_pose(double x, double y, double yaw, bool fro
 }
 
 void NavigationPlugin::publish_initial_pose(double x, double y, double yaw) {
-  msgs::Pose pose;
+  srf_engine::msgs::Pose pose;
   pose.position = {x, y, 0.0};
-  pose.orientation = tfmath::from_yaw(yaw);
-  msgs::PoseWithCovarianceStamped message;
-  message.header = msgs::Header{host_->model().node().now(), "map"};
+  pose.orientation = srf_engine::tfmath::from_yaw(yaw);
+  srf_engine::msgs::PoseWithCovarianceStamped message;
+  message.header = srf_engine::msgs::Header{host_->model().node().now(), "map"};
   message.pose.pose = pose;
   message.pose.covariance[0] = 0.25;
   message.pose.covariance[7] = 0.25;
   message.pose.covariance[35] = 0.0685;
-  host_->model().node().publish("initialpose", message, QOS_DEFAULT);
+  host_->model().node().publish("initialpose", message, srf_engine::QOS_DEFAULT);
   status_->setText(QString("initialpose (%.2f, %.2f, %.0fdeg)")
                        .arg(x)
                        .arg(y)
@@ -503,10 +503,10 @@ void NavigationPlugin::send_goal(double x, double y, double yaw, bool preview) {
     status_->setText("load a map first (localization)");
     return;
   }
-  msgs::PoseStamped message;
-  message.header = msgs::Header{host_->model().node().now(), "map"};
+  srf_engine::msgs::PoseStamped message;
+  message.header = srf_engine::msgs::Header{host_->model().node().now(), "map"};
   message.pose.position = {x, y, 0.0};
-  message.pose.orientation = tfmath::from_yaw(yaw);
+  message.pose.orientation = srf_engine::tfmath::from_yaw(yaw);
   std::string error;
   const bool ok = preview ? actions_->compute_path_to_pose(message, error)
                           : actions_->navigate_to_pose(message, error);
@@ -531,13 +531,13 @@ void NavigationPlugin::publish_multi(bool preview) {
     status_->setText("switch fixed frame to map");
     return;
   }
-  std::vector<msgs::PoseStamped> goals;
+  std::vector<srf_engine::msgs::PoseStamped> goals;
   goals.reserve(multi_goals_.size());
   for (const auto& [x, y, yaw] : multi_goals_) {
-    msgs::PoseStamped pose;
-    pose.header = msgs::Header{host_->model().node().now(), "map"};
+    srf_engine::msgs::PoseStamped pose;
+    pose.header = srf_engine::msgs::Header{host_->model().node().now(), "map"};
     pose.pose.position = {x, y, 0.0};
-    pose.pose.orientation = tfmath::from_yaw(yaw);
+    pose.pose.orientation = srf_engine::tfmath::from_yaw(yaw);
     goals.push_back(std::move(pose));
   }
   std::string error;

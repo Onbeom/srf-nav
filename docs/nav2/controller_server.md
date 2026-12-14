@@ -107,11 +107,11 @@ Result error codes (`FollowPathResult`): `NONE`=0, `UNKNOWN`=100, `INVALID_CONTR
 ## Example
 
 ```cpp
-#include "srf/nav/controller_server.hpp"
+#include "srf_nav/controller_server.hpp"
 
-auto controller = std::make_unique<srf::nav::ControllerServer>(
+auto controller = std::make_unique<srf_nav::ControllerServer>(
     context, *local_costmap, "controller_server",
-    std::map<std::string, srf::ParamValue>{
+    std::map<std::string, srf_engine::ParamValue>{
         {"controller_plugins", std::vector<std::string>{"FollowPath"}},
         {"FollowPath.plugin", std::string("nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController")},
         {"FollowPath.desired_linear_vel", 0.20},
@@ -147,5 +147,5 @@ To follow a path to the end on the same thread without the action, call `control
 
 ## Source locations
 
-- [`include/srf/nav/controller_server.hpp`](../../include/srf/nav/controller_server.hpp)
+- [`include/srf_nav/controller_server.hpp`](../../include/srf_nav/controller_server.hpp)
 - [`src/controller_server.cpp`](../../src/controller_server.cpp)

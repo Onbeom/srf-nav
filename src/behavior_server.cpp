@@ -13,8 +13,8 @@
 
 namespace srf_nav {
 
-BehaviorServer::BehaviorServer(Context& context, std::string name,
-                               std::map<std::string, ParamValue> parameters)
+BehaviorServer::BehaviorServer(srf_engine::Context& context, std::string name,
+                               std::map<std::string, srf_engine::ParamValue> parameters)
     : Node(context, std::move(name), std::move(parameters)),
       cmd_vel_topic_(declare_parameter<std::string>("cmd_vel_topic", "cmd_vel_nav")),
       odom_topic_(declare_parameter<std::string>("odom_topic", "odom")),
@@ -22,24 +22,24 @@ BehaviorServer::BehaviorServer(Context& context, std::string name,
       max_lin_(declare_parameter<double>("max_lin", 0.1, [](double value) { return value > 0.0; })),
       simulate_ahead_time_(declare_parameter<double>("simulate_ahead_time", 2.0,
                                                      [](double value) { return value >= 0.0; })) {
-  odom_subscription_ = subscribe<msgs::Odometry>(
-      odom_topic_.value(), [this](const msgs::Odometry& odom) { on_odom(odom); }, QOS_SENSOR_DATA);
+  odom_subscription_ = subscribe<srf_engine::msgs::Odometry>(
+      odom_topic_.value(), [this](const srf_engine::msgs::Odometry& odom) { on_odom(odom); }, srf_engine::QOS_SENSOR_DATA);
   spin_action_ = std::make_unique<
-      ActionServer<srf_nav::SpinGoal, srf_nav::SpinFeedback, srf_nav::SpinResult>>(
+      srf_engine::ActionServer<srf_nav::SpinGoal, srf_nav::SpinFeedback, srf_nav::SpinResult>>(
       context, srf_nav::SPIN_ACTION,
       [this](SpinHandle& handle) { return execute_spin(handle); });
   backup_action_ = std::make_unique<
-      ActionServer<srf_nav::BackUpGoal, srf_nav::BackUpFeedback, srf_nav::BackUpResult>>(
+      srf_engine::ActionServer<srf_nav::BackUpGoal, srf_nav::BackUpFeedback, srf_nav::BackUpResult>>(
       context, srf_nav::BACKUP_ACTION,
       [this](BackUpHandle& handle) { return execute_backup(handle); });
   wait_action_ = std::make_unique<
-      ActionServer<srf_nav::WaitGoal, srf_nav::WaitFeedback, srf_nav::WaitResult>>(
+      srf_engine::ActionServer<srf_nav::WaitGoal, srf_nav::WaitFeedback, srf_nav::WaitResult>>(
       context, srf_nav::WAIT_ACTION,
       [this](WaitHandle& handle) { return execute_wait(handle); });
 }
 
-BehaviorServer::BehaviorServer(Context& context, Costmap2DROS& local_costmap, std::string name,
-                               std::map<std::string, ParamValue> parameters)
+BehaviorServer::BehaviorServer(srf_engine::Context& context, Costmap2DROS& local_costmap, std::string name,
+                               std::map<std::string, srf_engine::ParamValue> parameters)
     : BehaviorServer(context, std::move(name), std::move(parameters)) {
   local_costmap_ = &local_costmap;
 }
@@ -56,19 +56,19 @@ BehaviorServer::~BehaviorServer() {
   }
 }
 
-void BehaviorServer::on_odom(const msgs::Odometry& odom) {
+void BehaviorServer::on_odom(const srf_engine::msgs::Odometry& odom) {
   std::lock_guard<std::mutex> lock(odom_mutex_);
   odom_x_ = odom.pose.pose.position.x;
   odom_y_ = odom.pose.pose.position.y;
-  odom_yaw_ = tfmath::yaw_of(odom.pose.pose.orientation);
+  odom_yaw_ = srf_engine::tfmath::yaw_of(odom.pose.pose.orientation);
   has_odom_ = true;
 }
 
 void BehaviorServer::publish_velocity(double linear, double angular) {
-  msgs::Twist twist;
+  srf_engine::msgs::Twist twist;
   twist.linear.x = linear;
   twist.angular.z = angular;
-  publish(cmd_vel_topic_.value(), std::move(twist), QOS_COMMAND);
+  publish(cmd_vel_topic_.value(), std::move(twist), srf_engine::QOS_COMMAND);
 }
 
 void BehaviorServer::stop() { publish_velocity(0.0, 0.0); }

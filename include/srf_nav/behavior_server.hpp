@@ -18,7 +18,7 @@ namespace srf_nav {
 // cmd_vel 토픽에 직접 속도를 내고 odom으로 진행을 확인한다. bt_navigator가 controller 실패 시 부른다.
 // local_costmap 을 주고 거기 footprint 가 있으면 (nav2 처럼) simulate_ahead_time 앞까지 돌/물러날 자세의 몸이
 // 벽에 닿는지 보고, 닿으면 멈추고 실패한다 (spin COLLISION_AHEAD, backup COLLISION).
-class BehaviorServer final : public Node {
+class BehaviorServer final : public srf_engine::Node {
  public:
   explicit BehaviorServer(srf_engine::Context& context, std::string name = "behavior_server",
                           std::map<std::string, srf_engine::ParamValue> parameters = {});
@@ -30,9 +30,9 @@ class BehaviorServer final : public Node {
   BehaviorServer& operator=(const BehaviorServer&) = delete;
 
  private:
-  using SpinHandle = ServerGoalHandle<srf_nav::SpinGoal, srf_nav::SpinFeedback>;
-  using BackUpHandle = ServerGoalHandle<srf_nav::BackUpGoal, srf_nav::BackUpFeedback>;
-  using WaitHandle = ServerGoalHandle<srf_nav::WaitGoal, srf_nav::WaitFeedback>;
+  using SpinHandle = srf_engine::ServerGoalHandle<srf_nav::SpinGoal, srf_nav::SpinFeedback>;
+  using BackUpHandle = srf_engine::ServerGoalHandle<srf_nav::BackUpGoal, srf_nav::BackUpFeedback>;
+  using WaitHandle = srf_engine::ServerGoalHandle<srf_nav::WaitGoal, srf_nav::WaitFeedback>;
 
   srf_nav::SpinResult execute_spin(SpinHandle& handle);
   srf_nav::BackUpResult execute_backup(BackUpHandle& handle);
@@ -56,12 +56,12 @@ class BehaviorServer final : public Node {
   bool has_odom_ = false;
 
   srf_engine::Subscription<srf_engine::msgs::Odometry> odom_subscription_;
-  std::unique_ptr<ActionServer<srf_nav::SpinGoal, srf_nav::SpinFeedback, srf_nav::SpinResult>>
+  std::unique_ptr<srf_engine::ActionServer<srf_nav::SpinGoal, srf_nav::SpinFeedback, srf_nav::SpinResult>>
       spin_action_;
-  std::unique_ptr<ActionServer<srf_nav::BackUpGoal, srf_nav::BackUpFeedback,
+  std::unique_ptr<srf_engine::ActionServer<srf_nav::BackUpGoal, srf_nav::BackUpFeedback,
                                srf_nav::BackUpResult>>
       backup_action_;
-  std::unique_ptr<ActionServer<srf_nav::WaitGoal, srf_nav::WaitFeedback, srf_nav::WaitResult>>
+  std::unique_ptr<srf_engine::ActionServer<srf_nav::WaitGoal, srf_nav::WaitFeedback, srf_nav::WaitResult>>
       wait_action_;
 };
 

@@ -21,7 +21,7 @@ namespace srf_nav {
 
 // nav2 planner_server 흉내: compute_path_to_pose 액션을 받아 NavPlannerPlugin 플러그인으로 계획하고
 // plan(nav_msgs/Path)을 latch로 낸다. costmap은 별도 Costmap2DROS 노드에서 읽는다.
-class PlannerServer final : public Node {
+class PlannerServer final : public srf_engine::Node {
  public:
   explicit PlannerServer(srf_engine::Context& context, Costmap2DROS& global_costmap,
                          std::string name = "planner_server",
@@ -50,10 +50,10 @@ class PlannerServer final : public Node {
   srf_engine::Parameter<std::string> plan_topic_;
   srf_engine::Buffer buffer_;
   std::unique_ptr<srf_engine::TransformListener> listener_;
-  std::unique_ptr<ActionServer<srf_nav::ComputePathToPoseGoal, srf_nav::ComputePathToPoseFeedback,
+  std::unique_ptr<srf_engine::ActionServer<srf_nav::ComputePathToPoseGoal, srf_nav::ComputePathToPoseFeedback,
                                srf_nav::ComputePathToPoseResult>>
       action_;
-  std::unique_ptr<ActionServer<srf_nav::ComputePathThroughPosesGoal,
+  std::unique_ptr<srf_engine::ActionServer<srf_nav::ComputePathThroughPosesGoal,
                                srf_nav::ComputePathThroughPosesFeedback,
                                srf_nav::ComputePathThroughPosesResult>>
       through_action_;

@@ -61,16 +61,16 @@ Cancellation ends with action status `Canceled` and `error_msg="취소"` ("cance
 ## Example
 
 ```cpp
-#include "srf/nav/behavior_server.hpp"
+#include "srf_nav/behavior_server.hpp"
 
-auto behavior = std::make_unique<srf::nav::BehaviorServer>(
+auto behavior = std::make_unique<srf_nav::BehaviorServer>(
     context, "behavior_server",
-    std::map<std::string, srf::ParamValue>{{"cmd_vel_topic", std::string("cmd_vel_nav")}});
+    std::map<std::string, srf_engine::ParamValue>{{"cmd_vel_topic", std::string("cmd_vel_nav")}});
 
 // Spin half a turn directly
-srf::ActionClient<srf::nav::SpinGoal, srf::nav::SpinFeedback, srf::nav::SpinResult>
-    spin(context, srf::nav::SPIN_ACTION);
-srf::nav::SpinGoal goal;
+srf_engine::ActionClient<srf_nav::SpinGoal, srf_nav::SpinFeedback, srf_nav::SpinResult>
+    spin(context, srf_nav::SPIN_ACTION);
+srf_nav::SpinGoal goal;
 goal.target_yaw = 3.14159;
 goal.time_allowance = 8.0;
 spin.send_goal(goal)->result(10.0);
@@ -96,5 +96,5 @@ spin.send_goal(goal)->result(10.0);
 
 ## Source locations
 
-- [`include/srf/nav/behavior_server.hpp`](../../include/srf/nav/behavior_server.hpp)
+- [`include/srf_nav/behavior_server.hpp`](../../include/srf_nav/behavior_server.hpp)
 - [`src/behavior_server.cpp`](../../src/behavior_server.cpp)

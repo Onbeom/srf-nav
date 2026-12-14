@@ -138,12 +138,12 @@ The robot's shape is represented **only by the radius `robot_radius`**. There is
 ## Example
 
 ```cpp
-#include "srf/nav/costmap/costmap_2d_ros.hpp"
+#include "srf_nav/costmap/costmap_2d_ros.hpp"
 
 // Global: map + keepout zones + inflation + speed zones
-auto global = std::make_unique<srf::nav::Costmap2DROS>(
+auto global = std::make_unique<srf_nav::Costmap2DROS>(
     context, "global_costmap",
-    std::map<std::string, srf::ParamValue>{
+    std::map<std::string, srf_engine::ParamValue>{
         {"global_frame", std::string("map")},
         {"plugins", std::vector<std::string>{"static_layer", "keepout_filter", "inflation_layer", "speed_filter"}},
         {"robot_radius", 0.22},
@@ -151,9 +151,9 @@ auto global = std::make_unique<srf::nav::Costmap2DROS>(
         {"cost_scaling_factor", 3.0}});
 
 // Local: laser obstacles + keepout zones + inflation, 3×3 m around the robot
-auto local = std::make_unique<srf::nav::Costmap2DROS>(
+auto local = std::make_unique<srf_nav::Costmap2DROS>(
     context, "local_costmap",
-    std::map<std::string, srf::ParamValue>{
+    std::map<std::string, srf_engine::ParamValue>{
         {"global_frame", std::string("odom")},
         {"plugins", std::vector<std::string>{"obstacle_layer", "keepout_filter", "inflation_layer"}},
         {"rolling_window", true}, {"width", 3.0}, {"height", 3.0}, {"resolution", 0.05},
@@ -191,6 +191,6 @@ Zones come in through `map_markers`, published by the `map_marker` node. For exa
 
 ## Source locations
 
-- [`include/srf/nav/costmap/costmap_2d_ros.hpp`](../../include/srf/nav/costmap/costmap_2d_ros.hpp) · [`costmap_2d_ros.cpp`](../../src/costmap/costmap_2d_ros.cpp)
-- [`include/srf/nav/costmap/costmap.hpp`](../../include/srf/nav/costmap/costmap.hpp) · [`costmap.cpp`](../../src/costmap/costmap.cpp) — grid, inflation, conversion tables
+- [`include/srf_nav/costmap/costmap_2d_ros.hpp`](../../include/srf_nav/costmap/costmap_2d_ros.hpp) · [`costmap_2d_ros.cpp`](../../src/costmap/costmap_2d_ros.cpp)
+- [`include/srf_nav/costmap/costmap.hpp`](../../include/srf_nav/costmap/costmap.hpp) · [`costmap.cpp`](../../src/costmap/costmap.cpp) — grid, inflation, conversion tables
 - [`tests/test_map_marker.cpp`](../../tests/test_costmap_filters.cpp) — keepout and speed filter tests

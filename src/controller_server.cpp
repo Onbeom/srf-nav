@@ -12,7 +12,7 @@
 namespace srf_nav {
 
 namespace {
-double yaw_of(const srf_engine::msgs::Quaternion& q) { return tfmath::yaw_of(q); }
+double yaw_of(const srf_engine::msgs::Quaternion& q) { return srf_engine::tfmath::yaw_of(q); }
 }  // namespace
 
 bool ControllerServer::ProgressChecker::check(const Pose2& pose, double now) {
@@ -30,8 +30,8 @@ bool ControllerServer::ProgressChecker::check(const Pose2& pose, double now) {
   return now - baseline->second <= movement_time_allowance;
 }
 
-ControllerServer::ControllerServer(Context& context, Costmap2DROS& local_costmap, std::string name,
-                                   std::map<std::string, ParamValue> parameters,
+ControllerServer::ControllerServer(srf_engine::Context& context, Costmap2DROS& local_costmap, std::string name,
+                                   std::map<std::string, srf_engine::ParamValue> parameters,
                                    ControllerRegistry registry)
     : Node(context, std::move(name), std::move(parameters)),
       costmap_(local_costmap),
@@ -85,8 +85,8 @@ ControllerServer::ControllerServer(Context& context, Costmap2DROS& local_costmap
     controllers_[id] = std::move(controller);
     logger().info("controller %s: %s", id.c_str(), kind.c_str());
   }
-  odom_subscription_ = subscribe<msgs::Odometry>(
-      odom_topic_.value(), [this](const msgs::Odometry& odom) { on_odom(odom); }, QOS_SENSOR_DATA);
+  odom_subscription_ = subscribe<srf_engine::msgs::Odometry>(
+      odom_topic_.value(), [this](const srf_engine::msgs::Odometry& odom) { on_odom(odom); }, srf_engine::QOS_SENSOR_DATA);
   // Nav2처럼 speed_filter가 내는 속도 제한을 따른다 (지도 마커의 "speed" 구역).
   speed_limit_subscription_ = subscribe<srf_nav::SpeedLimit>(
       declare_parameter<std::string>("speed_limit_topic", "speed_limit").value(),
@@ -94,7 +94,7 @@ ControllerServer::ControllerServer(Context& context, Costmap2DROS& local_costmap
         speed_limit_.store(limit.speed_limit);
         speed_limit_percentage_.store(limit.percentage);
       },
-      QOS_LATCHED);
+      srf_engine::QOS_LATCHED);
   tick_timer_ = create_timer(1.0 / controller_frequency_.value(), [this] {
     {
       std::lock_guard<std::mutex> lock(tick_mutex_);
@@ -102,10 +102,10 @@ ControllerServer::ControllerServer(Context& context, Costmap2DROS& local_costmap
     }
     tick_cv_.notify_all();
   });
-  action_ = std::make_unique<ActionServer<srf_nav::FollowPathGoal, srf_nav::FollowPathFeedback,
+  action_ = std::make_unique<srf_engine::ActionServer<srf_nav::FollowPathGoal, srf_nav::FollowPathFeedback,
                                           srf_nav::FollowPathResult>>(
       context, srf_nav::FOLLOW_PATH_ACTION,
-      [this](ServerGoalHandle<srf_nav::FollowPathGoal, srf_nav::FollowPathFeedback>& handle) {
+      [this](srf_engine::ServerGoalHandle<srf_nav::FollowPathGoal, srf_nav::FollowPathFeedback>& handle) {
         return run(handle.goal(), &handle);
       },
       [this](const srf_nav::FollowPathGoal& goal) {
@@ -122,14 +122,14 @@ ControllerServer::~ControllerServer() {
   }
 }
 
-void ControllerServer::on_odom(const msgs::Odometry& odom) {
+void ControllerServer::on_odom(const srf_engine::msgs::Odometry& odom) {
   std::lock_guard<std::mutex> lock(velocity_mutex_);
   velocity_ = Velocity{odom.twist.twist.linear.x, odom.twist.twist.angular.z};
 }
 
 void ControllerServer::stop() {
   last_command_ = Velocity{};
-  publish(cmd_vel_topic_.value(), msgs::Twist{}, QOS_COMMAND);
+  publish(cmd_vel_topic_.value(), srf_engine::msgs::Twist{}, srf_engine::QOS_COMMAND);
 }
 
 srf_nav::FollowPathResult ControllerServer::fail(int code, const std::string& message) {
@@ -147,7 +147,7 @@ std::vector<Pose2> ControllerServer::transform_path(const std::vector<Pose2>& pa
   if (source == target) {
     return path;
   }
-  const msgs::TransformStamped transform = costmap_.buffer().lookup_transform(target, source);
+  const srf_engine::msgs::TransformStamped transform = costmap_.buffer().lookup_transform(target, source);
   const double yaw = yaw_of(transform.transform.rotation);
   const double c = std::cos(yaw);
   const double s = std::sin(yaw);
@@ -168,7 +168,7 @@ srf_nav::FollowPathResult ControllerServer::follow_path(
 
 srf_nav::FollowPathResult ControllerServer::run(
     const srf_nav::FollowPathGoal& goal,
-    ServerGoalHandle<srf_nav::FollowPathGoal, srf_nav::FollowPathFeedback>* handle) {
+    srf_engine::ServerGoalHandle<srf_nav::FollowPathGoal, srf_nav::FollowPathFeedback>* handle) {
   srf_nav::FollowPathResult result;
   const std::string controller_id =
       goal.controller_id.empty()
@@ -259,7 +259,7 @@ srf_nav::FollowPathResult ControllerServer::run(
           cached_path = transform_path(original, path_frame, frame);
         }
         path = cached_path;
-      } catch (const TransformException& error) {
+      } catch (const srf_engine::TransformException& error) {
         return fail(srf_nav::FollowPathResult::TF_ERROR, error.what());
       }
     }
@@ -318,7 +318,7 @@ srf_nav::FollowPathResult ControllerServer::run(
 void ControllerServer::publish_command(
     double linear, double angular, const std::vector<Pose2>& local_plan, double distance,
     const std::string& frame,
-    ServerGoalHandle<srf_nav::FollowPathGoal, srf_nav::FollowPathFeedback>* handle,
+    srf_engine::ServerGoalHandle<srf_nav::FollowPathGoal, srf_nav::FollowPathFeedback>* handle,
     std::int64_t tick) {
   const double period = 1.0 / controller_frequency_.value();
   // 속도 제한 (0 = 없음). percentage면 계산된 속도의 %로 줄인다.
@@ -339,23 +339,23 @@ void ControllerServer::publish_command(
         std::max(last_command_.angular - max_dw, std::min(last_command_.angular + max_dw, angular));
   }
   last_command_ = Velocity{linear, angular};
-  msgs::Twist twist;
+  srf_engine::msgs::Twist twist;
   twist.linear.x = linear;
   twist.angular.z = angular;
-  publish(cmd_vel_topic_.value(), std::move(twist), QOS_COMMAND);
+  publish(cmd_vel_topic_.value(), std::move(twist), srf_engine::QOS_COMMAND);
   const double stamp = now();
   if (tick % 2 == 0) {
-    msgs::Path path;
-    path.header = msgs::Header{stamp, frame};
+    srf_engine::msgs::Path path;
+    path.header = srf_engine::msgs::Header{stamp, frame};
     path.poses.reserve(local_plan.size());
     for (const auto& point : local_plan) {
-      msgs::PoseStamped pose;
+      srf_engine::msgs::PoseStamped pose;
       pose.header = path.header;
       pose.pose.position = {point.x, point.y, 0.0};
-      pose.pose.orientation = tfmath::from_yaw(point.yaw);
+      pose.pose.orientation = srf_engine::tfmath::from_yaw(point.yaw);
       path.poses.push_back(std::move(pose));
     }
-    publish(local_plan_topic_.value(), std::move(path), QOS_DEFAULT);
+    publish(local_plan_topic_.value(), std::move(path), srf_engine::QOS_DEFAULT);
   }
   if (handle && tick % 4 == 0) {
     srf_nav::FollowPathFeedback feedback;

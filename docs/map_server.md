@@ -56,7 +56,7 @@ sequenceDiagram
 
 | Name | Request → Response | Description |
 |---|---|---|
-| `<node_name>/load_map` (default `map_server/load_map`) | `srf::nav::LoadMapRequest{map_url}` → `srf::nav::LoadMapResponse{result}` | Read and publish a map |
+| `<node_name>/load_map` (default `map_server/load_map`) | `srf_nav::LoadMapRequest{map_url}` → `srf_nav::LoadMapResponse{result}` | Read and publish a map |
 | `<node_name>/unload_map` | `std_msgs/Empty` → `std_msgs/Empty` | Publish an empty map |
 
 `LoadMapResponse` result values: `RESULT_SUCCESS=0`, `RESULT_MAP_DOES_NOT_EXIST=1`, `RESULT_INVALID_MAP_DATA=2`, `RESULT_INVALID_MAP_METADATA=3` (currently unused), `RESULT_UNDEFINED_FAILURE=255`.
@@ -73,11 +73,11 @@ sequenceDiagram
 ## Example
 
 ```cpp
-#include "srf/nav/map_server.hpp"
+#include "srf_nav/map_server.hpp"
 
-nodes.push_back(std::make_unique<srf::nav::MapServer>(
+nodes.push_back(std::make_unique<srf_nav::MapServer>(
     context, "map_server",
-    std::map<std::string, srf::ParamValue>{
+    std::map<std::string, srf_engine::ParamValue>{
         {"maps_directory", std::string("/home/robot/maps")},
         {"yaml_filename", std::string("office/map.yaml")},
     }));
@@ -86,11 +86,11 @@ nodes.push_back(std::make_unique<srf::nav::MapServer>(
 Swapping the map from another node:
 
 ```cpp
-#include "srf/nav/map_srv.hpp"
+#include "srf_nav/map_srv.hpp"
 
-const auto response = call_service<srf::nav::LoadMapRequest, srf::nav::LoadMapResponse>(
-    "map_server/load_map", srf::nav::LoadMapRequest{"lab/map.yaml"});
-if (response.result != srf::nav::LoadMapResponse::RESULT_SUCCESS) { /* ... */ }
+const auto response = call_service<srf_nav::LoadMapRequest, srf_nav::LoadMapResponse>(
+    "map_server/load_map", srf_nav::LoadMapRequest{"lab/map.yaml"});
+if (response.result != srf_nav::LoadMapResponse::RESULT_SUCCESS) { /* ... */ }
 ```
 
 You can also call it directly from C++: `server.load("lab/map.yaml")`, `server.unload()`.
@@ -114,6 +114,6 @@ You can also call it directly from C++: `server.load("lab/map.yaml")`, `server.u
 
 ## Source locations
 
-- [`include/srf/nav/map_server.hpp`](../include/srf/nav/map_server.hpp)
+- [`include/srf_nav/map_server.hpp`](../include/srf_nav/map_server.hpp)
 - [`src/map_server.cpp`](../src/map_server.cpp)
-- [`include/srf/nav/map_srv.hpp`](../include/srf/nav/map_srv.hpp)
+- [`include/srf_nav/map_srv.hpp`](../include/srf_nav/map_srv.hpp)

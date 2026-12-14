@@ -49,7 +49,7 @@ sequenceDiagram
 
 | Name | Request → Response | Description |
 |---|---|---|
-| `<node_name>/save_map` (default `map_saver/save_map`) | `srf::nav::SaveMapRequest` → `srf::nav::SaveMapResponse{result}` | Save |
+| `<node_name>/save_map` (default `map_saver/save_map`) | `srf_nav::SaveMapRequest` → `srf_nav::SaveMapResponse{result}` | Save |
 
 `SaveMapRequest` fields and defaults: `map_topic="map"`, `map_url="map"`, `image_format="pgm"`, `map_mode="trinary"`, `free_thresh=0.0`, `occupied_thresh=0.0` (0 means use the parameter default).
 
@@ -65,16 +65,16 @@ sequenceDiagram
 ## Example
 
 ```cpp
-#include "srf/nav/map_srv.hpp"
-#include "srf/nav/map_saver.hpp"
+#include "srf_nav/map_srv.hpp"
+#include "srf_nav/map_saver.hpp"
 
-nodes.push_back(std::make_unique<srf::nav::MapSaver>(
-    context, "map_saver", std::map<std::string, srf::ParamValue>{{"maps_directory", std::string("maps")}}));
+nodes.push_back(std::make_unique<srf_nav::MapSaver>(
+    context, "map_saver", std::map<std::string, srf_engine::ParamValue>{{"maps_directory", std::string("maps")}}));
 
 // From another node
-srf::nav::SaveMapRequest request;
+srf_nav::SaveMapRequest request;
 request.map_url = "office/map";   // → maps/office/map.yaml + map.pgm
-const auto response = call_service<srf::nav::SaveMapRequest, srf::nav::SaveMapResponse>(
+const auto response = call_service<srf_nav::SaveMapRequest, srf_nav::SaveMapResponse>(
     "map_saver/save_map", request);
 ```
 
@@ -96,5 +96,5 @@ const auto response = call_service<srf::nav::SaveMapRequest, srf::nav::SaveMapRe
 
 ## Source locations
 
-- [`include/srf/nav/map_saver.hpp`](../include/srf/nav/map_saver.hpp)
+- [`include/srf_nav/map_saver.hpp`](../include/srf_nav/map_saver.hpp)
 - [`src/map_saver.cpp`](../src/map_saver.cpp)

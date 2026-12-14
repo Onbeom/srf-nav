@@ -68,11 +68,11 @@ The costmap is not a topic; it is read directly from the `Costmap2DROS&` passed 
 ## Example
 
 ```cpp
-#include "srf/nav/planner_server.hpp"
+#include "srf_nav/planner_server.hpp"
 
-auto planner = std::make_unique<srf::nav::PlannerServer>(
+auto planner = std::make_unique<srf_nav::PlannerServer>(
     context, *global_costmap, "planner_server",
-    std::map<std::string, srf::ParamValue>{
+    std::map<std::string, srf_engine::ParamValue>{
         {"planner_plugins", std::vector<std::string>{"GridBased", "Theta", "Smac2D", "SmacHybrid"}},
         {"GridBased.plugin", std::string("nav2_navfn_planner::NavfnPlanner")},
         {"Theta.plugin", std::string("nav2_theta_star_planner::ThetaStarPlanner")},
@@ -81,7 +81,7 @@ auto planner = std::make_unique<srf::nav::PlannerServer>(
         {"SmacHybrid.minimum_turning_radius", 0.2}});
 
 // Can also be called directly, without the action
-srf::nav::ComputePathToPoseGoal goal;
+srf_nav::ComputePathToPoseGoal goal;
 goal.goal.header.frame_id = "map";
 goal.goal.pose.position = {2.0, 2.0, 0.0};
 goal.planner_id = "Theta";
@@ -112,5 +112,5 @@ auto result = planner->compute_path(goal);
 
 ## Source locations
 
-- [`include/srf/nav/planner_server.hpp`](../../include/srf/nav/planner_server.hpp)
+- [`include/srf_nav/planner_server.hpp`](../../include/srf_nav/planner_server.hpp)
 - [`src/planner_server.cpp`](../../src/planner_server.cpp)

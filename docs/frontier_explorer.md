@@ -111,7 +111,7 @@ If no map has been received yet or the `map → base_footprint` TF can't be read
 
 | Name | Type |
 |---|---|
-| `navigate_to_pose` | `srf::nav::NavigateToPoseGoal` / `Feedback` / `Result` ([nav2](https://github.com/dooboostore-robotics/srf-nav/blob/main/docs/nav2/README.md)) |
+| `navigate_to_pose` | `srf_nav::NavigateToPoseGoal` / `Feedback` / `Result` ([nav2](https://github.com/dooboostore-robotics/srf-nav/blob/main/docs/nav2/README.md)) |
 
 ### Parameters
 
@@ -127,18 +127,18 @@ If no map has been received yet or the `map → base_footprint` TF can't be read
 ## Example
 
 ```cpp
-#include "srf/action.hpp"
-#include "srf/nav/explore/frontier_explorer.hpp"
+#include "srf_engine/action.hpp"
+#include "srf_nav/explore/frontier_explorer.hpp"
 
-nodes.push_back(std::make_unique<srf::nav::FrontierExplorer>(context));   // action name "explore"
+nodes.push_back(std::make_unique<srf_nav::FrontierExplorer>(context));   // action name "explore"
 
 // Elsewhere (requires cartographer mode=mapping and nav2 running)
-srf::ActionClient<srf::msgs::String, srf::msgs::String, srf::msgs::String> explore(context, "explore");
-auto goal = explore.send_goal(srf::msgs::String{R"({"max_seconds": 600})"},
-                              [](const srf::msgs::String& feedback) { std::printf("%s\n", feedback.data.c_str()); });
-const srf::ActionResult outcome = goal->result();          // waits until done
-const auto* text = std::any_cast<srf::msgs::String>(&outcome.result);
-auto result = srf::Json::parse(text ? text->data : "").value_or(srf::Json());
+srf_engine::ActionClient<srf_engine::msgs::String, srf_engine::msgs::String, srf_engine::msgs::String> explore(context, "explore");
+auto goal = explore.send_goal(srf_engine::msgs::String{R"({"max_seconds": 600})"},
+                              [](const srf_engine::msgs::String& feedback) { std::printf("%s\n", feedback.data.c_str()); });
+const srf_engine::ActionResult outcome = goal->result();          // waits until done
+const auto* text = std::any_cast<srf_engine::msgs::String>(&outcome.result);
+auto result = srf_engine::Json::parse(text ? text->data : "").value_or(srf_engine::Json());
 // result["reason"].as_string() == "complete"
 ```
 
@@ -167,6 +167,6 @@ auto result = srf::Json::parse(text ? text->data : "").value_or(srf::Json());
 
 ## Source locations
 
-- [`include/srf/nav/explore/frontier_explorer.hpp`](../include/srf/nav/explore/frontier_explorer.hpp)
+- [`include/srf_nav/explore/frontier_explorer.hpp`](../include/srf_nav/explore/frontier_explorer.hpp)
 - [`src/explore/frontier_explorer.cpp`](../src/explore/frontier_explorer.cpp)
 - Tests: [`tests/test_explore.cpp`](../tests/test_explore.cpp)

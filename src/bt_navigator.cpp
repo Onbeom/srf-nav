@@ -18,25 +18,25 @@ namespace {
 constexpr double kPi = 3.14159265358979323846;
 constexpr const char* kReplaced = "새 경로로 바뀌었다";
 
-std::string status_name(GoalStatus status) {
+std::string status_name(srf_engine::GoalStatus status) {
   switch (status) {
-    case GoalStatus::Accepted:
+    case srf_engine::GoalStatus::Accepted:
       return "accepted";
-    case GoalStatus::Succeeded:
+    case srf_engine::GoalStatus::Succeeded:
       return "succeeded";
-    case GoalStatus::Canceled:
+    case srf_engine::GoalStatus::Canceled:
       return "canceled";
-    case GoalStatus::Aborted:
+    case srf_engine::GoalStatus::Aborted:
       return "aborted";
-    case GoalStatus::Rejected:
+    case srf_engine::GoalStatus::Rejected:
       return "rejected";
   }
   return "unknown";
 }
 }  // namespace
 
-BtNavigator::BtNavigator(Context& context, std::string name,
-                         std::map<std::string, ParamValue> parameters)
+BtNavigator::BtNavigator(srf_engine::Context& context, std::string name,
+                         std::map<std::string, srf_engine::ParamValue> parameters)
     : Node(context, std::move(name), std::move(parameters)),
       replanning_period_(declare_parameter<double>("replanning_period", 1.0,
                                                   [](double value) { return value > 0.0; })),
@@ -47,13 +47,13 @@ BtNavigator::BtNavigator(Context& context, std::string name,
       robot_base_frame_(declare_parameter<std::string>("robot_base_frame", "base_footprint")),
       status_topic_(declare_parameter<std::string>("status_topic", "goal_status")) {
   register_codecs();  // so remote peers can send these goals / calls
-  listener_ = std::make_unique<TransformListener>(buffer_, *this);
+  listener_ = std::make_unique<srf_engine::TransformListener>(buffer_, *this);
   planner_ = std::make_unique<PlannerClient>(context, srf_nav::COMPUTE_PATH_TO_POSE_ACTION);
   controller_ = std::make_unique<ControllerClient>(context, srf_nav::FOLLOW_PATH_ACTION);
   spin_ = std::make_unique<SpinClient>(context, srf_nav::SPIN_ACTION);
   backup_ = std::make_unique<BackUpClient>(context, srf_nav::BACKUP_ACTION);
   wait_ = std::make_unique<WaitClient>(context, srf_nav::WAIT_ACTION);
-  action_ = std::make_unique<ActionServer<srf_nav::NavigateToPoseGoal,
+  action_ = std::make_unique<srf_engine::ActionServer<srf_nav::NavigateToPoseGoal,
                                           srf_nav::NavigateToPoseFeedback,
                                           srf_nav::NavigateToPoseResult>>(
       context, srf_nav::NAVIGATE_TO_POSE_ACTION,
@@ -64,7 +64,7 @@ BtNavigator::BtNavigator(Context& context, std::string name,
         return true;
       });
   through_action_ = std::make_unique<
-      ActionServer<srf_nav::NavigateThroughPosesGoal,
+      srf_engine::ActionServer<srf_nav::NavigateThroughPosesGoal,
                    srf_nav::NavigateThroughPosesFeedback,
                    srf_nav::NavigateThroughPosesResult>>(
       context, srf_nav::NAVIGATE_THROUGH_POSES_ACTION,
@@ -102,16 +102,16 @@ void BtNavigator::set_follow(std::shared_ptr<FollowHandle> follow) {
   follow_handle_ = std::move(follow);
 }
 
-std::optional<msgs::PoseStamped> BtNavigator::robot_pose() const {
+std::optional<srf_engine::msgs::PoseStamped> BtNavigator::robot_pose() const {
   try {
-    const msgs::TransformStamped transform =
+    const srf_engine::msgs::TransformStamped transform =
         buffer_.lookup_transform(global_frame_.value(), robot_base_frame_.value());
-    msgs::PoseStamped pose;
-    pose.header = msgs::Header{now(), global_frame_.value()};
+    srf_engine::msgs::PoseStamped pose;
+    pose.header = srf_engine::msgs::Header{now(), global_frame_.value()};
     pose.pose.position = {transform.transform.translation.x, transform.transform.translation.y, 0.0};
     pose.pose.orientation = transform.transform.rotation;
     return pose;
-  } catch (const TransformException&) {
+  } catch (const srf_engine::TransformException&) {
     return std::nullopt;
   }
 }
@@ -124,18 +124,18 @@ void BtNavigator::publish_status(const std::string& text) {
     }
     last_status_ = text;
   }
-  publish(status_topic_.value(), msgs::String{text}, QOS_LATCHED);
+  publish(status_topic_.value(), srf_engine::msgs::String{text}, srf_engine::QOS_LATCHED);
   logger().info("bt_navigator: %s", text.c_str());
 }
 
 void BtNavigator::publish_empty_plan() {
-  msgs::Path path;
-  path.header = msgs::Header{now(), global_frame_.value()};
-  publish("plan", std::move(path), QOS_LATCHED);
+  srf_engine::msgs::Path path;
+  path.header = srf_engine::msgs::Header{now(), global_frame_.value()};
+  publish("plan", std::move(path), srf_engine::QOS_LATCHED);
 }
 
 srf_nav::ComputePathToPoseResult BtNavigator::plan_segment(
-    const msgs::PoseStamped& start, const msgs::PoseStamped& goal) {
+    const srf_engine::msgs::PoseStamped& start, const srf_engine::msgs::PoseStamped& goal) {
   srf_nav::ComputePathToPoseResult result;
   try {
     srf_nav::ComputePathToPoseGoal request;
@@ -143,8 +143,8 @@ srf_nav::ComputePathToPoseResult BtNavigator::plan_segment(
     request.start = start;
     request.use_start = true;
     const auto handle = planner_->send_goal(request);
-    const ActionResult action_result = handle->result(30.0);
-    if (action_result.status != GoalStatus::Succeeded || !action_result.result.has_value()) {
+    const srf_engine::ActionResult action_result = handle->result(30.0);
+    if (action_result.status != srf_engine::GoalStatus::Succeeded || !action_result.result.has_value()) {
       result.error_code = srf_nav::ComputePathToPoseResult::UNKNOWN;
       result.error_msg = "planner_server 결과가 없다 (" + status_name(action_result.status) + ")";
       return result;
@@ -157,14 +157,14 @@ srf_nav::ComputePathToPoseResult BtNavigator::plan_segment(
   }
 }
 
-srf_nav::ComputePathToPoseResult BtNavigator::plan_goal(const msgs::PoseStamped& goal) {
+srf_nav::ComputePathToPoseResult BtNavigator::plan_goal(const srf_engine::msgs::PoseStamped& goal) {
   srf_nav::ComputePathToPoseResult result;
   try {
     srf_nav::ComputePathToPoseGoal request;
     request.goal = goal;
     const auto handle = planner_->send_goal(request);
-    const ActionResult action_result = handle->result(30.0);
-    if (action_result.status != GoalStatus::Succeeded || !action_result.result.has_value()) {
+    const srf_engine::ActionResult action_result = handle->result(30.0);
+    if (action_result.status != srf_engine::GoalStatus::Succeeded || !action_result.result.has_value()) {
       result.error_code = srf_nav::ComputePathToPoseResult::UNKNOWN;
       result.error_msg = "planner_server 결과가 없다 (" + status_name(action_result.status) + ")";
       return result;
@@ -177,15 +177,15 @@ srf_nav::ComputePathToPoseResult BtNavigator::plan_goal(const msgs::PoseStamped&
   }
 }
 
-std::optional<msgs::Path> BtNavigator::plan_through(
-    const std::vector<msgs::PoseStamped>& goals) {
+std::optional<srf_engine::msgs::Path> BtNavigator::plan_through(
+    const std::vector<srf_engine::msgs::PoseStamped>& goals) {
   const auto start = robot_pose();
   if (!start) {
     logger().warn("goal_poses: 로봇 위치를 모른다");
     return std::nullopt;
   }
-  msgs::PoseStamped current = *start;
-  std::vector<msgs::PoseStamped> combined;
+  srf_engine::msgs::PoseStamped current = *start;
+  std::vector<srf_engine::msgs::PoseStamped> combined;
   for (const auto& goal : goals) {
     if (cancel_requested_.load()) {
       return std::nullopt;
@@ -195,7 +195,7 @@ std::optional<msgs::Path> BtNavigator::plan_through(
       logger().warn("goal_poses: 계획 실패 (%d): %s", plan.error_code, plan.error_msg.c_str());
       return std::nullopt;
     }
-    std::vector<msgs::PoseStamped> poses = plan.path.poses;
+    std::vector<srf_engine::msgs::PoseStamped> poses = plan.path.poses;
     if (!combined.empty() && !poses.empty()) {
       const auto& last = combined.back().pose.position;
       const auto& first = poses.front().pose.position;
@@ -209,8 +209,8 @@ std::optional<msgs::Path> BtNavigator::plan_through(
   if (combined.empty() || cancel_requested_.load()) {
     return std::nullopt;
   }
-  msgs::Path path;
-  path.header = msgs::Header{now(), global_frame_.value()};
+  srf_engine::msgs::Path path;
+  path.header = srf_engine::msgs::Header{now(), global_frame_.value()};
   path.poses = std::move(combined);
   return path;
 }
@@ -224,7 +224,7 @@ srf_nav::NavigateThroughPosesResult BtNavigator::execute_through(ThroughHandle& 
     result.error_msg = "취소";
     return result;
   }
-  const std::vector<msgs::PoseStamped> goals = handle.goal().poses;
+  const std::vector<srf_engine::msgs::PoseStamped> goals = handle.goal().poses;
   if (goals.empty()) {
     result.error_code = srf_nav::NavigateThroughPosesResult::UNKNOWN;
     result.error_msg = "poses가 비어 있다";
@@ -241,7 +241,7 @@ srf_nav::NavigateThroughPosesResult BtNavigator::execute_through(ThroughHandle& 
     return result;
   }
   logger().info("navigate_through_poses: combined path %zu poses", combined->poses.size());
-  publish("plan", *combined, QOS_LATCHED);
+  publish("plan", *combined, srf_engine::QOS_LATCHED);
   std::shared_ptr<FollowHandle> follow;
   try {
     srf_nav::FollowPathGoal request;
@@ -269,8 +269,8 @@ srf_nav::NavigateThroughPosesResult BtNavigator::execute_through(ThroughHandle& 
       result.error_msg = kReplaced;
       return result;
     }
-    if (follow->status() != GoalStatus::Accepted) {
-      const ActionResult action_result = follow->result(5.0);
+    if (follow->status() != srf_engine::GoalStatus::Accepted) {
+      const srf_engine::ActionResult action_result = follow->result(5.0);
       int code = srf_nav::FollowPathResult::UNKNOWN;
       std::string message = "controller_server 결과가 없다 (" + status_name(action_result.status) + ")";
       if (action_result.result.has_value()) {
@@ -350,7 +350,7 @@ void BtNavigator::recover() {
   }
 }
 
-srf_nav::NavigateToPoseFeedback BtNavigator::feedback(const msgs::PoseStamped& goal,
+srf_nav::NavigateToPoseFeedback BtNavigator::feedback(const srf_engine::msgs::PoseStamped& goal,
                                                          double began, int recoveries) const {
   srf_nav::NavigateToPoseFeedback message;
   message.navigation_time = now() - began;
@@ -365,8 +365,8 @@ srf_nav::NavigateToPoseFeedback BtNavigator::feedback(const msgs::PoseStamped& g
 }
 
 srf_nav::NavigateThroughPosesFeedback BtNavigator::through_feedback(
-    const msgs::PoseStamped& goal, double began, int recoveries, std::uint32_t waypoint,
-    const msgs::PoseStamped& current, const std::optional<msgs::PoseStamped>& robot) const {
+    const srf_engine::msgs::PoseStamped& goal, double began, int recoveries, std::uint32_t waypoint,
+    const srf_engine::msgs::PoseStamped& current, const std::optional<srf_engine::msgs::PoseStamped>& robot) const {
   srf_nav::NavigateThroughPosesFeedback message;
   message.navigation_time = now() - began;
   message.number_of_recoveries = recoveries;
@@ -389,7 +389,7 @@ srf_nav::NavigateToPoseResult BtNavigator::execute(NavigateHandle& handle) {
     result.error_msg = "취소";
     return result;
   }
-  const msgs::PoseStamped goal = handle.goal().pose;
+  const srf_engine::msgs::PoseStamped goal = handle.goal().pose;
   const double began = now();
   int recoveries = 0;
   auto plan = plan_goal(goal);
@@ -429,8 +429,8 @@ srf_nav::NavigateToPoseResult BtNavigator::execute(NavigateHandle& handle) {
       result.error_msg = kReplaced;
       return result;
     }
-    if (follow->status() != GoalStatus::Accepted) {
-      const ActionResult action_result = follow->result(5.0);
+    if (follow->status() != srf_engine::GoalStatus::Accepted) {
+      const srf_engine::ActionResult action_result = follow->result(5.0);
       int code = srf_nav::FollowPathResult::UNKNOWN;
       std::string message = "controller_server 결과가 없다 (" + status_name(action_result.status) + ")";
       if (action_result.result.has_value()) {
@@ -476,7 +476,7 @@ srf_nav::NavigateToPoseResult BtNavigator::execute(NavigateHandle& handle) {
       plan = plan_goal(goal);
       planned_at = now();
       if (plan.error_code != srf_nav::ComputePathToPoseResult::NONE) {
-        if (follow->status() != GoalStatus::Accepted) {
+        if (follow->status() != srf_engine::GoalStatus::Accepted) {
           result.error_code = plan.error_code;
           result.error_msg = plan.error_msg;
           logger().warn("내비게이션 실패 (%d): %s", plan.error_code, plan.error_msg.c_str());

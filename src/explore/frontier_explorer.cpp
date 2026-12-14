@@ -195,15 +195,15 @@ srf_engine::msgs::String FrontierExplorer::execute(Handle& handle) {
       bool reached = false, gave_up = false;
       while (true) {
         const auto outcome = nav->result(replan_period_.value());
-        if (outcome.status != GoalStatus::Accepted) {
-          reached = outcome.status == GoalStatus::Succeeded;
+        if (outcome.status != srf_engine::GoalStatus::Accepted) {
+          reached = outcome.status == srf_engine::GoalStatus::Succeeded;
           break;
         }
         if (handle.is_cancel_requested()) {
           nav_->cancel(nav->goal_id());
           return result(false, "cancelled");
         }
-        msgs::OccupancyGrid now_grid;
+        srf_engine::msgs::OccupancyGrid now_grid;
         {
           std::lock_guard<std::mutex> lock(mutex_);
           now_grid = map_;

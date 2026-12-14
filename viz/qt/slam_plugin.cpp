@@ -56,7 +56,7 @@ void SlamPlugin::initialize(VizHost& host) {
     }
     const std::string target = slam_status_text() == "mapping" ? "idle" : "mapping";
     std::string error;
-    if (host_->model().set_parameters("cartographer_node", {{"mode", ParamValue{target}}}, error)) {
+    if (host_->model().set_parameters("cartographer_node", {{"mode", srf_engine::ParamValue{target}}}, error)) {
       status_label_->setText(QString("slam mode: %1").arg(QString::fromStdString(target)));
     } else {
       status_label_->setText(QString("slam mode 실패: %1").arg(QString::fromStdString(error)));
@@ -76,8 +76,8 @@ void SlamPlugin::initialize(VizHost& host) {
     }
     if (map_combo_->currentIndex() <= 0) {
       try {
-        host_->model().node().call_service<msgs::Empty, msgs::Empty>(
-            "map_catalog/unload_map", msgs::Empty{});
+        host_->model().node().call_service<srf_engine::msgs::Empty, srf_engine::msgs::Empty>(
+            "map_catalog/unload_map", srf_engine::msgs::Empty{});
         status_label_->setText("unloading map (none) ...");
       } catch (const std::exception& error) {
         status_label_->setText(QString("unload 실패: %1").arg(error.what()));
@@ -149,8 +149,8 @@ void SlamPlugin::initialize(VizHost& host) {
   connect(unload, &QPushButton::clicked, this, [this] {
     if (host_ != nullptr) {
       try {
-        host_->model().node().call_service<msgs::Empty, msgs::Empty>(
-            "map_catalog/unload_map", msgs::Empty{});
+        host_->model().node().call_service<srf_engine::msgs::Empty, srf_engine::msgs::Empty>(
+            "map_catalog/unload_map", srf_engine::msgs::Empty{});
         status_label_->setText("unloading ...");
       } catch (const std::exception& error) {
         status_label_->setText(QString("unload 실패: %1").arg(error.what()));

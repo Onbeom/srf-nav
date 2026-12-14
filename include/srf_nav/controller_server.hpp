@@ -24,7 +24,7 @@ namespace srf_nav {
 
 // nav2 controller_server 흉내: follow_path 액션으로 경로를 받아 controller_frequency마다 cmd_vel을 낸다.
 // local_costmap(Costmap2DROS)은 별도 노드에서 받는다. 경로가 새로 오면 진행 중인 goal은 물러난다.
-class ControllerServer final : public Node {
+class ControllerServer final : public srf_engine::Node {
  public:
   explicit ControllerServer(srf_engine::Context& context, Costmap2DROS& local_costmap,
                             std::string name = "controller_server",
@@ -50,12 +50,12 @@ class ControllerServer final : public Node {
 
   [[nodiscard]] srf_nav::FollowPathResult run(
       const srf_nav::FollowPathGoal& goal,
-      ServerGoalHandle<srf_nav::FollowPathGoal, srf_nav::FollowPathFeedback>* handle);
+      srf_engine::ServerGoalHandle<srf_nav::FollowPathGoal, srf_nav::FollowPathFeedback>* handle);
   void on_odom(const srf_engine::msgs::Odometry& odom);
   void stop();
   void publish_command(double linear, double angular, const std::vector<Pose2>& local_plan,
                        double distance, const std::string& frame,
-                       ServerGoalHandle<srf_nav::FollowPathGoal, srf_nav::FollowPathFeedback>* handle,
+                       srf_engine::ServerGoalHandle<srf_nav::FollowPathGoal, srf_nav::FollowPathFeedback>* handle,
                        std::int64_t tick);
   [[nodiscard]] std::vector<Pose2> transform_path(const std::vector<Pose2>& path,
                                                   const std::string& source,
@@ -87,11 +87,11 @@ class ControllerServer final : public Node {
   std::condition_variable tick_cv_;
   std::uint64_t tick_seq_ = 0;
   srf_engine::Subscription<srf_engine::msgs::Odometry> odom_subscription_;
-  Subscription<srf_nav::SpeedLimit> speed_limit_subscription_;
+  srf_engine::Subscription<srf_nav::SpeedLimit> speed_limit_subscription_;
   std::atomic<double> speed_limit_{0.0};
   std::atomic<bool> speed_limit_percentage_{false};
   srf_engine::Timer tick_timer_;
-  std::unique_ptr<ActionServer<srf_nav::FollowPathGoal, srf_nav::FollowPathFeedback,
+  std::unique_ptr<srf_engine::ActionServer<srf_nav::FollowPathGoal, srf_nav::FollowPathFeedback,
                                srf_nav::FollowPathResult>>
       action_;
   bool path_update_ = false;  // 지난 경로가 새 경로로 바뀌며 끝났다 → 다음 시작은 같은 목표의 경로 갱신

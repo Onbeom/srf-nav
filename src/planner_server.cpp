@@ -40,19 +40,19 @@ PlannerServer::PlannerServer(srf_engine::Context& context, Costmap2DROS& global_
     planner->configure(*this, id);
     planners_[id] = std::move(planner);
   }
-  action_ = std::make_unique<ActionServer<srf_nav::ComputePathToPoseGoal,
+  action_ = std::make_unique<srf_engine::ActionServer<srf_nav::ComputePathToPoseGoal,
                                           srf_nav::ComputePathToPoseFeedback,
                                           srf_nav::ComputePathToPoseResult>>(
       context, srf_nav::COMPUTE_PATH_TO_POSE_ACTION,
-      [this](ServerGoalHandle<srf_nav::ComputePathToPoseGoal, srf_nav::ComputePathToPoseFeedback>& handle) {
+      [this](srf_engine::ServerGoalHandle<srf_nav::ComputePathToPoseGoal, srf_nav::ComputePathToPoseFeedback>& handle) {
         return compute_path(handle.goal());
       });
   through_action_ = std::make_unique<
-      ActionServer<srf_nav::ComputePathThroughPosesGoal,
+      srf_engine::ActionServer<srf_nav::ComputePathThroughPosesGoal,
                    srf_nav::ComputePathThroughPosesFeedback,
                    srf_nav::ComputePathThroughPosesResult>>(
       context, srf_nav::COMPUTE_PATH_THROUGH_POSES_ACTION,
-      [this](ServerGoalHandle<srf_nav::ComputePathThroughPosesGoal,
+      [this](srf_engine::ServerGoalHandle<srf_nav::ComputePathThroughPosesGoal,
                               srf_nav::ComputePathThroughPosesFeedback>& handle) {
         return compute_path_through_poses(handle.goal());
       });
@@ -77,20 +77,20 @@ std::vector<std::string> PlannerServer::planner_ids() const {
   return ids;
 }
 
-std::optional<Pose2> PlannerServer::pose_in_frame(const msgs::PoseStamped& pose, const std::string& frame) const {
+std::optional<Pose2> PlannerServer::pose_in_frame(const srf_engine::msgs::PoseStamped& pose, const std::string& frame) const {
   const double yaw = yaw_of(pose.pose.orientation);
   if (pose.header.frame_id.empty() || pose.header.frame_id == frame) {
     return Pose2{pose.pose.position.x, pose.pose.position.y, yaw};
   }
   try {
-    const msgs::TransformStamped transform = buffer_.lookup_transform(frame, pose.header.frame_id);
+    const srf_engine::msgs::TransformStamped transform = buffer_.lookup_transform(frame, pose.header.frame_id);
     const double offset = yaw_of(transform.transform.rotation);
     const double c = std::cos(offset);
     const double s = std::sin(offset);
     return Pose2{transform.transform.translation.x + c * pose.pose.position.x - s * pose.pose.position.y,
                  transform.transform.translation.y + s * pose.pose.position.x + c * pose.pose.position.y,
                  offset + yaw};
-  } catch (const TransformException&) {
+  } catch (const srf_engine::TransformException&) {
     return std::nullopt;
   }
 }
@@ -145,7 +145,7 @@ srf_nav::ComputePathToPoseResult PlannerServer::plan_path(
     }
     points.back() = {target->x, target->y};
     const double stamp = now();
-    msgs::Path path;
+    srf_engine::msgs::Path path;
     path.header.stamp = stamp;
     path.header.frame_id = frame;
     path.poses.reserve(points.size());
@@ -154,14 +154,14 @@ srf_nav::ComputePathToPoseResult PlannerServer::plan_path(
                              ? std::atan2(points[index + 1].second - points[index].second,
                                           points[index + 1].first - points[index].first)
                              : target->yaw;
-      msgs::PoseStamped pose;
+      srf_engine::msgs::PoseStamped pose;
       pose.header = path.header;
       pose.pose.position = {points[index].first, points[index].second, 0.0};
-      pose.pose.orientation = tfmath::from_yaw(yaw);
+      pose.pose.orientation = srf_engine::tfmath::from_yaw(yaw);
       path.poses.push_back(std::move(pose));
     }
     if (path.poses.size() > 2) {
-      path.poses[path.poses.size() - 2].pose.orientation = tfmath::from_yaw(target->yaw);
+      path.poses[path.poses.size() - 2].pose.orientation = srf_engine::tfmath::from_yaw(target->yaw);
     }
     result.path = path;
   } catch (const PlannerError& error) {
@@ -182,7 +182,7 @@ srf_nav::ComputePathToPoseResult PlannerServer::compute_path(
     const srf_nav::ComputePathToPoseGoal& goal) {
   const auto result = plan_path(goal);
   if (result.error_code == srf_nav::ComputePathToPoseResult::NONE) {
-    publish(plan_topic_.value(), result.path, QOS_LATCHED);
+    publish(plan_topic_.value(), result.path, srf_engine::QOS_LATCHED);
   }
   return result;
 }
@@ -196,9 +196,9 @@ srf_nav::ComputePathThroughPosesResult PlannerServer::compute_path_through_poses
     result.error_msg = "goals가 비어 있다";
     return result;
   }
-  msgs::PoseStamped current = goal.start;
+  srf_engine::msgs::PoseStamped current = goal.start;
   bool have_start = goal.use_start;
-  std::vector<msgs::PoseStamped> combined;
+  std::vector<srf_engine::msgs::PoseStamped> combined;
   for (const auto& target : goal.goals) {
     srf_nav::ComputePathToPoseGoal segment;
     segment.goal = target;
@@ -215,7 +215,7 @@ srf_nav::ComputePathThroughPosesResult PlannerServer::compute_path_through_poses
           std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
       return result;
     }
-    std::vector<msgs::PoseStamped> poses = planned.path.poses;
+    std::vector<srf_engine::msgs::PoseStamped> poses = planned.path.poses;
     if (!combined.empty() && !poses.empty()) {
       const auto& last = combined.back().pose.position;
       const auto& first = poses.front().pose.position;
@@ -232,11 +232,11 @@ srf_nav::ComputePathThroughPosesResult PlannerServer::compute_path_through_poses
     result.error_msg = "경로가 비어 있다";
     return result;
   }
-  result.path.header = msgs::Header{now(), costmap_.global_frame()};
+  result.path.header = srf_engine::msgs::Header{now(), costmap_.global_frame()};
   result.path.poses = std::move(combined);
   result.planning_time =
       std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
-  publish(plan_topic_.value(), result.path, QOS_LATCHED);
+  publish(plan_topic_.value(), result.path, srf_engine::QOS_LATCHED);
   return result;
 }
 
