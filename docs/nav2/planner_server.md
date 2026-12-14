@@ -108,9 +108,9 @@ auto result = planner->compute_path(goal);
 ## Related docs
 
 - [nav2 overview](README.md) · [planners.md](planners.md) · [costmap.md](costmap.md) · [bt_navigator.md](bt_navigator.md)
-- [Node list](../README.md)
+- [Node list](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/README.md)
 
 ## Source locations
 
-- [`include/srf/nodes/nav2/planner_server.hpp`](../../../include/srf/nodes/nav2/planner_server.hpp)
-- [`src/nodes/nav2/planner_server.cpp`](../../../src/nodes/nav2/planner_server.cpp)
+- [`include/srf/nodes/nav2/planner_server.hpp`](../../include/srf/nodes/nav2/planner_server.hpp)
+- [`src/nodes/nav2/planner_server.cpp`](../../src/nodes/nav2/planner_server.cpp)

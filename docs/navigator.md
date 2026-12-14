@@ -141,17 +141,17 @@ State: `navigator.active()`, `path_size()`.
 ## Caveats and limitations
 
 - Unknown cells (−1) are not traversable, so during SLAM it won't plan into areas not yet seen.
-- When a new map arrives (possibly every second during mapping), **the goal in progress is canceled**. For driving while mapping, use [frontier_explorer](frontier_explorer.md) + nav2.
+- When a new map arrives (possibly every second during mapping), **the goal in progress is canceled**. For driving while mapping, use [frontier_explorer](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/frontier_explorer.md) + nav2.
 - Without a pose (`map → base_footprint` TF), it rejects the goal with "no map pose (2D Pose Estimate first)".
 - It never drives backward.
 
 ## Related docs
 
-- [twist_mux](twist_mux.md) — mixes `cmd_vel_nav` (priority 10) with human control
-- [cartographer](cartographer.md) · [map_server](map_server.md) — map and pose
+- [twist_mux](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/twist_mux.md) — mixes `cmd_vel_nav` (priority 10) with human control
+- [cartographer](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/cartographer.md) · [map_server](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/map_server.md) — map and pose
 - [nav2](nav2/README.md) — the full navigation stack
 
 ## Source locations
 
-- [`include/srf/nodes/navigator.hpp`](../../include/srf/nodes/navigator.hpp)
-- [`src/nodes/navigator.cpp`](../../src/nodes/navigator.cpp)
+- [`include/srf/nodes/navigator.hpp`](../include/srf/nodes/navigator.hpp)
+- [`src/nodes/navigator.cpp`](../src/nodes/navigator.cpp)

@@ -87,9 +87,9 @@ nodes.push_back(std::make_unique<srf::nodes::VelocitySmoother>(
 
 ## Related docs
 
-- [twist_mux](twist_mux.md) · [collision_monitor](collision_monitor.md)
+- [twist_mux](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/twist_mux.md) · [collision_monitor](collision_monitor.md)
 
 ## Source locations
 
-- [`include/srf/nodes/velocity_smoother.hpp`](../../include/srf/nodes/velocity_smoother.hpp)
-- [`src/nodes/velocity_smoother.cpp`](../../src/nodes/velocity_smoother.cpp)
+- [`include/srf/nodes/velocity_smoother.hpp`](../include/srf/nodes/velocity_smoother.hpp)
+- [`src/nodes/velocity_smoother.cpp`](../src/nodes/velocity_smoother.cpp)

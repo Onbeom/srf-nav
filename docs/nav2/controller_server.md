@@ -143,9 +143,9 @@ To follow a path to the end on the same thread without the action, call `control
 ## Related docs
 
 - [nav2 overview](README.md) · [controllers.md](controllers.md) · [costmap.md](costmap.md) · [bt_navigator.md](bt_navigator.md)
-- [Node list](../README.md) — velocity_smoother · collision_monitor · twist_mux
+- [Node list](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/README.md) — velocity_smoother · collision_monitor · twist_mux
 
 ## Source locations
 
-- [`include/srf/nodes/nav2/controller_server.hpp`](../../../include/srf/nodes/nav2/controller_server.hpp)
-- [`src/nodes/nav2/controller_server.cpp`](../../../src/nodes/nav2/controller_server.cpp)
+- [`include/srf/nodes/nav2/controller_server.hpp`](../../include/srf/nodes/nav2/controller_server.hpp)
+- [`src/nodes/nav2/controller_server.cpp`](../../src/nodes/nav2/controller_server.cpp)

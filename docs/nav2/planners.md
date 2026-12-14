@@ -165,9 +165,9 @@ If you need parameters, override `configure(Node& node, const std::string& name)
 ## Related docs
 
 - [nav2 overview](README.md) · [planner_server](planner_server.md) · [costmap](costmap.md)
-- [Node list](../README.md)
+- [Node list](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/README.md)
 
 ## Source locations
 
-- [`include/srf/nodes/nav2/planners/`](../../../include/srf/nodes/nav2/planners/) — `global_planner.hpp` (base, registry, common helpers) and each plugin header
-- [`src/nodes/nav2/planners/`](../../../src/nodes/nav2/planners/) — implementations, `planner_plugins.cpp` (default registry)
+- [`include/srf/nodes/nav2/planners/`](../../include/srf/nodes/nav2/planners/) — `global_planner.hpp` (base, registry, common helpers) and each plugin header
+- [`src/nodes/nav2/planners/`](../../src/nodes/nav2/planners/) — implementations, `planner_plugins.cpp` (default registry)

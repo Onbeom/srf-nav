@@ -246,10 +246,10 @@ registry.add("my_pkg::MyController", [] { return std::make_unique<MyController>(
 ## Related docs
 
 - [nav2 overview](README.md) · [controller_server](controller_server.md) · [costmap](costmap.md)
-- [Node list](../README.md)
+- [Node list](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/README.md)
 
 ## Source locations
 
-- [`include/srf/nodes/nav2/controllers/`](../../../include/srf/nodes/nav2/controllers/) — `controller.hpp` (base, registry, helpers) and each plugin header
-- [`src/nodes/nav2/controllers/`](../../../src/nodes/nav2/controllers/) — implementations, `controller_plugins.cpp` (default registry)
-- [`tests/test_nav2.cpp`](../../../tests/test_nav2.cpp) — standalone plugin tests
+- [`include/srf/nodes/nav2/controllers/`](../../include/srf/nodes/nav2/controllers/) — `controller.hpp` (base, registry, helpers) and each plugin header
+- [`src/nodes/nav2/controllers/`](../../src/nodes/nav2/controllers/) — implementations, `controller_plugins.cpp` (default registry)
+- [`tests/test_nav2.cpp`](../../tests/test_nav2.cpp) — standalone plugin tests

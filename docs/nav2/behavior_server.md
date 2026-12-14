@@ -92,9 +92,9 @@ spin.send_goal(goal)->result(10.0);
 ## Related docs
 
 - [nav2 overview](README.md) · [bt_navigator.md](bt_navigator.md)
-- [Node list](../README.md) — collision_monitor · twist_mux
+- [Node list](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/README.md) — collision_monitor · twist_mux
 
 ## Source locations
 
-- [`include/srf/nodes/nav2/behavior_server.hpp`](../../../include/srf/nodes/nav2/behavior_server.hpp)
-- [`src/nodes/nav2/behavior_server.cpp`](../../../src/nodes/nav2/behavior_server.cpp)
+- [`include/srf/nodes/nav2/behavior_server.hpp`](../../include/srf/nodes/nav2/behavior_server.hpp)
+- [`src/nodes/nav2/behavior_server.cpp`](../../src/nodes/nav2/behavior_server.cpp)

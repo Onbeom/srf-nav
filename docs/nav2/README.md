@@ -8,7 +8,7 @@
 - When you want to **choose a path planning algorithm** (Navfn / Theta\* / Smac) or path following algorithm (Pure Pursuit / DWB / MPPI), **or swap in your own**.
 - When you want to draw **no-go zones (keepout)** and **slow zones (speed)** on the map and have driving respect them.
 
-> A simpler alternative: the `srf::nodes::Navigator` node, a single A\* + Pure Pursuit node ([Node list](../README.md)). If you don't need plugins, recovery, or costmaps, it is lighter.
+> A simpler alternative: the `srf::nodes::Navigator` node, a single A\* + Pure Pursuit node ([navigator.md](../navigator.md)). If you don't need plugins, recovery, or costmaps, it is lighter.
 
 ## Components at a glance
 
@@ -74,7 +74,7 @@ flowchart LR
 ```
 
 - Dashed lines are not topics but **direct reads through a C++ reference**. `PlannerServer` and `ControllerServer` take a `Costmap2DROS&` in their constructors and read `costmap()` directly (the costmap is not copied over a topic).
-- `twist_mux`, `velocity_smoother`, and `collision_monitor` are regular nodes outside nav2 ([Node list](../README.md)). For `diff_drive_controller`, see the [control](../../control/README.md#built-in-controllers-builtin_controllers) docs.
+- `twist_mux`, `velocity_smoother`, and `collision_monitor` are regular nodes outside nav2 ([velocity_smoother.md](../velocity_smoother.md) · [collision_monitor.md](../collision_monitor.md); `twist_mux` is in srf-engine's [node list](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/README.md)). For `diff_drive_controller`, see the [control](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/control/README.md#built-in-controllers-builtin_controllers) docs.
 - By default, `controller_server`'s `cmd_vel_topic` is `cmd_vel` and `behavior_server`'s is `cmd_vel_nav`. When using a mux as above, set both to `cmd_vel_nav`.
 
 ## One navigate_to_pose, step by step
@@ -234,13 +234,13 @@ nav2::ControllerServer controller(context, *local, "controller_server",
 
 ## Related docs
 
-- [Node list](../README.md) — twist_mux, velocity_smoother, collision_monitor, navigator, map_marker, etc.
-- [control](../../control/README.md) — `diff_drive_controller` (cmd_vel → wheels)
-- [moveit](../moveit/README.md) — arm planning (same plugin structure as nav2)
+- [Node list](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/README.md) — twist_mux, velocity_smoother, collision_monitor, navigator, map_marker, etc.
+- [control](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/control/README.md) — `diff_drive_controller` (cmd_vel → wheels)
+- [moveit](https://github.com/dooboostore-robotics/srf-manipulation/blob/main/docs/moveit/README.md) — arm planning (same plugin structure as nav2)
 
 ## Source locations
 
-- [`include/srf/nodes/nav2/`](../../../include/srf/nodes/nav2/) — headers (servers, costmap, controllers, planners)
-- [`src/nodes/nav2/`](../../../src/nodes/nav2/) — implementations
-- [`include/srf/msgs/nav2_msgs.hpp`](../../../include/srf/msgs/nav2_msgs.hpp) — action messages, error codes, action name constants
-- [`tests/test_nav2.cpp`](../../../tests/test_nav2.cpp) — full stack usage example (driving, cancellation)
+- [`include/srf/nodes/nav2/`](../../include/srf/nodes/nav2/) — headers (servers, costmap, controllers, planners)
+- [`src/nodes/nav2/`](../../src/nodes/nav2/) — implementations
+- [`include/srf/msgs/nav2_msgs.hpp`](https://github.com/dooboostore-robotics/srf-engine/blob/main/include/srf/msgs/nav2_msgs.hpp) — action messages, error codes, action name constants
+- [`tests/test_nav2.cpp`](../../tests/test_nav2.cpp) — full stack usage example (driving, cancellation)

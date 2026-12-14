@@ -128,7 +128,7 @@ nodes.push_back(std::make_unique<srf::nodes::CollisionMonitor>(
     }));
 ```
 
-To turn it off/on at runtime, change `enabled` via `collision_monitor/set_parameters` ([parameter services](../README.md#parameter-services)).
+To turn it off/on at runtime, change `enabled` via `collision_monitor/set_parameters` ([parameter services](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/README.md#parameter-services)).
 
 ## Differences from ROS 2
 
@@ -142,16 +142,16 @@ To turn it off/on at runtime, change `enabled` via `collision_monitor/set_parame
 
 - Zone configuration, sources, and topic names are read **at construction only**. What you can change at runtime is `enabled` and the values read on every command (`source_timeout`, `*_escape_ratio`, etc.).
 - In the status string, `limit` and `approach` are also shown as `"slowdown"`.
-- Without a TF between the scan and the body (`base_footprint → base_scan`), no observations are produced and the robot **stays stopped**. Check [robot_state_publisher](robot_state_publisher.md) first.
+- Without a TF between the scan and the body (`base_footprint → base_scan`), no observations are produced and the robot **stays stopped**. Check [robot_state_publisher](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/robot_state_publisher.md) first.
 - Scans received while `enabled=false` are dropped, so right after re-enabling it may briefly stop with "no fresh observation".
 
 ## Related docs
 
-- [twist_mux](twist_mux.md) → [velocity_smoother](velocity_smoother.md) → **collision_monitor** → hardware
-- [map_marker](map_marker.md) — keepout and speed zones on the map (used at the planning stage)
+- [twist_mux](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/twist_mux.md) → [velocity_smoother](velocity_smoother.md) → **collision_monitor** → hardware
+- [map_marker](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/map_marker.md) — keepout and speed zones on the map (used at the planning stage)
 - [nav2](nav2/README.md)
 
 ## Source locations
 
-- [`include/srf/nodes/collision_monitor.hpp`](../../include/srf/nodes/collision_monitor.hpp)
-- [`src/nodes/collision_monitor.cpp`](../../src/nodes/collision_monitor.cpp)
+- [`include/srf/nodes/collision_monitor.hpp`](../include/srf/nodes/collision_monitor.hpp)
+- [`src/nodes/collision_monitor.cpp`](../src/nodes/collision_monitor.cpp)

@@ -163,7 +163,7 @@ auto local = std::make_unique<srf::nodes::nav2::Costmap2DROS>(
         {"robot_radius", 0.22}, {"inflation_radius", 0.35}});
 ```
 
-Zones come in through `map_markers`, published by the `map_marker` node. For example: one kind `keepout` polygon, and one kind `speed` polygon with `properties: speed_limit=0.15` ([Node list](../README.md)).
+Zones come in through `map_markers`, published by the `map_marker` node. For example: one kind `keepout` polygon, and one kind `speed` polygon with `properties: speed_limit=0.15` ([Node list](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/README.md)).
 
 ## Compared with ROS 2 Nav2
 
@@ -187,10 +187,10 @@ Zones come in through `map_markers`, published by the `map_marker` node. For exa
 ## Related docs
 
 - [nav2 overview](README.md) · [planner_server](planner_server.md) · [controller_server](controller_server.md)
-- [Node list](../README.md) — map_marker (creating zones) · map_server
+- [Node list](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/README.md) — map_marker (creating zones) · map_server
 
 ## Source locations
 
-- [`include/srf/nodes/nav2/costmap/costmap_2d_ros.hpp`](../../../include/srf/nodes/nav2/costmap/costmap_2d_ros.hpp) · [`costmap_2d_ros.cpp`](../../../src/nodes/nav2/costmap/costmap_2d_ros.cpp)
-- [`include/srf/nodes/nav2/costmap/costmap.hpp`](../../../include/srf/nodes/nav2/costmap/costmap.hpp) · [`costmap.cpp`](../../../src/nodes/nav2/costmap/costmap.cpp) — grid, inflation, conversion tables
-- [`tests/test_map_marker.cpp`](../../../tests/test_map_marker.cpp) — keepout and speed filter tests
+- [`include/srf/nodes/nav2/costmap/costmap_2d_ros.hpp`](../../include/srf/nodes/nav2/costmap/costmap_2d_ros.hpp) · [`costmap_2d_ros.cpp`](../../src/nodes/nav2/costmap/costmap_2d_ros.cpp)
+- [`include/srf/nodes/nav2/costmap/costmap.hpp`](../../include/srf/nodes/nav2/costmap/costmap.hpp) · [`costmap.cpp`](../../src/nodes/nav2/costmap/costmap.cpp) — grid, inflation, conversion tables
+- [`tests/test_map_marker.cpp`](../../tests/test_costmap_filters.cpp) — keepout and speed filter tests
