@@ -1,13 +1,13 @@
-#include "srf/nav/controllers/controller_plugins.hpp"
+#include "srf_nav/controllers/controller_plugins.hpp"
 
 #include <memory>
 
-#include "srf/nav/controllers/dwb_local_planner.hpp"
-#include "srf/nav/controllers/mppi_controller.hpp"
-#include "srf/nav/controllers/regulated_pure_pursuit_controller.hpp"
-#include "srf/nav/controllers/rotation_shim_controller.hpp"
+#include "srf_nav/controllers/dwb_local_planner.hpp"
+#include "srf_nav/controllers/mppi_controller.hpp"
+#include "srf_nav/controllers/regulated_pure_pursuit_controller.hpp"
+#include "srf_nav/controllers/rotation_shim_controller.hpp"
 
-namespace srf::nav {
+namespace srf_nav {
 
 ControllerRegistry builtin_controllers() {
   ControllerRegistry registry;
@@ -20,4 +20,4 @@ ControllerRegistry builtin_controllers() {
   return registry;
 }
 
-}  // namespace srf::nav
+}  // namespace srf_nav

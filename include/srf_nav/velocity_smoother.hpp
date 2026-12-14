@@ -1,0 +1,48 @@
+#pragma once
+
+#include <map>
+#include <mutex>
+#include <string>
+
+#include "srf_engine/msgs.hpp"
+#include "srf_engine/node.hpp"
+#include "srf_engine/parameter.hpp"
+#include "srf_engine/time/timer.hpp"
+#include "srf_engine/topic.hpp"
+
+namespace srf_nav {
+
+// nav2 velocity_smoother의 최소 버전.
+// cmd_vel 입력을 가속도 한계로 부드럽게 만들고 cmd_vel_out으로 낸다.
+// twist_mux와 collision_monitor 사이에 둔다.
+class VelocitySmoother final : public srf_engine::Node {
+ public:
+  ~VelocitySmoother() override;
+  explicit VelocitySmoother(srf_engine::Context& context, std::string name = "velocity_smoother",
+                            std::map<std::string, srf_engine::ParamValue> parameters = {});
+
+ private:
+  void on_cmd_vel(const srf_engine::msgs::Twist& message);
+  void tick();
+
+  srf_engine::Parameter<std::string> cmd_vel_in_topic_;
+  srf_engine::Parameter<std::string> cmd_vel_out_topic_;
+  srf_engine::Parameter<double> max_linear_accel_;
+  srf_engine::Parameter<double> max_angular_accel_;
+  srf_engine::Parameter<double> max_linear_speed_;
+  srf_engine::Parameter<double> max_angular_speed_;
+  srf_engine::Parameter<double> frequency_;
+  srf_engine::Parameter<double> input_timeout_;
+
+  std::mutex mutex_;
+  double target_linear_ = 0.0;
+  double target_angular_ = 0.0;
+  double output_linear_ = 0.0;
+  double output_angular_ = 0.0;
+  double last_input_ = -1e18;
+  double last_tick_ = -1.0;
+  srf_engine::Subscription<srf_engine::msgs::Twist> subscription_;
+  srf_engine::Timer timer_;
+};
+
+}  // namespace srf_nav

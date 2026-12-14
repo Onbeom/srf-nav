@@ -3,18 +3,18 @@
 #include <thread>
 #include <vector>
 
-#include "srf/context.hpp"
-#include "srf/nav/msgs.hpp"
-#include "srf/node.hpp"
-#include "srf/nav/explore/frontier_explorer.hpp"
-#include "srf/util/json.hpp"
+#include "srf_engine/context.hpp"
+#include "srf_nav/msgs.hpp"
+#include "srf_engine/node.hpp"
+#include "srf_nav/explore/frontier_explorer.hpp"
+#include "srf_engine/util/json.hpp"
 #include "test_framework.hpp"
 
 namespace {
 
 // 10 x 10 m, 0.1 m 칸. 왼쪽 known 칸 수만큼 빈 칸, 나머지 모름 (-1). 가장자리는 벽.
-srf::msgs::OccupancyGrid room(int known_columns) {
-  srf::msgs::OccupancyGrid grid;
+srf_engine::msgs::OccupancyGrid room(int known_columns) {
+  srf_engine::msgs::OccupancyGrid grid;
   grid.header.frame_id = "map";
   grid.info.resolution = 0.1;
   grid.info.width = 100;
@@ -30,49 +30,49 @@ srf::msgs::OccupancyGrid room(int known_columns) {
 }  // namespace
 
 SRF_TEST(explore_finds_frontier_between_known_and_unknown) {
-  const auto frontiers = srf::nav::find_frontiers(room(30), 1.0, 5.0);
+  const auto frontiers = srf_nav::find_frontiers(room(30), 1.0, 5.0);
   CHECK_EQ(std::size_t{1}, frontiers.size());
   CHECK_NEAR(2.95, frontiers[0].x, 0.11);  // 30번째 열 = 2.9~3.0 m
   CHECK_NEAR(5.0, frontiers[0].y, 0.6);
   CHECK(frontiers[0].size > 80);
-  CHECK(srf::nav::find_frontiers(room(100), 1.0, 5.0).empty());  // 다 아는 방
-  CHECK(srf::nav::find_frontiers(room(30), 1.0, 5.0, 1000).empty());  // 너무 작게 걸러짐
+  CHECK(srf_nav::find_frontiers(room(100), 1.0, 5.0).empty());  // 다 아는 방
+  CHECK(srf_nav::find_frontiers(room(30), 1.0, 5.0, 1000).empty());  // 너무 작게 걸러짐
 }
 
 SRF_TEST(explore_drives_to_frontiers_until_complete) {
-  srf::Context context;
-  srf::Node world(context, "world");
+  srf_engine::Context context;
+  srf_engine::Node world(context, "world");
   // 로봇 위치 TF (map → base_footprint)
-  srf::msgs::TFMessage tf;
-  srf::msgs::TransformStamped t;
-  t.header = srf::msgs::Header{0.0, "map"};
+  srf_engine::msgs::TFMessage tf;
+  srf_engine::msgs::TransformStamped t;
+  t.header = srf_engine::msgs::Header{0.0, "map"};
   t.child_frame_id = "base_footprint";
   t.transform.translation = {1.0, 5.0, 0.0};
   t.transform.rotation.w = 1.0;
   tf.transforms.push_back(t);
-  world.publish("tf_static", tf, srf::QOS_LATCHED);
-  world.publish("map", room(30), srf::QOS_LATCHED);
+  world.publish("tf_static", tf, srf_engine::QOS_LATCHED);
+  world.publish("map", room(30), srf_engine::QOS_LATCHED);
   // bt_navigator 대역: 목표에 가면 그 근처가 보인 것으로 지도를 넓힌다
   std::mutex mutex;
   std::vector<double> goals_x;
   int known = 30;
-  srf::ActionServer<srf::nav::NavigateToPoseGoal, srf::nav::NavigateToPoseFeedback,
-                    srf::nav::NavigateToPoseResult>
-      nav(context, srf::nav::NAVIGATE_TO_POSE_ACTION, [&](auto& handle) {
+  srf_engine::ActionServer<srf_nav::NavigateToPoseGoal, srf_nav::NavigateToPoseFeedback,
+                    srf_nav::NavigateToPoseResult>
+      nav(context, srf_nav::NAVIGATE_TO_POSE_ACTION, [&](auto& handle) {
         std::lock_guard<std::mutex> lock(mutex);
         goals_x.push_back(handle.goal().pose.pose.position.x);
         known = std::min(100, known + 35);
-        world.publish("map", room(known), srf::QOS_LATCHED);
-        return srf::nav::NavigateToPoseResult{};
+        world.publish("map", room(known), srf_engine::QOS_LATCHED);
+        return srf_nav::NavigateToPoseResult{};
       });
-  srf::nav::FrontierExplorer explorer(context, "explore", {{"replan_period", 0.2}});
-  srf::ActionClient<srf::msgs::String, srf::msgs::String, srf::msgs::String> client(context, "explore");
+  srf_nav::FrontierExplorer explorer(context, "explore", {{"replan_period", 0.2}});
+  srf_engine::ActionClient<srf_engine::msgs::String, srf_engine::msgs::String, srf_engine::msgs::String> client(context, "explore");
   std::this_thread::sleep_for(std::chrono::milliseconds(200));
-  const auto handle = client.send_goal(srf::msgs::String{R"({"max_seconds":20})"});
+  const auto handle = client.send_goal(srf_engine::msgs::String{R"({"max_seconds":20})"});
   const auto outcome = handle->result(20.0);
-  CHECK((outcome.status == srf::GoalStatus::Succeeded));
-  const auto* data = std::any_cast<srf::msgs::String>(&outcome.result);
-  const auto result = srf::Json::parse(data ? data->data : "").value_or(srf::Json());
+  CHECK((outcome.status == srf_engine::GoalStatus::Succeeded));
+  const auto* data = std::any_cast<srf_engine::msgs::String>(&outcome.result);
+  const auto result = srf_engine::Json::parse(data ? data->data : "").value_or(srf_engine::Json());
   CHECK_EQ(std::string("complete"), result["reason"].as_string());
   std::lock_guard<std::mutex> lock(mutex);
   CHECK(goals_x.size() >= 2);  // 30 → 65 → 100 열

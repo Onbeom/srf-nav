@@ -3,9 +3,9 @@
 #include <string>
 #include <vector>
 
-#include "srf/viz_web/viz_web_plugins.hpp"
+#include "srf_viz/web/viz_web_plugins.hpp"
 
-namespace srf::nav::viz {
+namespace srf_nav::viz {
 
 // Web viewer panels for srf-nav. Each plugin's configure() adds this repo's viz/web/www (the browser modules) to the
 // gateway's static folders, registers the nav2 wire codecs and attaches the gateway RPCs its panel calls:
@@ -16,26 +16,26 @@ namespace srf::nav::viz {
 //   mapeditor  — /plugins/mapeditor.js; the same map/* RPCs
 // The core viewer (srf-viz www/app.js) also calls nav/* for click-to-go and cancel; with "navigation" registered
 // those work too.
-class NavigationWebPlugin final : public srf::viz_web::VizWebPlugin {
+class NavigationWebPlugin final : public srf_viz::web::VizWebPlugin {
  public:
   NavigationWebPlugin();
-  void configure(srf::viz_web::VizWebHost& host) override;
+  void configure(srf_viz::web::VizWebHost& host) override;
 };
 
-class SlamWebPlugin final : public srf::viz_web::VizWebPlugin {
+class SlamWebPlugin final : public srf_viz::web::VizWebPlugin {
  public:
   SlamWebPlugin();
-  void configure(srf::viz_web::VizWebHost& host) override;
+  void configure(srf_viz::web::VizWebHost& host) override;
 };
 
-class MapEditorWebPlugin final : public srf::viz_web::VizWebPlugin {
+class MapEditorWebPlugin final : public srf_viz::web::VizWebPlugin {
  public:
   MapEditorWebPlugin();
-  void configure(srf::viz_web::VizWebHost& host) override;
+  void configure(srf_viz::web::VizWebHost& host) override;
 };
 
 // Adds the plugins named in ids ("slam", "navigation", "mapeditor"), in that order — like
-// srf::viz_web::register_core_web_plugins.
-void register_web_plugins(srf::viz_web::VizWebPluginRegistry& registry, const std::vector<std::string>& ids);
+// srf_viz::web::register_core_web_plugins.
+void register_web_plugins(srf_viz::web::VizWebPluginRegistry& registry, const std::vector<std::string>& ids);
 
-}  // namespace srf::nav::viz
+}  // namespace srf_nav::viz

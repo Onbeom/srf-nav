@@ -8,19 +8,19 @@
 #include <utility>
 #include <vector>
 
-#include "srf/action.hpp"
-#include "srf/context.hpp"
-#include "srf/msgs.hpp"
-#include "srf/nav/codecs.hpp"
-#include "srf/nav/map_srv.hpp"
-#include "srf/nav/msgs.hpp"
-#include "srf/viz_web/web_rpc.hpp"
+#include "srf_engine/action.hpp"
+#include "srf_engine/context.hpp"
+#include "srf_engine/msgs.hpp"
+#include "srf_nav/codecs.hpp"
+#include "srf_nav/map_srv.hpp"
+#include "srf_nav/msgs.hpp"
+#include "srf_viz/web/web_rpc.hpp"
 
-namespace srf::nav::viz {
+namespace srf_nav::viz {
 
 namespace {
 
-using srf::viz_web::WebRpc;
+using srf_viz::web::WebRpc;
 
 using NavClient = ActionClient<NavigateToPoseGoal,
                                NavigateToPoseFeedback,
@@ -240,7 +240,7 @@ void add_map_rpc(WebRpc& rpc, Context& context) {
 
 NavigationWebPlugin::NavigationWebPlugin() : VizWebPlugin({"navigation", "Navigation", "/plugins/navigation.js"}) {}
 
-void NavigationWebPlugin::configure(srf::viz_web::VizWebHost& host) {
+void NavigationWebPlugin::configure(srf_viz::web::VizWebHost& host) {
   register_codecs();
   host.add_www(SRF_NAV_VIZ_WEB_WWW);
   add_navigation_rpc(host.rpc(), host.context());
@@ -248,7 +248,7 @@ void NavigationWebPlugin::configure(srf::viz_web::VizWebHost& host) {
 
 SlamWebPlugin::SlamWebPlugin() : VizWebPlugin({"slam", "SLAM / Map", "/plugins/slam.js"}) {}
 
-void SlamWebPlugin::configure(srf::viz_web::VizWebHost& host) {
+void SlamWebPlugin::configure(srf_viz::web::VizWebHost& host) {
   register_codecs();
   host.add_www(SRF_NAV_VIZ_WEB_WWW);
   add_map_rpc(host.rpc(), host.context());
@@ -256,13 +256,13 @@ void SlamWebPlugin::configure(srf::viz_web::VizWebHost& host) {
 
 MapEditorWebPlugin::MapEditorWebPlugin() : VizWebPlugin({"mapeditor", "Map Editor", "/plugins/mapeditor.js"}) {}
 
-void MapEditorWebPlugin::configure(srf::viz_web::VizWebHost& host) {
+void MapEditorWebPlugin::configure(srf_viz::web::VizWebHost& host) {
   register_codecs();
   host.add_www(SRF_NAV_VIZ_WEB_WWW);
   add_map_rpc(host.rpc(), host.context());  // same handlers as "slam"; adding them twice just replaces them
 }
 
-void register_web_plugins(srf::viz_web::VizWebPluginRegistry& registry, const std::vector<std::string>& ids) {
+void register_web_plugins(srf_viz::web::VizWebPluginRegistry& registry, const std::vector<std::string>& ids) {
   for (const auto& id : ids) {
     if (id == "slam") {
       registry.add(id, [] { return std::make_unique<SlamWebPlugin>(); });
@@ -274,4 +274,4 @@ void register_web_plugins(srf::viz_web::VizWebPluginRegistry& registry, const st
   }
 }
 
-}  // namespace srf::nav::viz
+}  // namespace srf_nav::viz

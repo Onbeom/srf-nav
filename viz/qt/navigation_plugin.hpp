@@ -9,9 +9,9 @@
 #include <tuple>
 #include <vector>
 
-#include "srf/msgs.hpp"
-#include "srf/topic.hpp"
-#include "srf/viz/viz_plugin.hpp"
+#include "srf_engine/msgs.hpp"
+#include "srf_engine/topic.hpp"
+#include "srf_viz/qt/viz_plugin.hpp"
 
 class QDockWidget;
 class QDoubleSpinBox;
@@ -19,18 +19,18 @@ class QLabel;
 class QPushButton;
 class QTimer;
 
-namespace srf::nav::viz {
+namespace srf_nav::viz {
 
 // 주행 목표 플러그인: 2D Pose Estimate, 2D Goal Pose, Multi Goal, Preview/Cancel.
 // 위치는 ROS 2 표준 initialpose 토픽, 주행/미리보기/취소는 nav2 표준 액션으로 보낸다 (액션 클라이언트는 이 플러그인이 갖는다).
-class NavigationPlugin final : public QObject, public srf::viz::VizPlugin {
+class NavigationPlugin final : public QObject, public srf_viz::qt::VizPlugin {
   Q_OBJECT
 
  public:
   NavigationPlugin();
   ~NavigationPlugin() override;
 
-  void initialize(srf::viz::VizHost& host) override;
+  void initialize(srf_viz::qt::VizHost& host) override;
   void shutdown() override;
 
  protected:
@@ -54,7 +54,7 @@ class NavigationPlugin final : public QObject, public srf::viz::VizPlugin {
   struct Actions;  // navigate_to_pose / navigate_through_poses / compute_path_* clients
   std::unique_ptr<Actions> actions_;
 
-  srf::viz::VizHost* host_ = nullptr;
+  srf_viz::qt::VizHost* host_ = nullptr;
   QDockWidget* dock_ = nullptr;
   QLabel* status_ = nullptr;
   QLabel* multi_label_ = nullptr;
@@ -81,7 +81,7 @@ class NavigationPlugin final : public QObject, public srf::viz::VizPlugin {
   mutable std::mutex costmap_mutex_;
   std::string costmap_state_;
   bool costmap_dirty_ = false;
-  srf::Subscription<srf::msgs::String> costmap_subscription_;
+  srf_engine::Subscription<srf_engine::msgs::String> costmap_subscription_;
 };
 
-}  // namespace srf::nav::viz
+}  // namespace srf_nav::viz

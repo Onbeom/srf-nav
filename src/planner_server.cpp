@@ -1,6 +1,6 @@
-#include "srf/nav/planner_server.hpp"
+#include "srf_nav/planner_server.hpp"
 
-#include "srf/nav/codecs.hpp"
+#include "srf_nav/codecs.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -8,17 +8,17 @@
 #include <cstdio>
 #include <utility>
 
-#include "srf/tf/math.hpp"
-#include "srf/qos.hpp"
+#include "srf_engine/tf/math.hpp"
+#include "srf_engine/qos.hpp"
 
-namespace srf::nav {
+namespace srf_nav {
 
 namespace {
-double yaw_of(const msgs::Quaternion& q) { return tfmath::yaw_of(q); }
+double yaw_of(const srf_engine::msgs::Quaternion& q) { return srf_engine::tfmath::yaw_of(q); }
 }  // namespace
 
-PlannerServer::PlannerServer(Context& context, Costmap2DROS& global_costmap, std::string name,
-                             std::map<std::string, ParamValue> parameters, PlannerRegistry registry)
+PlannerServer::PlannerServer(srf_engine::Context& context, Costmap2DROS& global_costmap, std::string name,
+                             std::map<std::string, srf_engine::ParamValue> parameters, PlannerRegistry registry)
     : Node(context, std::move(name), std::move(parameters)),
       costmap_(global_costmap),
       registry_(std::move(registry)),
@@ -28,7 +28,7 @@ PlannerServer::PlannerServer(Context& context, Costmap2DROS& global_costmap, std
       plan_topic_(declare_parameter<std::string>("plan_topic", "plan")),
       buffer_() {
   register_codecs();  // so remote peers can send these goals / calls
-  listener_ = std::make_unique<TransformListener>(buffer_, *this);
+  listener_ = std::make_unique<srf_engine::TransformListener>(buffer_, *this);
   for (const auto& id : planner_plugins_.value()) {
     const auto kind = declare_parameter<std::string>(
         id + ".plugin", "nav2_navfn_planner::NavfnPlanner",
@@ -40,20 +40,20 @@ PlannerServer::PlannerServer(Context& context, Costmap2DROS& global_costmap, std
     planner->configure(*this, id);
     planners_[id] = std::move(planner);
   }
-  action_ = std::make_unique<ActionServer<nav::ComputePathToPoseGoal,
-                                          nav::ComputePathToPoseFeedback,
-                                          nav::ComputePathToPoseResult>>(
-      context, nav::COMPUTE_PATH_TO_POSE_ACTION,
-      [this](ServerGoalHandle<nav::ComputePathToPoseGoal, nav::ComputePathToPoseFeedback>& handle) {
+  action_ = std::make_unique<ActionServer<srf_nav::ComputePathToPoseGoal,
+                                          srf_nav::ComputePathToPoseFeedback,
+                                          srf_nav::ComputePathToPoseResult>>(
+      context, srf_nav::COMPUTE_PATH_TO_POSE_ACTION,
+      [this](ServerGoalHandle<srf_nav::ComputePathToPoseGoal, srf_nav::ComputePathToPoseFeedback>& handle) {
         return compute_path(handle.goal());
       });
   through_action_ = std::make_unique<
-      ActionServer<nav::ComputePathThroughPosesGoal,
-                   nav::ComputePathThroughPosesFeedback,
-                   nav::ComputePathThroughPosesResult>>(
-      context, nav::COMPUTE_PATH_THROUGH_POSES_ACTION,
-      [this](ServerGoalHandle<nav::ComputePathThroughPosesGoal,
-                              nav::ComputePathThroughPosesFeedback>& handle) {
+      ActionServer<srf_nav::ComputePathThroughPosesGoal,
+                   srf_nav::ComputePathThroughPosesFeedback,
+                   srf_nav::ComputePathThroughPosesResult>>(
+      context, srf_nav::COMPUTE_PATH_THROUGH_POSES_ACTION,
+      [this](ServerGoalHandle<srf_nav::ComputePathThroughPosesGoal,
+                              srf_nav::ComputePathThroughPosesFeedback>& handle) {
         return compute_path_through_poses(handle.goal());
       });
   logger().info("planner_server: %zu plugins, costmap=%s", planners_.size(), costmap_.name().c_str());
@@ -95,21 +95,21 @@ std::optional<Pose2> PlannerServer::pose_in_frame(const msgs::PoseStamped& pose,
   }
 }
 
-nav::ComputePathToPoseResult PlannerServer::plan_path(
-    const nav::ComputePathToPoseGoal& goal) {
+srf_nav::ComputePathToPoseResult PlannerServer::plan_path(
+    const srf_nav::ComputePathToPoseGoal& goal) {
   const auto started = std::chrono::steady_clock::now();
-  nav::ComputePathToPoseResult result;
+  srf_nav::ComputePathToPoseResult result;
   const std::string planner_id =
       goal.planner_id.empty() ? (planners_.empty() ? std::string{} : planners_.begin()->first) : goal.planner_id;
   auto planner_it = planners_.find(planner_id);
   if (planner_it == planners_.end()) {
-    result.error_code = nav::ComputePathToPoseResult::INVALID_PLANNER;
+    result.error_code = srf_nav::ComputePathToPoseResult::INVALID_PLANNER;
     result.error_msg = "planner '" + planner_id + "'가 없다";
     return result;
   }
   const auto costmap = costmap_.costmap();
   if (!costmap) {
-    result.error_code = nav::ComputePathToPoseResult::UNKNOWN;
+    result.error_code = srf_nav::ComputePathToPoseResult::UNKNOWN;
     result.error_msg = "global_costmap에 지도가 아직 없다";
     return result;
   }
@@ -118,7 +118,7 @@ nav::ComputePathToPoseResult PlannerServer::plan_path(
   if (goal.use_start) {
     const auto parsed = pose_in_frame(goal.start, frame);
     if (!parsed) {
-      result.error_code = nav::ComputePathToPoseResult::TF_ERROR;
+      result.error_code = srf_nav::ComputePathToPoseResult::TF_ERROR;
       result.error_msg = "시작 좌표계 변환 실패";
       return result;
     }
@@ -126,7 +126,7 @@ nav::ComputePathToPoseResult PlannerServer::plan_path(
   } else {
     const auto pose = costmap_.get_robot_pose();
     if (!pose) {
-      result.error_code = nav::ComputePathToPoseResult::TF_ERROR;
+      result.error_code = srf_nav::ComputePathToPoseResult::TF_ERROR;
       result.error_msg = "로봇 위치 TF가 없다";
       return result;
     }
@@ -134,7 +134,7 @@ nav::ComputePathToPoseResult PlannerServer::plan_path(
   }
   const auto target = pose_in_frame(goal.goal, frame);
   if (!target) {
-    result.error_code = nav::ComputePathToPoseResult::TF_ERROR;
+    result.error_code = srf_nav::ComputePathToPoseResult::TF_ERROR;
     result.error_msg = "목표 좌표계 변환 실패";
     return result;
   }
@@ -169,7 +169,7 @@ nav::ComputePathToPoseResult PlannerServer::plan_path(
     result.error_msg = error.what();
     logger().warn("경로 계획 실패 (%d): %s", error.code, error.what());
   } catch (const std::exception& error) {
-    result.error_code = nav::ComputePathToPoseResult::UNKNOWN;
+    result.error_code = srf_nav::ComputePathToPoseResult::UNKNOWN;
     result.error_msg = error.what();
     logger().warn("경로 계획 실패: %s", error.what());
   }
@@ -178,21 +178,21 @@ nav::ComputePathToPoseResult PlannerServer::plan_path(
   return result;
 }
 
-nav::ComputePathToPoseResult PlannerServer::compute_path(
-    const nav::ComputePathToPoseGoal& goal) {
+srf_nav::ComputePathToPoseResult PlannerServer::compute_path(
+    const srf_nav::ComputePathToPoseGoal& goal) {
   const auto result = plan_path(goal);
-  if (result.error_code == nav::ComputePathToPoseResult::NONE) {
+  if (result.error_code == srf_nav::ComputePathToPoseResult::NONE) {
     publish(plan_topic_.value(), result.path, QOS_LATCHED);
   }
   return result;
 }
 
-nav::ComputePathThroughPosesResult PlannerServer::compute_path_through_poses(
-    const nav::ComputePathThroughPosesGoal& goal) {
+srf_nav::ComputePathThroughPosesResult PlannerServer::compute_path_through_poses(
+    const srf_nav::ComputePathThroughPosesGoal& goal) {
   const auto started = std::chrono::steady_clock::now();
-  nav::ComputePathThroughPosesResult result;
+  srf_nav::ComputePathThroughPosesResult result;
   if (goal.goals.empty()) {
-    result.error_code = nav::ComputePathThroughPosesResult::NO_VALID_PATH;
+    result.error_code = srf_nav::ComputePathThroughPosesResult::NO_VALID_PATH;
     result.error_msg = "goals가 비어 있다";
     return result;
   }
@@ -200,7 +200,7 @@ nav::ComputePathThroughPosesResult PlannerServer::compute_path_through_poses(
   bool have_start = goal.use_start;
   std::vector<msgs::PoseStamped> combined;
   for (const auto& target : goal.goals) {
-    nav::ComputePathToPoseGoal segment;
+    srf_nav::ComputePathToPoseGoal segment;
     segment.goal = target;
     segment.planner_id = goal.planner_id;
     if (have_start) {
@@ -208,7 +208,7 @@ nav::ComputePathThroughPosesResult PlannerServer::compute_path_through_poses(
       segment.use_start = true;
     }
     const auto planned = plan_path(segment);
-    if (planned.error_code != nav::ComputePathToPoseResult::NONE) {
+    if (planned.error_code != srf_nav::ComputePathToPoseResult::NONE) {
       result.error_code = planned.error_code;
       result.error_msg = planned.error_msg;
       result.planning_time =
@@ -228,7 +228,7 @@ nav::ComputePathThroughPosesResult PlannerServer::compute_path_through_poses(
     have_start = true;
   }
   if (combined.empty()) {
-    result.error_code = nav::ComputePathThroughPosesResult::NO_VALID_PATH;
+    result.error_code = srf_nav::ComputePathThroughPosesResult::NO_VALID_PATH;
     result.error_msg = "경로가 비어 있다";
     return result;
   }
@@ -240,4 +240,4 @@ nav::ComputePathThroughPosesResult PlannerServer::compute_path_through_poses(
   return result;
 }
 
-}  // namespace srf::nav
+}  // namespace srf_nav

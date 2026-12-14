@@ -1,4 +1,4 @@
-#include "srf/nav/collision_monitor.hpp"
+#include "srf_nav/collision_monitor.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -6,9 +6,9 @@
 #include <string>
 #include <utility>
 
-#include "srf/qos.hpp"
+#include "srf_engine/qos.hpp"
 
-namespace srf::nav {
+namespace srf_nav {
 
 namespace {
 
@@ -87,7 +87,7 @@ std::pair<double, double> CollisionMonitor::Polygon::apply(
   return {linear * slowdown_ratio, angular * slowdown_ratio};  // approach: 최소 감속으로 처리
 }
 
-CollisionMonitor::CollisionMonitor(Context& context, std::string name, std::map<std::string, ParamValue> parameters)
+CollisionMonitor::CollisionMonitor(srf_engine::Context& context, std::string name, std::map<std::string, srf_engine::ParamValue> parameters)
     : Node(context, std::move(name), std::move(parameters)),
       base_frame_id_(declare_parameter<std::string>("base_frame_id", "base_footprint")),
       cmd_vel_in_topic_(declare_parameter<std::string>("cmd_vel_in_topic", "cmd_vel_mux")),
@@ -152,21 +152,21 @@ CollisionMonitor::CollisionMonitor(Context& context, std::string name, std::map<
     polygons_.push_back(std::move(polygon));
   }
 
-  listener_ = std::make_unique<TransformListener>(buffer_, *this);
+  listener_ = std::make_unique<srf_engine::TransformListener>(buffer_, *this);
   for (const auto& source : observation_sources_.value()) {
     const auto topic = declare_parameter<std::string>(source + ".topic", source);
     scan_subscriptions_.push_back(
-        subscribe<msgs::LaserScan>(topic.value(),
-                                   [this, source](const msgs::LaserScan& scan) { on_scan(source, scan); },
-                                   QOS_SENSOR_DATA));
+        subscribe<srf_engine::msgs::LaserScan>(topic.value(),
+                                   [this, source](const srf_engine::msgs::LaserScan& scan) { on_scan(source, scan); },
+                                   srf_engine::QOS_SENSOR_DATA));
   }
-  command_subscription_ = subscribe<msgs::Twist>(
-      cmd_vel_in_topic_.value(), [this](const msgs::Twist& twist) { on_cmd_vel(twist); }, QOS_COMMAND);
-  teleop_subscription_ = subscribe<msgs::Twist>(
-      teleop_topic_.value(), [this](const msgs::Twist& twist) { on_teleop(twist); }, QOS_COMMAND);
+  command_subscription_ = subscribe<srf_engine::msgs::Twist>(
+      cmd_vel_in_topic_.value(), [this](const srf_engine::msgs::Twist& twist) { on_cmd_vel(twist); }, srf_engine::QOS_COMMAND);
+  teleop_subscription_ = subscribe<srf_engine::msgs::Twist>(
+      teleop_topic_.value(), [this](const srf_engine::msgs::Twist& twist) { on_teleop(twist); }, srf_engine::QOS_COMMAND);
   for (const auto& topic : ignore_topics_.value()) {
     ignore_subscriptions_.push_back(
-        subscribe<msgs::Twist>(topic, [this](const msgs::Twist& twist) { on_teleop(twist); }, QOS_COMMAND));
+        subscribe<srf_engine::msgs::Twist>(topic, [this](const srf_engine::msgs::Twist& twist) { on_teleop(twist); }, srf_engine::QOS_COMMAND));
   }
   publish_status();
   logger().info("CollisionMonitor: in=%s out=%s base=%s polygons=%zu enabled=%s",
@@ -174,17 +174,17 @@ CollisionMonitor::CollisionMonitor(Context& context, std::string name, std::map<
                 base_frame_id_.value().c_str(), polygons_.size(), enabled_.value() ? "true" : "false");
 }
 
-void CollisionMonitor::on_scan(const std::string& source, const msgs::LaserScan& scan) {
+void CollisionMonitor::on_scan(const std::string& source, const srf_engine::msgs::LaserScan& scan) {
   if (!enabled_.value()) {
     return;
   }
-  msgs::TransformStamped transform;
+  srf_engine::msgs::TransformStamped transform;
   try {
     transform = buffer_.lookup_transform(base_frame_id_.value(), scan.header.frame_id);
-  } catch (const TransformException&) {
+  } catch (const srf_engine::TransformException&) {
     return;
   }
-  const double yaw = tfmath::yaw_of(transform.transform.rotation);
+  const double yaw = srf_engine::tfmath::yaw_of(transform.transform.rotation);
   const double c = std::cos(yaw);
   const double s = std::sin(yaw);
   const double min_range = std::max<double>(scan.range_min, 0.0);
@@ -270,28 +270,28 @@ std::pair<double, double> CollisionMonitor::check(double linear, double angular)
   return best;
 }
 
-void CollisionMonitor::on_cmd_vel(const msgs::Twist& twist) {
+void CollisionMonitor::on_cmd_vel(const srf_engine::msgs::Twist& twist) {
   if (!enabled_.value()) {
     state_ = "disabled";
-    publish(cmd_vel_out_topic_.value(), twist, QOS_COMMAND);
+    publish(cmd_vel_out_topic_.value(), twist, srf_engine::QOS_COMMAND);
     publish_status();
     return;
   }
   if (ignore_collision_during_teleop_.value() && now() - last_teleop_ <= teleop_timeout_.value()) {
     state_ = "teleop: collision check off";
-    publish(cmd_vel_out_topic_.value(), twist, QOS_COMMAND);
+    publish(cmd_vel_out_topic_.value(), twist, srf_engine::QOS_COMMAND);
     publish_status();
     return;
   }
   const auto [linear, angular] = check(twist.linear.x, twist.angular.z);
-  msgs::Twist output;
+  srf_engine::msgs::Twist output;
   output.linear.x = linear;
   output.angular.z = angular;
-  publish(cmd_vel_out_topic_.value(), output, QOS_COMMAND);
+  publish(cmd_vel_out_topic_.value(), output, srf_engine::QOS_COMMAND);
   publish_status();
 }
 
-void CollisionMonitor::on_teleop(const msgs::Twist& twist) {
+void CollisionMonitor::on_teleop(const srf_engine::msgs::Twist& twist) {
   (void)twist;
   last_teleop_ = now();
 }
@@ -311,7 +311,7 @@ void CollisionMonitor::publish_status() {
     return;
   }
   last_status_ = text;
-  publish(status_topic_.value(), msgs::String{text}, QOS_LATCHED);
+  publish(status_topic_.value(), srf_engine::msgs::String{text}, srf_engine::QOS_LATCHED);
 }
 
-}  // namespace srf::nav
+}  // namespace srf_nav

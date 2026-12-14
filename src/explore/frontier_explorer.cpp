@@ -1,6 +1,6 @@
-#include "srf/nav/explore/frontier_explorer.hpp"
+#include "srf_nav/explore/frontier_explorer.hpp"
 
-#include "srf/nav/codecs.hpp"
+#include "srf_nav/codecs.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -8,10 +8,10 @@
 #include <deque>
 #include <thread>
 
-#include "srf/tf/math.hpp"
-#include "srf/util/json.hpp"
+#include "srf_engine/tf/math.hpp"
+#include "srf_engine/util/json.hpp"
 
-namespace srf::nav {
+namespace srf_nav {
 
 namespace {
 
@@ -19,7 +19,7 @@ bool free_cell(std::int8_t v) { return v >= 0 && v < 50; }
 
 }  // namespace
 
-std::vector<Frontier> find_frontiers(const msgs::OccupancyGrid& grid, double robot_x, double robot_y,
+std::vector<Frontier> find_frontiers(const srf_engine::msgs::OccupancyGrid& grid, double robot_x, double robot_y,
                                      std::size_t min_size) {
   const int w = static_cast<int>(grid.info.width), h = static_cast<int>(grid.info.height);
   const double res = grid.info.resolution;
@@ -36,7 +36,7 @@ std::vector<Frontier> find_frontiers(const msgs::OccupancyGrid& grid, double rob
     }
   }
   // 8이웃으로 덩어리 묶기
-  const double yaw = srf::tfmath::yaw_of(grid.info.origin.orientation);
+  const double yaw = srf_engine::tfmath::yaw_of(grid.info.origin.orientation);
   const double c = std::cos(yaw), s = std::sin(yaw);
   const auto world = [&](int x, int y) {
     const double lx = (x + 0.5) * res, ly = (y + 0.5) * res;
@@ -89,7 +89,7 @@ std::vector<Frontier> find_frontiers(const msgs::OccupancyGrid& grid, double rob
   return out;
 }
 
-FrontierExplorer::FrontierExplorer(Context& context, std::string name, std::map<std::string, ParamValue> parameters)
+FrontierExplorer::FrontierExplorer(srf_engine::Context& context, std::string name, std::map<std::string, srf_engine::ParamValue> parameters)
     : Node(context, std::move(name), std::move(parameters)),
       map_topic_(declare_parameter<std::string>("map_topic", "map")),
       global_frame_(declare_parameter<std::string>("global_frame", "map")),
@@ -98,16 +98,16 @@ FrontierExplorer::FrontierExplorer(Context& context, std::string name, std::map<
       replan_period_(declare_parameter<double>("replan_period", 3.0, [](double v) { return v > 0.0; })),
       goal_timeout_(declare_parameter<double>("goal_timeout", 60.0, [](double v) { return v > 0.0; })) {
   register_codecs();  // so remote peers can send these goals / calls
-  tf_listener_ = std::make_unique<TransformListener>(tf_buffer_, *this);
-  nav_ = std::make_unique<NavClient>(context, nav::NAVIGATE_TO_POSE_ACTION);
-  subscribe<msgs::OccupancyGrid>(
+  tf_listener_ = std::make_unique<srf_engine::TransformListener>(tf_buffer_, *this);
+  nav_ = std::make_unique<NavClient>(context, srf_nav::NAVIGATE_TO_POSE_ACTION);
+  subscribe<srf_engine::msgs::OccupancyGrid>(
       map_topic_.value(),
-      [this](const msgs::OccupancyGrid& grid) {
+      [this](const srf_engine::msgs::OccupancyGrid& grid) {
         std::lock_guard<std::mutex> lock(mutex_);
         map_ = grid;
         map_seen_ = true;
       },
-      QOS_LATCHED);
+      srf_engine::QOS_LATCHED);
   server_ = std::make_unique<Server>(context, this->name(), [this](Handle& handle) { return execute(handle); });
   logger().info("FrontierExplorer: action=%s map=%s", this->name().c_str(), map_topic_.value().c_str());
 }
@@ -132,8 +132,8 @@ bool FrontierExplorer::blacklisted(double x, double y) const {
   });
 }
 
-msgs::String FrontierExplorer::execute(Handle& handle) {
-  const Json goal = Json::parse(handle.goal().data).value_or(Json::object());
+srf_engine::msgs::String FrontierExplorer::execute(Handle& handle) {
+  const srf_engine::Json goal = srf_engine::Json::parse(handle.goal().data).value_or(srf_engine::Json::object());
   const double max_seconds = goal["max_seconds"].as_double(300.0);
   const auto min_frontier = static_cast<std::size_t>(goal["min_frontier"].as_int(5));
   blacklist_.clear();
@@ -142,18 +142,18 @@ msgs::String FrontierExplorer::execute(Handle& handle) {
   const auto started = std::chrono::steady_clock::now();
   const auto elapsed = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count(); };
   const auto result = [&](bool ok, const std::string& reason) {
-    Json out = Json::object();
+    srf_engine::Json out = srf_engine::Json::object();
     out["ok"] = ok;
     out["reason"] = reason;
     out["goals"] = goals;
     out["failed"] = failed;
     out["elapsed"] = elapsed();
-    return msgs::String{out.dump()};
+    return srf_engine::msgs::String{out.dump()};
   };
   while (true) {
     if (handle.is_cancel_requested()) return result(false, "cancelled");
     if (elapsed() > max_seconds) return result(true, "time");
-    msgs::OccupancyGrid grid;
+    srf_engine::msgs::OccupancyGrid grid;
     {
       std::lock_guard<std::mutex> lock(mutex_);
       if (!map_seen_) grid.info.width = 0;
@@ -174,19 +174,19 @@ msgs::String FrontierExplorer::execute(Handle& handle) {
     }
     if (frontiers.empty()) return result(true, "complete");
     const Frontier target = frontiers.front();
-    Json feedback = Json::object();
+    srf_engine::Json feedback = srf_engine::Json::object();
     feedback["goal"].push(target.x);
     feedback["goal"].push(target.y);
     feedback["frontiers"] = static_cast<std::int64_t>(frontiers.size());
     feedback["goals"] = goals;
     feedback["elapsed"] = elapsed();
-    handle.publish_feedback(msgs::String{feedback.dump()});
+    handle.publish_feedback(srf_engine::msgs::String{feedback.dump()});
 
-    nav::NavigateToPoseGoal nav_goal;
-    nav_goal.pose.header = msgs::Header{now(), global_frame_.value()};
+    srf_nav::NavigateToPoseGoal nav_goal;
+    nav_goal.pose.header = srf_engine::msgs::Header{now(), global_frame_.value()};
     nav_goal.pose.pose.position = {target.x, target.y, 0.0};
     nav_goal.pose.pose.orientation =
-        srf::tfmath::from_yaw(std::atan2(target.y - robot->second, target.x - robot->first));
+        srf_engine::tfmath::from_yaw(std::atan2(target.y - robot->second, target.x - robot->first));
     ++goals;
     try {
       const auto nav = nav_->send_goal(nav_goal);
@@ -237,4 +237,4 @@ msgs::String FrontierExplorer::execute(Handle& handle) {
   }
 }
 
-}  // namespace srf::nav
+}  // namespace srf_nav

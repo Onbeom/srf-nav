@@ -15,16 +15,16 @@
 #include <sstream>
 #include <vector>
 
-#include "srf/msgs.hpp"
-#include "srf/nav/codecs.hpp"
-#include "srf/nav/map_srv.hpp"
-#include "srf/qos.hpp"
-#include "srf/viz/viz_model.hpp"
-#include "srf/viz/viz_window.hpp"
+#include "srf_engine/msgs.hpp"
+#include "srf_nav/codecs.hpp"
+#include "srf_nav/map_srv.hpp"
+#include "srf_engine/qos.hpp"
+#include "srf_viz/qt/viz_model.hpp"
+#include "srf_viz/qt/viz_window.hpp"
 
-namespace srf::nav::viz {
+namespace srf_nav::viz {
 
-using namespace srf::viz;  // the viewer API (VizHost, VizModel, MapView2D, SceneView, key bindings)
+using namespace srf_viz::qt;  // the viewer API (VizHost, VizModel, MapView2D, SceneView, key bindings)
 
 SlamPlugin::SlamPlugin() : VizPlugin({"slam", "SLAM / Map", "1.0", {"slam_status", "map_list"}}) {}
 SlamPlugin::~SlamPlugin() { shutdown(); }
@@ -321,4 +321,4 @@ void SlamPlugin::refresh() {
   status_label_->setText(status);
 }
 
-}  // namespace srf::nav::viz
+}  // namespace srf_nav::viz

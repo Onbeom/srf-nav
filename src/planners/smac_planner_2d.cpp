@@ -1,13 +1,13 @@
-#include "srf/nav/planners/smac_planner_2d.hpp"
+#include "srf_nav/planners/smac_planner_2d.hpp"
 
 #include <cmath>
 #include <map>
 #include <queue>
 #include <utility>
 
-namespace srf::nav {
+namespace srf_nav {
 
-void SmacPlanner2D::configure(Node& node, const std::string& name) {
+void SmacPlanner2D::configure(srf_engine::Node& node, const std::string& name) {
   NavPlannerPlugin::configure(node, name);
   tolerance_ = node.declare_parameter<double>(name + ".tolerance", 0.125,
                                               [](double value) { return value >= 0.0; });
@@ -75,8 +75,8 @@ std::vector<std::pair<double, double>> SmacPlanner2D::create_plan(const Costmap&
       }
     }
   }
-  throw PlannerError(frontier.empty() ? nav::ComputePathToPoseResult::NO_VALID_PATH
-                                      : nav::ComputePathToPoseResult::TIMEOUT,
+  throw PlannerError(frontier.empty() ? srf_nav::ComputePathToPoseResult::NO_VALID_PATH
+                                      : srf_nav::ComputePathToPoseResult::TIMEOUT,
                      "Smac2D: 길이 없다");
 }
 
@@ -110,4 +110,4 @@ std::vector<std::pair<double, double>> SmacPlanner2D::smooth(
   return result;
 }
 
-}  // namespace srf::nav
+}  // namespace srf_nav

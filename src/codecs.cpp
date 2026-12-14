@@ -1,27 +1,27 @@
 // Wire codecs of the nav2 types: the navigate / compute-path actions and the map_server / map_catalog services.
 // Byte layout and names are those the codecs had in srf-engine, so peers on either side of the move still talk.
 
-#include "srf/nav/codecs.hpp"
+#include "srf_nav/codecs.hpp"
 
 #include <any>
 #include <cstdint>
 #include <mutex>
 #include <vector>
 
-#include "srf/nav/msgs.hpp"
-#include "srf/nav/map_srv.hpp"
-#include "srf/net/rpc.hpp"
-#include "srf/net/rpc_codec.hpp"
+#include "srf_nav/msgs.hpp"
+#include "srf_nav/map_srv.hpp"
+#include "srf_engine/net/rpc.hpp"
+#include "srf_engine/net/rpc_codec.hpp"
 
 #include "codec_util.hpp"  // srf-engine's codec field helpers (header, pose, …), shared so the bytes stay the same
 
-namespace srf::nav {
+namespace srf_nav {
 
 namespace {
 
-using namespace srf::msgs::codec;
+using namespace srf_engine::msgs::codec;
 
-void encode_path(RpcWriter& w, const msgs::Path& path) {
+void encode_path(RpcWriter& w, const srf_engine::msgs::Path& path) {
   encode_header(w, path.header);
   w.u32(static_cast<std::uint32_t>(path.poses.size()));
   for (const auto& pose : path.poses) {
@@ -29,8 +29,8 @@ void encode_path(RpcWriter& w, const msgs::Path& path) {
   }
 }
 
-msgs::Path decode_path(RpcReader& r) {
-  msgs::Path path;
+srf_engine::msgs::Path decode_path(RpcReader& r) {
+  srf_engine::msgs::Path path;
   path.header = decode_header(r);
   const std::uint32_t count = r.u32();
   if (count > 1000000) {
@@ -44,20 +44,20 @@ msgs::Path decode_path(RpcReader& r) {
   return path;
 }
 
-void encode_poses(RpcWriter& w, const std::vector<msgs::PoseStamped>& poses) {
+void encode_poses(RpcWriter& w, const std::vector<srf_engine::msgs::PoseStamped>& poses) {
   w.u32(static_cast<std::uint32_t>(poses.size()));
   for (const auto& pose : poses) {
     encode_pose_stamped(w, pose);
   }
 }
 
-std::vector<msgs::PoseStamped> decode_poses(RpcReader& r) {
+std::vector<srf_engine::msgs::PoseStamped> decode_poses(RpcReader& r) {
   const std::uint32_t count = r.u32();
   if (count > 1000000) {
     r.skip(r.remaining());
     return {};
   }
-  std::vector<msgs::PoseStamped> poses;
+  std::vector<srf_engine::msgs::PoseStamped> poses;
   poses.reserve(count);
   for (std::uint32_t i = 0; i < count; ++i) {
     poses.push_back(decode_pose_stamped(r));
@@ -66,14 +66,14 @@ std::vector<msgs::PoseStamped> decode_poses(RpcReader& r) {
 }
 
 void register_action_codecs() {
-  using net::ActionCodec;
-  using net::RpcReader;
-  using net::RpcWriter;
+  using srf_engine::net::ActionCodec;
+  using srf_engine::net::RpcReader;
+  using srf_engine::net::RpcWriter;
 
   ActionCodec navigate_to_pose;
-  navigate_to_pose.name = nav::NAVIGATE_TO_POSE_ACTION;
+  navigate_to_pose.name = srf_nav::NAVIGATE_TO_POSE_ACTION;
   navigate_to_pose.encode_goal = [](const std::any& value) -> std::vector<std::uint8_t> {
-    const auto* goal = std::any_cast<nav::NavigateToPoseGoal>(&value);
+    const auto* goal = std::any_cast<srf_nav::NavigateToPoseGoal>(&value);
     if (goal == nullptr) {
       return {};
     }
@@ -84,7 +84,7 @@ void register_action_codecs() {
   };
   navigate_to_pose.decode_goal = [](const std::uint8_t* data, std::size_t size) -> std::any {
     RpcReader r(data, size);
-    nav::NavigateToPoseGoal goal;
+    srf_nav::NavigateToPoseGoal goal;
     goal.pose = decode_pose_stamped(r);
     goal.behavior_tree = r.str();
     if (!r.ok()) {
@@ -93,7 +93,7 @@ void register_action_codecs() {
     return std::any(std::move(goal));
   };
   navigate_to_pose.encode_feedback = [](const std::any& value) -> std::vector<std::uint8_t> {
-    const auto* feedback = std::any_cast<nav::NavigateToPoseFeedback>(&value);
+    const auto* feedback = std::any_cast<srf_nav::NavigateToPoseFeedback>(&value);
     if (feedback == nullptr) {
       return {};
     }
@@ -106,7 +106,7 @@ void register_action_codecs() {
   };
   navigate_to_pose.decode_feedback = [](const std::uint8_t* data, std::size_t size) -> std::any {
     RpcReader r(data, size);
-    nav::NavigateToPoseFeedback feedback;
+    srf_nav::NavigateToPoseFeedback feedback;
     feedback.current_pose = decode_pose_stamped(r);
     feedback.navigation_time = r.f64();
     feedback.distance_remaining = r.f64();
@@ -117,7 +117,7 @@ void register_action_codecs() {
     return std::any(std::move(feedback));
   };
   navigate_to_pose.encode_result = [](const std::any& value) -> std::vector<std::uint8_t> {
-    const auto* result = std::any_cast<nav::NavigateToPoseResult>(&value);
+    const auto* result = std::any_cast<srf_nav::NavigateToPoseResult>(&value);
     if (result == nullptr) {
       return {};
     }
@@ -128,7 +128,7 @@ void register_action_codecs() {
   };
   navigate_to_pose.decode_result = [](const std::uint8_t* data, std::size_t size) -> std::any {
     RpcReader r(data, size);
-    nav::NavigateToPoseResult result;
+    srf_nav::NavigateToPoseResult result;
     result.error_code = static_cast<int>(r.u32());
     result.error_msg = r.str();
     if (!r.ok()) {
@@ -136,12 +136,12 @@ void register_action_codecs() {
     }
     return std::any(std::move(result));
   };
-  net::register_action_codec(std::move(navigate_to_pose));
+  srf_engine::net::register_action_codec(std::move(navigate_to_pose));
 
   ActionCodec compute_path_to_pose;
-  compute_path_to_pose.name = nav::COMPUTE_PATH_TO_POSE_ACTION;
+  compute_path_to_pose.name = srf_nav::COMPUTE_PATH_TO_POSE_ACTION;
   compute_path_to_pose.encode_goal = [](const std::any& value) -> std::vector<std::uint8_t> {
-    const auto* goal = std::any_cast<nav::ComputePathToPoseGoal>(&value);
+    const auto* goal = std::any_cast<srf_nav::ComputePathToPoseGoal>(&value);
     if (goal == nullptr) {
       return {};
     }
@@ -154,7 +154,7 @@ void register_action_codecs() {
   };
   compute_path_to_pose.decode_goal = [](const std::uint8_t* data, std::size_t size) -> std::any {
     RpcReader r(data, size);
-    nav::ComputePathToPoseGoal goal;
+    srf_nav::ComputePathToPoseGoal goal;
     goal.goal = decode_pose_stamped(r);
     goal.start = decode_pose_stamped(r);
     goal.planner_id = r.str();
@@ -168,10 +168,10 @@ void register_action_codecs() {
     return {};
   };
   compute_path_to_pose.decode_feedback = [](const std::uint8_t*, std::size_t) -> std::any {
-    return std::any(nav::ComputePathToPoseFeedback{});
+    return std::any(srf_nav::ComputePathToPoseFeedback{});
   };
   compute_path_to_pose.encode_result = [](const std::any& value) -> std::vector<std::uint8_t> {
-    const auto* result = std::any_cast<nav::ComputePathToPoseResult>(&value);
+    const auto* result = std::any_cast<srf_nav::ComputePathToPoseResult>(&value);
     if (result == nullptr) {
       return {};
     }
@@ -184,7 +184,7 @@ void register_action_codecs() {
   };
   compute_path_to_pose.decode_result = [](const std::uint8_t* data, std::size_t size) -> std::any {
     RpcReader r(data, size);
-    nav::ComputePathToPoseResult result;
+    srf_nav::ComputePathToPoseResult result;
     result.path = decode_path(r);
     result.planning_time = r.f64();
     result.error_code = static_cast<int>(r.u32());
@@ -194,12 +194,12 @@ void register_action_codecs() {
     }
     return std::any(std::move(result));
   };
-  net::register_action_codec(std::move(compute_path_to_pose));
+  srf_engine::net::register_action_codec(std::move(compute_path_to_pose));
 
   ActionCodec compute_path_through_poses;
-  compute_path_through_poses.name = nav::COMPUTE_PATH_THROUGH_POSES_ACTION;
+  compute_path_through_poses.name = srf_nav::COMPUTE_PATH_THROUGH_POSES_ACTION;
   compute_path_through_poses.encode_goal = [](const std::any& value) -> std::vector<std::uint8_t> {
-    const auto* goal = std::any_cast<nav::ComputePathThroughPosesGoal>(&value);
+    const auto* goal = std::any_cast<srf_nav::ComputePathThroughPosesGoal>(&value);
     if (goal == nullptr) {
       return {};
     }
@@ -213,7 +213,7 @@ void register_action_codecs() {
   compute_path_through_poses.decode_goal = [](const std::uint8_t* data,
                                               std::size_t size) -> std::any {
     RpcReader r(data, size);
-    nav::ComputePathThroughPosesGoal goal;
+    srf_nav::ComputePathThroughPosesGoal goal;
     goal.goals = decode_poses(r);
     goal.start = decode_pose_stamped(r);
     goal.planner_id = r.str();
@@ -227,10 +227,10 @@ void register_action_codecs() {
     return {};
   };
   compute_path_through_poses.decode_feedback = [](const std::uint8_t*, std::size_t) -> std::any {
-    return std::any(nav::ComputePathThroughPosesFeedback{});
+    return std::any(srf_nav::ComputePathThroughPosesFeedback{});
   };
   compute_path_through_poses.encode_result = [](const std::any& value) -> std::vector<std::uint8_t> {
-    const auto* result = std::any_cast<nav::ComputePathThroughPosesResult>(&value);
+    const auto* result = std::any_cast<srf_nav::ComputePathThroughPosesResult>(&value);
     if (result == nullptr) {
       return {};
     }
@@ -244,7 +244,7 @@ void register_action_codecs() {
   compute_path_through_poses.decode_result = [](const std::uint8_t* data,
                                                 std::size_t size) -> std::any {
     RpcReader r(data, size);
-    nav::ComputePathThroughPosesResult result;
+    srf_nav::ComputePathThroughPosesResult result;
     result.path = decode_path(r);
     result.planning_time = r.f64();
     result.error_code = static_cast<int>(r.u32());
@@ -257,9 +257,9 @@ void register_action_codecs() {
   net::register_action_codec(std::move(compute_path_through_poses));
 
   ActionCodec navigate_through_poses;
-  navigate_through_poses.name = nav::NAVIGATE_THROUGH_POSES_ACTION;
+  navigate_through_poses.name = srf_nav::NAVIGATE_THROUGH_POSES_ACTION;
   navigate_through_poses.encode_goal = [](const std::any& value) -> std::vector<std::uint8_t> {
-    const auto* goal = std::any_cast<nav::NavigateThroughPosesGoal>(&value);
+    const auto* goal = std::any_cast<srf_nav::NavigateThroughPosesGoal>(&value);
     if (goal == nullptr) {
       return {};
     }
@@ -270,7 +270,7 @@ void register_action_codecs() {
   };
   navigate_through_poses.decode_goal = [](const std::uint8_t* data, std::size_t size) -> std::any {
     RpcReader r(data, size);
-    nav::NavigateThroughPosesGoal goal;
+    srf_nav::NavigateThroughPosesGoal goal;
     goal.poses = decode_poses(r);
     goal.behavior_tree = r.str();
     if (!r.ok()) {
@@ -279,7 +279,7 @@ void register_action_codecs() {
     return std::any(std::move(goal));
   };
   navigate_through_poses.encode_feedback = [](const std::any& value) -> std::vector<std::uint8_t> {
-    const auto* feedback = std::any_cast<nav::NavigateThroughPosesFeedback>(&value);
+    const auto* feedback = std::any_cast<srf_nav::NavigateThroughPosesFeedback>(&value);
     if (feedback == nullptr) {
       return {};
     }
@@ -294,7 +294,7 @@ void register_action_codecs() {
   navigate_through_poses.decode_feedback = [](const std::uint8_t* data,
                                               std::size_t size) -> std::any {
     RpcReader r(data, size);
-    nav::NavigateThroughPosesFeedback feedback;
+    srf_nav::NavigateThroughPosesFeedback feedback;
     feedback.current_pose = decode_pose_stamped(r);
     feedback.navigation_time = r.f64();
     feedback.distance_remaining = r.f64();
@@ -306,7 +306,7 @@ void register_action_codecs() {
     return std::any(std::move(feedback));
   };
   navigate_through_poses.encode_result = [](const std::any& value) -> std::vector<std::uint8_t> {
-    const auto* result = std::any_cast<nav::NavigateThroughPosesResult>(&value);
+    const auto* result = std::any_cast<srf_nav::NavigateThroughPosesResult>(&value);
     if (result == nullptr) {
       return {};
     }
@@ -318,7 +318,7 @@ void register_action_codecs() {
   navigate_through_poses.decode_result = [](const std::uint8_t* data,
                                             std::size_t size) -> std::any {
     RpcReader r(data, size);
-    nav::NavigateThroughPosesResult result;
+    srf_nav::NavigateThroughPosesResult result;
     result.error_code = static_cast<int>(r.u32());
     result.error_msg = r.str();
     if (!r.ok()) {
@@ -330,25 +330,25 @@ void register_action_codecs() {
 }
 
 void register_map_service_codecs() {
-  net::register_rpc_codec<nav::LoadMapRequest>(
+  net::register_rpc_codec<srf_nav::LoadMapRequest>(
       "nav2_msgs/srv/LoadMap_Request",
-      [](net::RpcWriter& w, const nav::LoadMapRequest& value) { w.str(value.map_url); },
-      [](net::RpcReader& r, nav::LoadMapRequest& value) {
+      [](net::RpcWriter& w, const srf_nav::LoadMapRequest& value) { w.str(value.map_url); },
+      [](net::RpcReader& r, srf_nav::LoadMapRequest& value) {
         value.map_url = r.str();
         return true;
       });
-  net::register_rpc_codec<nav::LoadMapResponse>(
+  net::register_rpc_codec<srf_nav::LoadMapResponse>(
       "nav2_msgs/srv/LoadMap_Response",
-      [](net::RpcWriter& w, const nav::LoadMapResponse& value) {
+      [](net::RpcWriter& w, const srf_nav::LoadMapResponse& value) {
         w.u8(static_cast<std::uint8_t>(value.result));
       },
-      [](net::RpcReader& r, nav::LoadMapResponse& value) {
+      [](net::RpcReader& r, srf_nav::LoadMapResponse& value) {
         value.result = r.u8();
         return true;
       });
-  net::register_rpc_codec<nav::SaveMapRequest>(
+  net::register_rpc_codec<srf_nav::SaveMapRequest>(
       "nav2_msgs/srv/SaveMap_Request",
-      [](net::RpcWriter& w, const nav::SaveMapRequest& value) {
+      [](net::RpcWriter& w, const srf_nav::SaveMapRequest& value) {
         w.str(value.map_topic);
         w.str(value.map_url);
         w.str(value.image_format);
@@ -356,7 +356,7 @@ void register_map_service_codecs() {
         w.f64(value.free_thresh);
         w.f64(value.occupied_thresh);
       },
-      [](net::RpcReader& r, nav::SaveMapRequest& value) {
+      [](net::RpcReader& r, srf_nav::SaveMapRequest& value) {
         value.map_topic = r.str();
         value.map_url = r.str();
         value.image_format = r.str();
@@ -365,29 +365,29 @@ void register_map_service_codecs() {
         value.occupied_thresh = r.f64();
         return true;
       });
-  net::register_rpc_codec<nav::SaveMapResponse>(
+  net::register_rpc_codec<srf_nav::SaveMapResponse>(
       "nav2_msgs/srv/SaveMap_Response",
-      [](net::RpcWriter& w, const nav::SaveMapResponse& value) {
+      [](net::RpcWriter& w, const srf_nav::SaveMapResponse& value) {
         w.u8(value.result ? 1U : 0U);
       },
-      [](net::RpcReader& r, nav::SaveMapResponse& value) {
+      [](net::RpcReader& r, srf_nav::SaveMapResponse& value) {
         value.result = r.u8() != 0;
         return true;
       });
-  net::register_rpc_codec<nav::DeleteMapRequest>(
+  net::register_rpc_codec<srf_nav::DeleteMapRequest>(
       "nav2_msgs/srv/DeleteMap_Request",
-      [](net::RpcWriter& w, const nav::DeleteMapRequest& value) { w.str(value.map_url); },
-      [](net::RpcReader& r, nav::DeleteMapRequest& value) {
+      [](net::RpcWriter& w, const srf_nav::DeleteMapRequest& value) { w.str(value.map_url); },
+      [](net::RpcReader& r, srf_nav::DeleteMapRequest& value) {
         value.map_url = r.str();
         return true;
       });
-  net::register_rpc_codec<nav::DeleteMapResponse>(
+  net::register_rpc_codec<srf_nav::DeleteMapResponse>(
       "nav2_msgs/srv/DeleteMap_Response",
-      [](net::RpcWriter& w, const nav::DeleteMapResponse& value) {
+      [](net::RpcWriter& w, const srf_nav::DeleteMapResponse& value) {
         w.u8(value.result ? 1U : 0U);
         w.str(value.message);
       },
-      [](net::RpcReader& r, nav::DeleteMapResponse& value) {
+      [](net::RpcReader& r, srf_nav::DeleteMapResponse& value) {
         value.result = r.u8() != 0;
         value.message = r.str();
         return true;
@@ -404,4 +404,4 @@ void register_codecs() {
   });
 }
 
-}  // namespace srf::nav
+}  // namespace srf_nav

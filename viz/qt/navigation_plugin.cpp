@@ -17,21 +17,21 @@
 #include <map>
 #include <sstream>
 
-#include "srf/action.hpp"
-#include "srf/nav/codecs.hpp"
-#include "srf/nav/msgs.hpp"
-#include "srf/tf/math.hpp"
-#include "srf/msgs.hpp"
-#include "srf/qos.hpp"
-#include "srf/viz/key_bindings.hpp"
-#include "srf/viz/map_view.hpp"
-#include "srf/viz/scene_view.hpp"
-#include "srf/viz/viz_model.hpp"
-#include "srf/viz/viz_window.hpp"
+#include "srf_engine/action.hpp"
+#include "srf_nav/codecs.hpp"
+#include "srf_nav/msgs.hpp"
+#include "srf_engine/tf/math.hpp"
+#include "srf_engine/msgs.hpp"
+#include "srf_engine/qos.hpp"
+#include "srf_viz/qt/key_bindings.hpp"
+#include "srf_viz/qt/map_view.hpp"
+#include "srf_viz/qt/scene_view.hpp"
+#include "srf_viz/qt/viz_model.hpp"
+#include "srf_viz/qt/viz_window.hpp"
 
-namespace srf::nav::viz {
+namespace srf_nav::viz {
 
-using namespace srf::viz;  // the viewer API (VizHost, VizModel, MapView2D, SceneView, key bindings)
+using namespace srf_viz::qt;  // the viewer API (VizHost, VizModel, MapView2D, SceneView, key bindings)
 
 // The nav2 action clients (formerly in VizModel). Each call returns false and fills error when the goal is not
 // accepted.
@@ -634,4 +634,4 @@ void NavigationPlugin::refresh_costmap_state() {
                               .arg(QString::fromStdString(values["local.height"])));
 }
 
-}  // namespace srf::nav::viz
+}  // namespace srf_nav::viz

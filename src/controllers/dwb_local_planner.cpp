@@ -1,11 +1,11 @@
-#include "srf/nav/controllers/dwb_local_planner.hpp"
+#include "srf_nav/controllers/dwb_local_planner.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <optional>
 #include <utility>
 
-namespace srf::nav {
+namespace srf_nav {
 
 namespace {
 
@@ -26,7 +26,7 @@ std::vector<double> samples(double low, double high, std::int64_t count) {
 
 // ---------------------------------------------------------------- DWB
 
-void DWBLocalPlanner::configure(Node& node, const std::string& name) {
+void DWBLocalPlanner::configure(srf_engine::Node& node, const std::string& name) {
   NavControllerPlugin::configure(node, name);
   const auto positive = [](double value) { return value > 0.0; };
   const auto non_negative = [](double value) { return value >= 0.0; };
@@ -139,10 +139,10 @@ Velocity DWBLocalPlanner::compute_velocity_commands(const Pose2& pose, const Vel
     }
   }
   if (!best) {
-    throw ControllerError(nav::FollowPathResult::NO_VALID_CONTROL, "모든 자취가 벽에 닿는다");
+    throw ControllerError(srf_nav::FollowPathResult::NO_VALID_CONTROL, "모든 자취가 벽에 닿는다");
   }
   local_plan_ = std::move(best_trajectory);
   return best->second;
 }
 
-}  // namespace srf::nav
+}  // namespace srf_nav

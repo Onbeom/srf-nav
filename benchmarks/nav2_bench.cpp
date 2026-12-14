@@ -6,20 +6,20 @@
 #include <utility>
 #include <vector>
 
-#include "srf/context.hpp"
-#include "srf/node.hpp"
-#include "srf/nav/controllers/controller_plugins.hpp"
-#include "srf/nav/costmap/costmap.hpp"
-#include "srf/nav/planners/planner_plugins.hpp"
+#include "srf_engine/context.hpp"
+#include "srf_engine/node.hpp"
+#include "srf_nav/controllers/controller_plugins.hpp"
+#include "srf_nav/costmap/costmap.hpp"
+#include "srf_nav/planners/planner_plugins.hpp"
 
 namespace {
 
 constexpr int kSize = 200;
 constexpr double kResolution = 0.05;
 
-srf::msgs::OccupancyGrid make_map() {
-  srf::msgs::OccupancyGrid grid;
-  grid.header = srf::msgs::Header{0.0, "map"};
+srf_engine::msgs::OccupancyGrid make_map() {
+  srf_engine::msgs::OccupancyGrid grid;
+  grid.header = srf_engine::msgs::Header{0.0, "map"};
   grid.info.resolution = kResolution;
   grid.info.width = kSize;
   grid.info.height = kSize;
@@ -59,61 +59,61 @@ void measure(const std::string& label, int iterations, Function function) {
 }  // namespace
 
 int main() {
-  srf::Context context;
-  srf::nav::Costmap costmap =
-      srf::nav::Costmap::from_occupancy_grid(make_map(), false);
-  srf::Node node(context, "nav2_bench", {{"GridBased.use_astar", true}});
-  const srf::nav::Pose2 start{0.5, 0.5, 0.0};
-  const srf::nav::Pose2 goal{9.5, 9.5, 0.0};
+  srf_engine::Context context;
+  srf_nav::Costmap costmap =
+      srf_nav::Costmap::from_occupancy_grid(make_map(), false);
+  srf_engine::Node node(context, "nav2_bench", {{"GridBased.use_astar", true}});
+  const srf_nav::Pose2 start{0.5, 0.5, 0.0};
+  const srf_nav::Pose2 goal{9.5, 9.5, 0.0};
 
   measure("costmap inflate", 50, [&] {
-    auto copy = srf::nav::Costmap::from_occupancy_grid(make_map(), false);
+    auto copy = srf_nav::Costmap::from_occupancy_grid(make_map(), false);
     copy.inflate(0.2, 0.55, 3.0);
   });
 
-  srf::nav::NavfnPlanner navfn;
+  srf_nav::NavfnPlanner navfn;
   navfn.configure(node, "GridBased");
   navfn.create_plan(costmap, start, goal);
   measure("Navfn (A*)", 100, [&] { navfn.create_plan(costmap, start, goal); });
 
-  srf::nav::ThetaStarPlanner theta;
+  srf_nav::ThetaStarPlanner theta;
   theta.configure(node, "Theta");
   theta.create_plan(costmap, start, goal);
   measure("Theta*", 50, [&] { theta.create_plan(costmap, start, goal); });
 
-  srf::nav::SmacPlanner2D smac2d;
+  srf_nav::SmacPlanner2D smac2d;
   smac2d.configure(node, "Smac2D");
   smac2d.create_plan(costmap, start, goal);
   measure("Smac2D", 50, [&] { smac2d.create_plan(costmap, start, goal); });
 
-  srf::nav::SmacPlannerHybrid smac_hybrid;
+  srf_nav::SmacPlannerHybrid smac_hybrid;
   smac_hybrid.configure(node, "SmacHybrid");
   smac_hybrid.create_plan(costmap, start, goal);
   measure("SmacHybrid", 10, [&] { smac_hybrid.create_plan(costmap, start, goal); });
 
   const auto points = navfn.create_plan(costmap, start, goal);
-  std::vector<srf::nav::Pose2> path;
+  std::vector<srf_nav::Pose2> path;
   path.reserve(points.size());
   for (const auto& point : points) {
     path.push_back({point.first, point.second, 0.0});
   }
 
-  srf::nav::RegulatedPurePursuitController rpp;
+  srf_nav::RegulatedPurePursuitController rpp;
   rpp.configure(node, "FollowPath");
   measure("RPP", 2000, [&] {
-    rpp.compute_velocity_commands(start, srf::nav::Velocity{}, path, costmap, 0.05);
+    rpp.compute_velocity_commands(start, srf_nav::Velocity{}, path, costmap, 0.05);
   });
 
-  srf::nav::DWBLocalPlanner dwb;
+  srf_nav::DWBLocalPlanner dwb;
   dwb.configure(node, "DWB");
   measure("DWB", 100, [&] {
-    dwb.compute_velocity_commands(start, srf::nav::Velocity{}, path, costmap, 0.05);
+    dwb.compute_velocity_commands(start, srf_nav::Velocity{}, path, costmap, 0.05);
   });
 
-  srf::nav::MPPIController mppi;
+  srf_nav::MPPIController mppi;
   mppi.configure(node, "MPPI");
   measure("MPPI", 100, [&] {
-    mppi.compute_velocity_commands(start, srf::nav::Velocity{}, path, costmap, 0.05);
+    mppi.compute_velocity_commands(start, srf_nav::Velocity{}, path, costmap, 0.05);
   });
   return 0;
 }

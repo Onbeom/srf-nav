@@ -1,11 +1,11 @@
-#include "srf/nav/controllers/regulated_pure_pursuit_controller.hpp"
+#include "srf_nav/controllers/regulated_pure_pursuit_controller.hpp"
 
 #include <algorithm>
 #include <cmath>
 
-namespace srf::nav {
+namespace srf_nav {
 
-void RegulatedPurePursuitController::configure(Node& node, const std::string& name) {
+void RegulatedPurePursuitController::configure(srf_engine::Node& node, const std::string& name) {
   NavControllerPlugin::configure(node, name);
   const auto positive = [](double value) { return value > 0.0; };
   desired_linear_vel_ = node.declare_parameter<double>(name + ".desired_linear_vel", 0.22, positive);
@@ -66,7 +66,7 @@ Velocity RegulatedPurePursuitController::compute_velocity_commands(const Pose2& 
       local_plan_ = simulate(pose, 0.0, w, seconds, std::min(step, seconds));
       for (const auto& point : local_plan_) {
         if (in_collision(costmap, point, pose)) {
-          throw ControllerError(nav::FollowPathResult::NO_VALID_CONTROL, "제자리 회전에 몸이 벽에 닿는다");
+          throw ControllerError(srf_nav::FollowPathResult::NO_VALID_CONTROL, "제자리 회전에 몸이 벽에 닿는다");
         }
       }
     }
@@ -119,7 +119,7 @@ Velocity RegulatedPurePursuitController::compute_velocity_commands(const Pose2& 
   if (use_collision_detection_.value()) {
     for (const auto& point : local_plan_) {
       if (in_collision(costmap, point, pose)) {
-        throw ControllerError(nav::FollowPathResult::NO_VALID_CONTROL,
+        throw ControllerError(srf_nav::FollowPathResult::NO_VALID_CONTROL,
                               "앞 경로가 벽에 닿는다");
       }
     }
@@ -127,4 +127,4 @@ Velocity RegulatedPurePursuitController::compute_velocity_commands(const Pose2& 
   return Velocity{v, w};
 }
 
-}  // namespace srf::nav
+}  // namespace srf_nav

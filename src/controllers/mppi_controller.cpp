@@ -1,11 +1,11 @@
-#include "srf/nav/controllers/mppi_controller.hpp"
+#include "srf_nav/controllers/mppi_controller.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
 #include <utility>
 
-namespace srf::nav {
+namespace srf_nav {
 
 namespace {
 
@@ -52,7 +52,7 @@ std::vector<Velocity> smooth(const std::vector<Velocity>& controls, std::int64_t
 
 // ---------------------------------------------------------------- MPPI
 
-void MPPIController::configure(Node& node, const std::string& name) {
+void MPPIController::configure(srf_engine::Node& node, const std::string& name) {
   NavControllerPlugin::configure(node, name);
   const auto positive = [](double value) { return value > 0.0; };
   const auto non_negative = [](double value) { return value >= 0.0; };
@@ -226,7 +226,7 @@ Velocity MPPIController::compute_velocity_commands(const Pose2& pose, const Velo
   }
   if (lowest >= kCollisionCost) {
     control_.clear();
-    throw ControllerError(nav::FollowPathResult::NO_VALID_CONTROL, "모든 후보가 벽에 닿는다");
+    throw ControllerError(srf_nav::FollowPathResult::NO_VALID_CONTROL, "모든 후보가 벽에 닿는다");
   }
   const double temperature = temperature_.value();
   std::vector<double> weights;
@@ -256,4 +256,4 @@ Velocity MPPIController::compute_velocity_commands(const Pose2& pose, const Velo
   return command;
 }
 
-}  // namespace srf::nav
+}  // namespace srf_nav

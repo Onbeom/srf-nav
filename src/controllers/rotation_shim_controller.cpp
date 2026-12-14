@@ -1,18 +1,18 @@
-#include "srf/nav/controllers/rotation_shim_controller.hpp"
+#include "srf_nav/controllers/rotation_shim_controller.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
 
-#include "srf/tf/math.hpp"
+#include "srf_engine/tf/math.hpp"
 
-namespace srf::nav {
+namespace srf_nav {
 
 namespace {
 constexpr double kPi = 3.14159265358979323846;
 }
 
-void RotationShimController::configure(Node& node, const std::string& name) {
+void RotationShimController::configure(srf_engine::Node& node, const std::string& name) {
   NavControllerPlugin::configure(node, name);
   const auto positive = [](double value) { return value > 0.0; };
   const auto prefix = [&name](const char* suffix) { return name + "." + suffix; };
@@ -122,7 +122,7 @@ void RotationShimController::check_collision(const Costmap& costmap, const Pose2
     }
     // footprint 가 있으면 돌린 yaw 에서 몸 다각형이 닿는지 본다 (없으면 중심 칸)
     if (costmap.footprint_cost(pose.x, pose.y, yaw) >= max_cost_threshold_.value()) {
-      throw ControllerError(nav::FollowPathResult::NO_VALID_CONTROL,
+      throw ControllerError(srf_nav::FollowPathResult::NO_VALID_CONTROL,
                             "RotationShimController: 회전 경로에 장애물이 있다");
     }
   }
@@ -132,7 +132,7 @@ Velocity RotationShimController::compute_velocity_commands(
     const Pose2& pose, const Velocity& velocity, const std::vector<Pose2>& path,
     const Costmap& costmap, double dt) {
   if (!primary_) {
-    throw ControllerError(nav::FollowPathResult::NO_VALID_CONTROL,
+    throw ControllerError(srf_nav::FollowPathResult::NO_VALID_CONTROL,
                           "RotationShimController: primary controller가 없다");
   }
 
@@ -157,4 +157,4 @@ Velocity RotationShimController::compute_velocity_commands(
   return command;
 }
 
-}  // namespace srf::nav
+}  // namespace srf_nav

@@ -1,4 +1,4 @@
-#include "srf/nav/planners/theta_star_planner.hpp"
+#include "srf_nav/planners/theta_star_planner.hpp"
 
 #include <cmath>
 #include <map>
@@ -6,9 +6,9 @@
 #include <queue>
 #include <utility>
 
-namespace srf::nav {
+namespace srf_nav {
 
-void ThetaStarPlanner::configure(Node& node, const std::string& name) {
+void ThetaStarPlanner::configure(srf_engine::Node& node, const std::string& name) {
   NavPlannerPlugin::configure(node, name);
   w_euc_cost_ = node.declare_parameter<double>(name + ".w_euc_cost", 1.0, [](double value) { return value >= 0.0; });
   w_traversal_cost_ = node.declare_parameter<double>(name + ".w_traversal_cost", 2.0,
@@ -91,7 +91,7 @@ std::vector<std::pair<double, double>> ThetaStarPlanner::create_plan(const Costm
       }
     }
   }
-  throw PlannerError(nav::ComputePathToPoseResult::NO_VALID_PATH, "ThetaStar: 길이 없다");
+  throw PlannerError(srf_nav::ComputePathToPoseResult::NO_VALID_PATH, "ThetaStar: 길이 없다");
 }
 
-}  // namespace srf::nav
+}  // namespace srf_nav

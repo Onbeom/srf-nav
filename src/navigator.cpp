@@ -1,4 +1,4 @@
-#include "srf/nav/navigator.hpp"
+#include "srf_nav/navigator.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -10,11 +10,11 @@
 #include <utility>
 #include <vector>
 
-#include "srf/tf/math.hpp"
-#include "srf/qos.hpp"
-#include "srf/tf/tf_ros.hpp"
+#include "srf_engine/tf/math.hpp"
+#include "srf_engine/qos.hpp"
+#include "srf_engine/tf/tf_ros.hpp"
 
-namespace srf::nav {
+namespace srf_nav {
 
 namespace {
 
@@ -38,7 +38,7 @@ struct QueueEntry {
 
 }  // namespace
 
-Navigator::Navigator(Context& context, std::string name, std::map<std::string, ParamValue> parameters)
+Navigator::Navigator(srf_engine::Context& context, std::string name, std::map<std::string, srf_engine::ParamValue> parameters)
     : Node(context, std::move(name), std::move(parameters)) {
   const auto positive = [](const double& value) { return value > 0.0; };
   map_topic_ = declare_parameter<std::string>("map_topic", std::string("map"));
@@ -64,15 +64,15 @@ Navigator::Navigator(Context& context, std::string name, std::map<std::string, P
   local_costmap_size_ = declare_parameter<double>("local_costmap_size", 4.0, positive);
   costmap_period_ = declare_parameter<double>("costmap_period", 0.5, positive);
 
-  listener_ = std::make_unique<TransformListener>(buffer_, *this);
-  subscribe<msgs::OccupancyGrid>(map_topic_.value(), [this](const msgs::OccupancyGrid& map) { on_map(map); }, QOS_LATCHED);
-  subscribe<msgs::PoseStamped>(goal_topic_.value(), [this](const msgs::PoseStamped& goal) { on_goal(goal); });
-  subscribe<msgs::Path>(goals_topic_.value(), [this](const msgs::Path& goals) { on_goals(goals); });
-  subscribe<msgs::PoseStamped>(preview_goal_topic_.value(),
-                               [this](const msgs::PoseStamped& goal) { on_preview_goal(goal); });
-  subscribe<msgs::Path>(preview_goals_topic_.value(),
-                        [this](const msgs::Path& goals) { on_preview_goals(goals); });
-  subscribe<msgs::Empty>(cancel_topic_.value(), [this](const msgs::Empty& message) { on_cancel(message); });
+  listener_ = std::make_unique<srf_engine::TransformListener>(buffer_, *this);
+  subscribe<srf_engine::msgs::OccupancyGrid>(map_topic_.value(), [this](const srf_engine::msgs::OccupancyGrid& map) { on_map(map); }, srf_engine::QOS_LATCHED);
+  subscribe<srf_engine::msgs::PoseStamped>(goal_topic_.value(), [this](const srf_engine::msgs::PoseStamped& goal) { on_goal(goal); });
+  subscribe<srf_engine::msgs::Path>(goals_topic_.value(), [this](const srf_engine::msgs::Path& goals) { on_goals(goals); });
+  subscribe<srf_engine::msgs::PoseStamped>(preview_goal_topic_.value(),
+                               [this](const srf_engine::msgs::PoseStamped& goal) { on_preview_goal(goal); });
+  subscribe<srf_engine::msgs::Path>(preview_goals_topic_.value(),
+                        [this](const srf_engine::msgs::Path& goals) { on_preview_goals(goals); });
+  subscribe<srf_engine::msgs::Empty>(cancel_topic_.value(), [this](const srf_engine::msgs::Empty& message) { on_cancel(message); });
   create_timer(1.0 / controller_frequency_.value(), [this] { tick(); });
   logger().info("Navigator: topic=%s cmd=%s map=%s robot=%s", goal_topic_.value().c_str(),
                 cmd_vel_topic_.value().c_str(), map_frame_.value().c_str(), robot_frame_.value().c_str());
@@ -92,7 +92,7 @@ std::size_t Navigator::path_size() const {
   return path_.size();
 }
 
-bool Navigator::build_grid(const msgs::OccupancyGrid& map) {
+bool Navigator::build_grid(const srf_engine::msgs::OccupancyGrid& map) {
   if (map.info.width == 0 || map.info.height == 0 || !(map.info.resolution > 0.0) ||
       map.data.size() != static_cast<std::size_t>(map.info.width) * map.info.height) {
     return false;
@@ -149,7 +149,7 @@ bool Navigator::build_grid(const msgs::OccupancyGrid& map) {
   return true;
 }
 
-void Navigator::on_map(const msgs::OccupancyGrid& map) {
+void Navigator::on_map(const srf_engine::msgs::OccupancyGrid& map) {
   std::lock_guard<std::mutex> lock(mutex_);
   path_.clear();
   waypoints_.clear();
@@ -175,31 +175,31 @@ void Navigator::on_map(const msgs::OccupancyGrid& map) {
   publish_status("map ready");
 }
 
-std::optional<msgs::Pose2D> Navigator::robot_pose() const {
+std::optional<srf_engine::msgs::Pose2D> Navigator::robot_pose() const {
   try {
-    const msgs::TransformStamped transform = buffer_.lookup_transform(map_frame_.value(), robot_frame_.value());
-    return msgs::Pose2D{transform.transform.translation.x, transform.transform.translation.y,
-                        tfmath::yaw_of(transform.transform.rotation)};
-  } catch (const TransformException&) {
+    const srf_engine::msgs::TransformStamped transform = buffer_.lookup_transform(map_frame_.value(), robot_frame_.value());
+    return srf_engine::msgs::Pose2D{transform.transform.translation.x, transform.transform.translation.y,
+                        srf_engine::tfmath::yaw_of(transform.transform.rotation)};
+  } catch (const srf_engine::TransformException&) {
     return std::nullopt;
   }
 }
 
-std::optional<msgs::Pose2D> Navigator::to_map(const msgs::PoseStamped& pose) const {
-  const double yaw = tfmath::yaw_of(pose.pose.orientation);
+std::optional<srf_engine::msgs::Pose2D> Navigator::to_map(const srf_engine::msgs::PoseStamped& pose) const {
+  const double yaw = srf_engine::tfmath::yaw_of(pose.pose.orientation);
   if (pose.header.frame_id.empty() || pose.header.frame_id == map_frame_.value()) {
-    return msgs::Pose2D{pose.pose.position.x, pose.pose.position.y, yaw};
+    return srf_engine::msgs::Pose2D{pose.pose.position.x, pose.pose.position.y, yaw};
   }
   try {
-    const msgs::TransformStamped transform = buffer_.lookup_transform(map_frame_.value(), pose.header.frame_id);
-    const double offset = tfmath::yaw_of(transform.transform.rotation);
+    const srf_engine::msgs::TransformStamped transform = buffer_.lookup_transform(map_frame_.value(), pose.header.frame_id);
+    const double offset = srf_engine::tfmath::yaw_of(transform.transform.rotation);
     const double c = std::cos(offset);
     const double s = std::sin(offset);
     const double x = pose.pose.position.x;
     const double y = pose.pose.position.y;
-    return msgs::Pose2D{transform.transform.translation.x + c * x - s * y,
+    return srf_engine::msgs::Pose2D{transform.transform.translation.x + c * x - s * y,
                         transform.transform.translation.y + s * x + c * y, wrap(offset + yaw)};
-  } catch (const TransformException&) {
+  } catch (const srf_engine::TransformException&) {
     return std::nullopt;
   }
 }
@@ -234,13 +234,13 @@ int Navigator::nearest_free(const Grid& grid, int cell) const {
   return -1;
 }
 
-bool Navigator::plan(const Grid& grid, const msgs::Pose2D& start, const msgs::Pose2D& goal,
-                     std::vector<msgs::Pose2D>& path) const {
+bool Navigator::plan(const Grid& grid, const srf_engine::msgs::Pose2D& start, const srf_engine::msgs::Pose2D& goal,
+                     std::vector<srf_engine::msgs::Pose2D>& path) const {
   path.clear();
   if (!grid.valid()) {
     return false;
   }
-  const auto cell_of = [&](const msgs::Pose2D& pose, int& x, int& y) {
+  const auto cell_of = [&](const srf_engine::msgs::Pose2D& pose, int& x, int& y) {
     x = static_cast<int>(std::floor((pose.x - grid.origin_x) / grid.resolution));
     y = static_cast<int>(std::floor((pose.y - grid.origin_y) / grid.resolution));
     return x >= 0 && y >= 0 && x < grid.width && y < grid.height;
@@ -326,7 +326,7 @@ bool Navigator::plan(const Grid& grid, const msgs::Pose2D& start, const msgs::Po
   for (const int cell : route) {
     const int x = cell % grid.width;
     const int y = cell / grid.width;
-    const msgs::Pose2D point{grid.origin_x + (static_cast<double>(x) + 0.5) * grid.resolution,
+    const srf_engine::msgs::Pose2D point{grid.origin_x + (static_cast<double>(x) + 0.5) * grid.resolution,
                              grid.origin_y + (static_cast<double>(y) + 0.5) * grid.resolution, 0.0};
     if (std::hypot(point.x - path.back().x, point.y - path.back().y) < 1e-3) {
       continue;
@@ -346,27 +346,27 @@ bool Navigator::plan(const Grid& grid, const msgs::Pose2D& start, const msgs::Po
   return true;
 }
 
-void Navigator::publish_plan(const std::vector<msgs::Pose2D>& path) {
-  msgs::Path message;
+void Navigator::publish_plan(const std::vector<srf_engine::msgs::Pose2D>& path) {
+  srf_engine::msgs::Path message;
   message.header.stamp = now();
   message.header.frame_id = map_frame_.value();
   message.poses.reserve(path.size());
   for (const auto& point : path) {
-    msgs::PoseStamped pose;
+    srf_engine::msgs::PoseStamped pose;
     pose.header = message.header;
     pose.pose.position = {point.x, point.y, 0.0};
-    pose.pose.orientation = tfmath::from_yaw(point.theta);
+    pose.pose.orientation = srf_engine::tfmath::from_yaw(point.theta);
     message.poses.push_back(std::move(pose));
   }
-  publish(plan_topic_.value(), std::move(message), QOS_LATCHED);
+  publish(plan_topic_.value(), std::move(message), srf_engine::QOS_LATCHED);
 }
 
 void Navigator::publish_empty_costmaps() {
-  msgs::OccupancyGrid empty;
+  srf_engine::msgs::OccupancyGrid empty;
   empty.header.stamp = now();
   empty.header.frame_id = map_frame_.value();
-  publish(global_costmap_topic_.value(), empty, QOS_LATCHED);
-  publish(local_costmap_topic_.value(), empty, QOS_LATCHED);
+  publish(global_costmap_topic_.value(), empty, srf_engine::QOS_LATCHED);
+  publish(local_costmap_topic_.value(), empty, srf_engine::QOS_LATCHED);
 }
 
 void Navigator::publish_global_costmap() {
@@ -374,19 +374,19 @@ void Navigator::publish_global_costmap() {
     publish_empty_costmaps();
     return;
   }
-  msgs::OccupancyGrid message;
+  srf_engine::msgs::OccupancyGrid message;
   message.header.stamp = now();
   message.header.frame_id = map_frame_.value();
   message.info.resolution = grid_->resolution;
   message.info.width = static_cast<std::uint32_t>(grid_->width);
   message.info.height = static_cast<std::uint32_t>(grid_->height);
   message.info.origin.position = {grid_->origin_x, grid_->origin_y, 0.0};
-  message.info.origin.orientation = tfmath::from_yaw(0.0);
+  message.info.origin.orientation = srf_engine::tfmath::from_yaw(0.0);
   message.data.resize(grid_->cost.size());
   for (std::size_t index = 0; index < grid_->cost.size(); ++index) {
     message.data[index] = occupancy_value(grid_->cost[index]);
   }
-  publish(global_costmap_topic_.value(), std::move(message), QOS_LATCHED);
+  publish(global_costmap_topic_.value(), std::move(message), srf_engine::QOS_LATCHED);
 }
 
 void Navigator::publish_local_costmap() {
@@ -405,7 +405,7 @@ void Navigator::publish_local_costmap() {
   const int center_y = static_cast<int>(std::floor((pose->y - grid_->origin_y) / resolution));
   const int start_x = center_x - half;
   const int start_y = center_y - half;
-  msgs::OccupancyGrid message;
+  srf_engine::msgs::OccupancyGrid message;
   message.header.stamp = now();
   message.header.frame_id = map_frame_.value();
   message.info.resolution = resolution;
@@ -413,7 +413,7 @@ void Navigator::publish_local_costmap() {
   message.info.height = static_cast<std::uint32_t>(height);
   message.info.origin.position = {grid_->origin_x + static_cast<double>(start_x) * resolution,
                                   grid_->origin_y + static_cast<double>(start_y) * resolution, 0.0};
-  message.info.origin.orientation = tfmath::from_yaw(0.0);
+  message.info.origin.orientation = srf_engine::tfmath::from_yaw(0.0);
   message.data.resize(static_cast<std::size_t>(width) * static_cast<std::size_t>(height), -1);
   for (int y = 0; y < height; ++y) {
     const int grid_y = start_y + y;
@@ -430,14 +430,14 @@ void Navigator::publish_local_costmap() {
                                       static_cast<std::size_t>(grid_x)]);
     }
   }
-  publish(local_costmap_topic_.value(), std::move(message), QOS_LATCHED);
+  publish(local_costmap_topic_.value(), std::move(message), srf_engine::QOS_LATCHED);
 }
 
 void Navigator::publish_command(double linear, double angular) {
-  msgs::Twist twist;
+  srf_engine::msgs::Twist twist;
   twist.linear.x = linear;
   twist.angular.z = angular;
-  publish(cmd_vel_topic_.value(), std::move(twist), QOS_COMMAND);
+  publish(cmd_vel_topic_.value(), std::move(twist), srf_engine::QOS_COMMAND);
 }
 
 void Navigator::publish_status(const std::string& text) {
@@ -445,7 +445,7 @@ void Navigator::publish_status(const std::string& text) {
     return;
   }
   last_status_ = text;
-  publish(status_topic_.value(), msgs::String{text}, QOS_LATCHED);
+  publish(status_topic_.value(), srf_engine::msgs::String{text}, srf_engine::QOS_LATCHED);
   logger().info("navigator: %s", text.c_str());
 }
 
@@ -461,10 +461,10 @@ void Navigator::stop(const std::string& status) {
     publish_status(status);
   }
   publish_command(0.0, 0.0);
-  publish_plan(std::vector<msgs::Pose2D>{});
+  publish_plan(std::vector<srf_engine::msgs::Pose2D>{});
 }
 
-void Navigator::handle_goal(const msgs::PoseStamped& goal_message, bool preview) {
+void Navigator::handle_goal(const srf_engine::msgs::PoseStamped& goal_message, bool preview) {
   std::lock_guard<std::mutex> lock(mutex_);
   if (!grid_) {
     publish_status("no map (load a map first)");
@@ -480,7 +480,7 @@ void Navigator::handle_goal(const msgs::PoseStamped& goal_message, bool preview)
     publish_status("no map pose (2D Pose Estimate first)");
     return;
   }
-  std::vector<msgs::Pose2D> planned;
+  std::vector<srf_engine::msgs::Pose2D> planned;
   if (!plan(*grid_, *start, *goal, planned)) {
     publish_status("plan failed (goal blocked?)");
     return;
@@ -495,7 +495,7 @@ void Navigator::handle_goal(const msgs::PoseStamped& goal_message, bool preview)
   publish_status(preview ? "preview" : "following");
 }
 
-void Navigator::handle_goals(const msgs::Path& goals, bool preview) {
+void Navigator::handle_goals(const srf_engine::msgs::Path& goals, bool preview) {
   std::lock_guard<std::mutex> lock(mutex_);
   if (goals.poses.empty()) {
     path_.clear();
@@ -520,16 +520,16 @@ void Navigator::handle_goals(const msgs::Path& goals, bool preview) {
     publish_status("no map pose (2D Pose Estimate first)");
     return;
   }
-  std::vector<msgs::Pose2D> combined;
-  std::vector<msgs::Pose2D> waypoints;
+  std::vector<srf_engine::msgs::Pose2D> combined;
+  std::vector<srf_engine::msgs::Pose2D> waypoints;
   std::vector<std::size_t> waypoint_indices;
-  msgs::Pose2D current = *start;
+  srf_engine::msgs::Pose2D current = *start;
   for (const auto& pose : goals.poses) {
     const auto goal = to_map(pose);
     if (!goal) {
       continue;
     }
-    std::vector<msgs::Pose2D> segment;
+    std::vector<srf_engine::msgs::Pose2D> segment;
     if (!plan(*grid_, current, *goal, segment)) {
       publish_status("plan failed (multi goal)");
       return;
@@ -556,12 +556,12 @@ void Navigator::handle_goals(const msgs::Path& goals, bool preview) {
   publish_status(preview ? "preview" : "following");
 }
 
-void Navigator::on_goal(const msgs::PoseStamped& goal) { handle_goal(goal, false); }
-void Navigator::on_goals(const msgs::Path& goals) { handle_goals(goals, false); }
-void Navigator::on_preview_goal(const msgs::PoseStamped& goal) { handle_goal(goal, true); }
-void Navigator::on_preview_goals(const msgs::Path& goals) { handle_goals(goals, true); }
+void Navigator::on_goal(const srf_engine::msgs::PoseStamped& goal) { handle_goal(goal, false); }
+void Navigator::on_goals(const srf_engine::msgs::Path& goals) { handle_goals(goals, false); }
+void Navigator::on_preview_goal(const srf_engine::msgs::PoseStamped& goal) { handle_goal(goal, true); }
+void Navigator::on_preview_goals(const srf_engine::msgs::Path& goals) { handle_goals(goals, true); }
 
-void Navigator::on_cancel(const msgs::Empty& message) {
+void Navigator::on_cancel(const srf_engine::msgs::Empty& message) {
   (void)message;
   stop("canceled");
 }
@@ -592,9 +592,9 @@ void Navigator::tick() {
     if (waypoint_index_ >= waypoints_.size()) {
       waypoint_index_ = waypoints_.size() - 1;
     }
-    const msgs::Pose2D& waypoint = waypoints_[waypoint_index_];
+    const srf_engine::msgs::Pose2D& waypoint = waypoints_[waypoint_index_];
     const std::size_t segment_end = std::min(waypoint_indices_[waypoint_index_], path_.size() - 1);
-    const msgs::Pose2D& path_goal = path_[segment_end];
+    const srf_engine::msgs::Pose2D& path_goal = path_[segment_end];
     const double goal_distance = std::hypot(path_goal.x - pose->x, path_goal.y - pose->y);
 
     if (goal_distance <= xy_tolerance_.value()) {
@@ -665,4 +665,4 @@ void Navigator::tick() {
   }
 }
 
-}  // namespace srf::nav
+}  // namespace srf_nav

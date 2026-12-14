@@ -1,11 +1,11 @@
-#include "srf/nav/map_catalog.hpp"
+#include "srf_nav/map_catalog.hpp"
 
-#include "srf/nav/codecs.hpp"
+#include "srf_nav/codecs.hpp"
 
-#include "srf/nodes/map/map_marker.hpp"
+#include "srf_engine/nodes/map/map_marker.hpp"
 
-#include "srf/nav/map_srv.hpp"
-#include "srf/msgs/rcl_interfaces.hpp"
+#include "srf_nav/map_srv.hpp"
+#include "srf_engine/msgs/rcl_interfaces.hpp"
 
 #include <algorithm>
 #include <ctime>
@@ -16,12 +16,12 @@
 #include <string>
 #include <utility>
 
-#include "srf/qos.hpp"
-#include "srf/tf/math.hpp"
-#include "srf/util/base64.hpp"
-#include "srf/util/json.hpp"
+#include "srf_engine/qos.hpp"
+#include "srf_engine/tf/math.hpp"
+#include "srf_engine/util/base64.hpp"
+#include "srf_engine/util/json.hpp"
 
-namespace srf::nav {
+namespace srf_nav {
 
 namespace {
 
@@ -40,7 +40,7 @@ std::string timestamp_name() {
 
 }  // namespace
 
-MapCatalog::MapCatalog(Context& context, std::string name, std::map<std::string, ParamValue> parameters)
+MapCatalog::MapCatalog(srf_engine::Context& context, std::string name, std::map<std::string, srf_engine::ParamValue> parameters)
     : Node(context, std::move(name), std::move(parameters)) {
   register_codecs();  // so remote peers can send these goals / calls
   const auto positive = [](const double& value) { return value > 0.0; };
@@ -68,30 +68,30 @@ MapCatalog::MapCatalog(Context& context, std::string name, std::map<std::string,
   pose_save_angle_ = declare_parameter<double>("pose_save_angle", 3.0 * 3.14159265358979323846 / 180.0, positive);
   pose_settle_ = declare_parameter<double>("pose_settle", 5.0, [](const double& v) { return v >= 0.0; });
 
-  create_service<nav::LoadMapRequest, nav::LoadMapResponse>(
-      this->name() + "/load_map", [this](const nav::LoadMapRequest& request) { return on_load(request); });
-  create_service<nav::SaveMapRequest, nav::SaveMapResponse>(
-      this->name() + "/save_map", [this](const nav::SaveMapRequest& request) { return on_save(request); });
-  create_service<nav::DeleteMapRequest, nav::DeleteMapResponse>(
-      this->name() + "/delete_map", [this](const nav::DeleteMapRequest& request) { return on_delete(request); });
-  create_service<msgs::Empty, msgs::Empty>(
-      this->name() + "/unload_map", [this](const msgs::Empty& request) { return on_unload(request); });
-  create_service<msgs::String, msgs::String>(
-      this->name() + "/get_map_image", [this](const msgs::String& request) { return on_get_image(request); });
-  create_service<msgs::String, msgs::String>(
-      this->name() + "/put_map_image", [this](const msgs::String& request) { return on_put_image(request); });
-  create_service<msgs::String, msgs::Bool>(
-      this->name() + "/set_slam_mode", [this](const msgs::String& request) { return on_set_slam_mode(request); });
+  create_service<srf_nav::LoadMapRequest, srf_nav::LoadMapResponse>(
+      this->name() + "/load_map", [this](const srf_nav::LoadMapRequest& request) { return on_load(request); });
+  create_service<srf_nav::SaveMapRequest, srf_nav::SaveMapResponse>(
+      this->name() + "/save_map", [this](const srf_nav::SaveMapRequest& request) { return on_save(request); });
+  create_service<srf_nav::DeleteMapRequest, srf_nav::DeleteMapResponse>(
+      this->name() + "/delete_map", [this](const srf_nav::DeleteMapRequest& request) { return on_delete(request); });
+  create_service<srf_engine::msgs::Empty, srf_engine::msgs::Empty>(
+      this->name() + "/unload_map", [this](const srf_engine::msgs::Empty& request) { return on_unload(request); });
+  create_service<srf_engine::msgs::String, srf_engine::msgs::String>(
+      this->name() + "/get_map_image", [this](const srf_engine::msgs::String& request) { return on_get_image(request); });
+  create_service<srf_engine::msgs::String, srf_engine::msgs::String>(
+      this->name() + "/put_map_image", [this](const srf_engine::msgs::String& request) { return on_put_image(request); });
+  create_service<srf_engine::msgs::String, srf_engine::msgs::Bool>(
+      this->name() + "/set_slam_mode", [this](const srf_engine::msgs::String& request) { return on_set_slam_mode(request); });
   create_timer(list_period_.value(), [this] { refresh(); });
   refresh();
   publish_status("ready");
   publish_map_name();
   if (!state_file_.value().empty()) {
-    tf_buffer_ = std::make_unique<Buffer>();
-    tf_listener_ = std::make_unique<TransformListener>(*tf_buffer_, *this);
+    tf_buffer_ = std::make_unique<srf_engine::Buffer>();
+    tf_listener_ = std::make_unique<srf_engine::TransformListener>(*tf_buffer_, *this);
     // 사람이 준 위치(화면 2D Pose)·내가 알린 위치를 바로 적는다
-    initial_pose_subscription_ = subscribe<msgs::PoseWithCovarianceStamped>(
-        "initialpose", [this](const msgs::PoseWithCovarianceStamped& message) {
+    initial_pose_subscription_ = subscribe<srf_engine::msgs::PoseWithCovarianceStamped>(
+        "initialpose", [this](const srf_engine::msgs::PoseWithCovarianceStamped& message) {
           if (loaded_name().empty() || message.header.frame_id != map_frame_.value()) return;
           set_state_pose(message.pose.pose, "initialpose");
           settle_until_ = now() + pose_settle_.value();
@@ -115,14 +115,14 @@ MapCatalog::~MapCatalog() {
 
 void MapCatalog::restore() {
   std::string name = startup_map_.value();
-  std::optional<msgs::Pose> pose;
-  Json saved;
+  std::optional<srf_engine::msgs::Pose> pose;
+  srf_engine::Json saved;
   if (std::filesystem::exists(state_file_.value())) {
     try {
       std::ifstream file(state_file_.value());
       std::stringstream text;
       text << file.rdbuf();
-      saved = Json::parse(text.str()).value_or(Json());
+      saved = srf_engine::Json::parse(text.str()).value_or(srf_engine::Json());
     } catch (const std::exception& error) {
       logger().warn("지도 상태 파일을 못 읽었다: %s", error.what());
     }
@@ -139,9 +139,9 @@ void MapCatalog::restore() {
   }
   // 위치는 같은 지도에서 적은 것만 (다른 지도의 좌표는 뜻이 없다)
   if (restore_.value() == "map_and_pose" && saved["map"].as_string() == name && saved["pose"].is_object()) {
-    msgs::Pose p;
+    srf_engine::msgs::Pose p;
     p.position = {saved["pose"]["x"].as_double(), saved["pose"]["y"].as_double(), 0.0};
-    p.orientation = tfmath::from_yaw(saved["pose"]["yaw"].as_double());
+    p.orientation = srf_engine::tfmath::from_yaw(saved["pose"]["yaw"].as_double());
     pose = p;
   }
   logger().info("마지막 지도로 시작: %s (%s)", name.c_str(), pose ? "마지막 위치" : "출발 마커");
@@ -417,7 +417,7 @@ bool MapCatalog::set_slam_mode(const std::string& mode) {
 }
 
 
-nav::LoadMapResponse MapCatalog::on_load(const nav::LoadMapRequest& request) {
+srf_nav::LoadMapResponse MapCatalog::on_load(const srf_nav::LoadMapRequest& request) {
   std::string name = request.map_url;
   const std::string suffix = "/map.yaml";
   if (name.size() > suffix.size() && name.compare(name.size() - suffix.size(), suffix.size(), suffix) == 0) {
@@ -435,25 +435,25 @@ nav::LoadMapResponse MapCatalog::on_load(const nav::LoadMapRequest& request) {
   return load_map(name, current);
 }
 
-nav::LoadMapResponse MapCatalog::load_map(const std::string& name, const std::optional<msgs::Pose>& restored) {
-  nav::LoadMapResponse response;
+srf_nav::LoadMapResponse MapCatalog::load_map(const std::string& name, const std::optional<msgs::Pose>& restored) {
+  srf_nav::LoadMapResponse response;
   if (!safe_name(name)) {
     publish_status("invalid map name: " + name);
-    response.result = nav::LoadMapResponse::RESULT_INVALID_MAP_DATA;
+    response.result = srf_nav::LoadMapResponse::RESULT_INVALID_MAP_DATA;
     return response;
   }
   const std::filesystem::path yaml = directory() / name / "map.yaml";
   if (!std::filesystem::exists(yaml)) {
     publish_status("map not found: " + name);
-    response.result = nav::LoadMapResponse::RESULT_MAP_DOES_NOT_EXIST;
+    response.result = srf_nav::LoadMapResponse::RESULT_MAP_DOES_NOT_EXIST;
     return response;
   }
   try {
-    nav::LoadMapRequest load;
+    srf_nav::LoadMapRequest load;
     load.map_url = name + "/map.yaml";
-    response = call_service<nav::LoadMapRequest, nav::LoadMapResponse>(
+    response = call_service<srf_nav::LoadMapRequest, srf_nav::LoadMapResponse>(
         map_server_.value() + "/load_map", load);
-    if (response.result != nav::LoadMapResponse::RESULT_SUCCESS) {
+    if (response.result != srf_nav::LoadMapResponse::RESULT_SUCCESS) {
       publish_status("load failed: " + name + " (" + std::to_string(response.result) + ")");
       return response;
     }
@@ -471,14 +471,14 @@ nav::LoadMapResponse MapCatalog::load_map(const std::string& name, const std::op
     publish_status("loaded " + name);
     refresh();
   } catch (const std::exception& error) {
-    response.result = nav::LoadMapResponse::RESULT_UNDEFINED_FAILURE;
+    response.result = srf_nav::LoadMapResponse::RESULT_UNDEFINED_FAILURE;
     publish_status("load failed: " + std::string(error.what()));
   }
   return response;
 }
 
-nav::SaveMapResponse MapCatalog::on_save(const nav::SaveMapRequest& request) {
-  nav::SaveMapResponse response;
+srf_nav::SaveMapResponse MapCatalog::on_save(const srf_nav::SaveMapRequest& request) {
+  srf_nav::SaveMapResponse response;
   std::string name = request.map_url;
   const std::string suffix = "/map";
   if (name.size() > suffix.size() && name.compare(name.size() - suffix.size(), suffix.size(), suffix) == 0) {
@@ -492,9 +492,9 @@ nav::SaveMapResponse MapCatalog::on_save(const nav::SaveMapRequest& request) {
     return response;
   }
   try {
-    nav::SaveMapRequest save = request;
+    srf_nav::SaveMapRequest save = request;
     save.map_url = name + "/map";
-    response = call_service<nav::SaveMapRequest, nav::SaveMapResponse>(
+    response = call_service<srf_nav::SaveMapRequest, srf_nav::SaveMapResponse>(
         map_saver_.value() + "/save_map", save);
     if (!response.result) {
       publish_status("save failed: " + name);
@@ -654,15 +654,15 @@ msgs::String MapCatalog::on_put_image(const msgs::String& request) {
   const bool reload = loaded_name() == name;
   // 출발 위치를 옮겼으면 그 자리에서 시작하게 다시 불러온다. 칸만 고쳤으면 로봇 자세는 이어서.
   if (reload) {
-    if (move_start) load_map(name, std::nullopt); else on_load(nav::LoadMapRequest{name});
+    if (move_start) load_map(name, std::nullopt); else on_load(srf_nav::LoadMapRequest{name});
   }
   refresh();
   publish_status("edited " + name);
   return msgs::String{json_reply(true, reload ? "저장하고 다시 불러왔다" : "저장했다")};
 }
 
-nav::DeleteMapResponse MapCatalog::on_delete(const nav::DeleteMapRequest& request) {
-  nav::DeleteMapResponse response;
+srf_nav::DeleteMapResponse MapCatalog::on_delete(const srf_nav::DeleteMapRequest& request) {
+  srf_nav::DeleteMapResponse response;
   std::string name = request.map_url;
   const std::string suffix = "/map.yaml";
   if (name.size() > suffix.size() && name.compare(name.size() - suffix.size(), suffix.size(), suffix) == 0) {
@@ -765,4 +765,4 @@ msgs::Bool MapCatalog::on_set_slam_mode(const msgs::String& request) {
   return msgs::Bool{applied};
 }
 
-}  // namespace srf::nav
+}  // namespace srf_nav

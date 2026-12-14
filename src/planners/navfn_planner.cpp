@@ -1,13 +1,13 @@
-#include "srf/nav/planners/navfn_planner.hpp"
+#include "srf_nav/planners/navfn_planner.hpp"
 
 #include <cmath>
 #include <map>
 #include <queue>
 #include <utility>
 
-namespace srf::nav {
+namespace srf_nav {
 
-void NavfnPlanner::configure(Node& node, const std::string& name) {
+void NavfnPlanner::configure(srf_engine::Node& node, const std::string& name) {
   NavPlannerPlugin::configure(node, name);
   tolerance_ = node.declare_parameter<double>(name + ".tolerance", 0.5, [](double value) { return value >= 0.0; });
   use_astar_ = node.declare_parameter<bool>(name + ".use_astar", false);
@@ -62,7 +62,7 @@ std::vector<std::pair<double, double>> NavfnPlanner::create_plan(const Costmap& 
       }
     }
   }
-  throw PlannerError(nav::ComputePathToPoseResult::NO_VALID_PATH, "Navfn: 길이 없다");
+  throw PlannerError(srf_nav::ComputePathToPoseResult::NO_VALID_PATH, "Navfn: 길이 없다");
 }
 
-}  // namespace srf::nav
+}  // namespace srf_nav

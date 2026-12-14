@@ -1,16 +1,16 @@
-#include "srf/nav/costmap/costmap_2d_ros.hpp"
+#include "srf_nav/costmap/costmap_2d_ros.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <utility>
 
-#include "srf/tf/math.hpp"
-#include "srf/nav/msgs.hpp"
-#include "srf/nodes/map/map_marker.hpp"
-#include "srf/qos.hpp"
+#include "srf_engine/tf/math.hpp"
+#include "srf_nav/msgs.hpp"
+#include "srf_engine/nodes/map/map_marker.hpp"
+#include "srf_engine/qos.hpp"
 
-namespace srf::nav {
+namespace srf_nav {
 
 namespace {
 
@@ -21,7 +21,7 @@ bool valid_layer(const std::string& name) {
 
 }  // namespace
 
-Costmap2DROS::Costmap2DROS(Context& context, std::string name, std::map<std::string, ParamValue> parameters)
+Costmap2DROS::Costmap2DROS(srf_engine::Context& context, std::string name, std::map<std::string, srf_engine::ParamValue> parameters)
     : Node(context, std::move(name), std::move(parameters)),
       global_frame_(declare_parameter<std::string>("global_frame", "map")),
       robot_base_frame_(declare_parameter<std::string>("robot_base_frame", "base_footprint")),
@@ -56,29 +56,29 @@ Costmap2DROS::Costmap2DROS(Context& context, std::string name, std::map<std::str
                                                    [](double value) { return value > 0.0; })),
       markers_topic_(declare_parameter<std::string>("markers_topic", "map_markers")),
       speed_limit_topic_(declare_parameter<std::string>("speed_limit_topic", "speed_limit")) {
-  listener_ = std::make_unique<TransformListener>(buffer_, *this);
+  listener_ = std::make_unique<srf_engine::TransformListener>(buffer_, *this);
   // 서비스 <name>/set_publish (std_srvs/SetBool): 계획·회피는 이 costmap 을 계속 쓰므로 계산은 두고 발행만 켜고 끈다.
   // 끄면 빈 격자(0x0)를 한 번 내서 화면의 마지막 격자를 지우고 그 뒤로는 내지 않는다. 켜면 바로 현재 격자를 낸다.
   const std::string base = this->name();  // 생성자 인자 name 과 같은 이름이라 this-> 로
-  create_service<msgs::SetBoolRequest, msgs::SetBoolResponse>(base + "/set_publish", [this, base](const msgs::SetBoolRequest& request) {
+  create_service<srf_engine::msgs::SetBoolRequest, srf_engine::msgs::SetBoolResponse>(base + "/set_publish", [this, base](const srf_engine::msgs::SetBoolRequest& request) {
     publish_enabled_.store(request.data);
     if (request.data) {
       publish_costmap();
     } else {
-      msgs::OccupancyGrid empty;
-      empty.header = msgs::Header{now(), global_frame_.value()};
-      publish(base + "/costmap", std::move(empty), QOS_LATCHED);
+      srf_engine::msgs::OccupancyGrid empty;
+      empty.header = srf_engine::msgs::Header{now(), global_frame_.value()};
+      publish(base + "/costmap", std::move(empty), srf_engine::QOS_LATCHED);
     }
-    return msgs::SetBoolResponse{true, request.data ? "publishing" : "not publishing"};
+    return srf_engine::msgs::SetBoolResponse{true, request.data ? "publishing" : "not publishing"};
   });
   if (has_layer("static_layer")) {
-    map_subscription_ = subscribe<msgs::OccupancyGrid>(
-        map_topic_.value(), [this](const msgs::OccupancyGrid& map) { on_map(map); }, QOS_LATCHED);
+    map_subscription_ = subscribe<srf_engine::msgs::OccupancyGrid>(
+        map_topic_.value(), [this](const srf_engine::msgs::OccupancyGrid& map) { on_map(map); }, srf_engine::QOS_LATCHED);
   }
   if (has_layer("keepout_filter") || has_layer("speed_filter")) {
-    markers_subscription_ = subscribe<msgs::MapMarkers>(
+    markers_subscription_ = subscribe<srf_engine::msgs::MapMarkers>(
         markers_topic_.value(),
-        [this](const msgs::MapMarkers& markers) {
+        [this](const srf_engine::msgs::MapMarkers& markers) {
           {
             std::lock_guard<std::mutex> lock(mutex_);
             markers_ = markers;
@@ -87,13 +87,13 @@ Costmap2DROS::Costmap2DROS(Context& context, std::string name, std::map<std::str
             rebuild();  // 구역이 바뀌면 바로 칠한다
           }
         },
-        QOS_LATCHED);
+        srf_engine::QOS_LATCHED);
   }
   if (has_layer("obstacle_layer")) {
     for (const auto& source : observation_sources_.value()) {
       const auto topic = declare_parameter<std::string>(source + ".topic", source).value();
-      scan_subscriptions_.push_back(subscribe<msgs::LaserScan>(
-          topic, [this, source](const msgs::LaserScan& scan) { on_scan(source, scan); }, QOS_SENSOR_DATA));
+      scan_subscriptions_.push_back(subscribe<srf_engine::msgs::LaserScan>(
+          topic, [this, source](const srf_engine::msgs::LaserScan& scan) { on_scan(source, scan); }, srf_engine::QOS_SENSOR_DATA));
     }
   }
   if (rolling_window_.value() || has_layer("obstacle_layer")) {
@@ -101,7 +101,7 @@ Costmap2DROS::Costmap2DROS(Context& context, std::string name, std::map<std::str
   }
   if (has_layer("speed_filter")) {  // 로봇이 움직이면 들어간 구역이 바뀐다 → 주기적으로
     speed_timer_ = create_timer(1.0 / update_frequency_.value(), [this] {
-      std::optional<msgs::MapMarkers> markers;
+      std::optional<srf_engine::msgs::MapMarkers> markers;
       {
         std::lock_guard<std::mutex> lock(mutex_);
         markers = markers_;
@@ -130,12 +130,12 @@ std::shared_ptr<const Costmap> Costmap2DROS::costmap() const {
   return costmap_;
 }
 
-std::vector<msgs::Point> Costmap2DROS::get_robot_footprint() const {
+std::vector<srf_engine::msgs::Point> Costmap2DROS::get_robot_footprint() const {
   const std::string value = footprint_.value();
   if (value.empty() || value == "[]") {
     return {};
   }
-  return make_footprint_from_string(value).value_or(std::vector<msgs::Point>{});
+  return make_footprint_from_string(value).value_or(std::vector<srf_engine::msgs::Point>{});
 }
 
 double Costmap2DROS::get_inscribed_radius() const {
@@ -155,18 +155,18 @@ double Costmap2DROS::costmap_resolution() const {
   return map_ ? map_->info.resolution : resolution_.value();
 }
 
-std::optional<msgs::Pose2D> Costmap2DROS::get_robot_pose() const {
+std::optional<srf_engine::msgs::Pose2D> Costmap2DROS::get_robot_pose() const {
   try {
-    const msgs::TransformStamped transform =
+    const srf_engine::msgs::TransformStamped transform =
         buffer_.lookup_transform(global_frame_.value(), robot_base_frame_.value());
-    return msgs::Pose2D{transform.transform.translation.x, transform.transform.translation.y,
-                        tfmath::yaw_of(transform.transform.rotation)};
-  } catch (const TransformException&) {
+    return srf_engine::msgs::Pose2D{transform.transform.translation.x, transform.transform.translation.y,
+                        srf_engine::tfmath::yaw_of(transform.transform.rotation)};
+  } catch (const srf_engine::TransformException&) {
     return std::nullopt;
   }
 }
 
-void Costmap2DROS::on_map(const msgs::OccupancyGrid& map) {
+void Costmap2DROS::on_map(const srf_engine::msgs::OccupancyGrid& map) {
   const bool empty = map.info.width == 0 || map.info.height == 0;
   {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -186,7 +186,7 @@ void Costmap2DROS::on_map(const msgs::OccupancyGrid& map) {
   rebuild();
 }
 
-void Costmap2DROS::on_scan(const std::string& source, const msgs::LaserScan& scan) {
+void Costmap2DROS::on_scan(const std::string& source, const srf_engine::msgs::LaserScan& scan) {
   (void)source;
   if (scan_period_.value() > 0.0) {
     const double current = now();
@@ -199,19 +199,19 @@ void Costmap2DROS::on_scan(const std::string& source, const msgs::LaserScan& sca
   if (!(resolution > 0.0)) {
     return;
   }
-  msgs::TransformStamped transform;
+  srf_engine::msgs::TransformStamped transform;
   try {
     transform = buffer_.lookup_transform(global_frame_.value(), scan.header.frame_id,
                                          scan.header.stamp == 0.0 ? std::nullopt
                                                                   : std::optional<double>(scan.header.stamp));
-  } catch (const TransformException&) {
+  } catch (const srf_engine::TransformException&) {
     try {
       transform = buffer_.lookup_transform(global_frame_.value(), scan.header.frame_id);
-    } catch (const TransformException&) {
+    } catch (const srf_engine::TransformException&) {
       return;
     }
   }
-  const double yaw = tfmath::yaw_of(transform.transform.rotation);
+  const double yaw = srf_engine::tfmath::yaw_of(transform.transform.rotation);
   const double ox = transform.transform.translation.x;
   const double oy = transform.transform.translation.y;
   const int origin_i = static_cast<int>(std::floor(ox / resolution));
@@ -243,7 +243,7 @@ void Costmap2DROS::on_scan(const std::string& source, const msgs::LaserScan& sca
 }
 
 void Costmap2DROS::rebuild() {
-  msgs::OccupancyGrid map_copy;
+  srf_engine::msgs::OccupancyGrid map_copy;
   bool has_map = false;
   std::set<std::pair<int, int>> obstacles;
   {
@@ -299,7 +299,7 @@ void Costmap2DROS::rebuild() {
       }
     }
   }
-  std::optional<msgs::MapMarkers> markers;
+  std::optional<srf_engine::msgs::MapMarkers> markers;
   {
     std::lock_guard<std::mutex> lock(mutex_);
     markers = markers_;
@@ -323,16 +323,16 @@ void Costmap2DROS::rebuild() {
 namespace {
 
 // 구역 바닥 다각형을 global 프레임으로 (같은 프레임이면 그대로, 아니면 TF).
-std::optional<std::vector<msgs::Point>> footprint_in(const Buffer& buffer, const msgs::MapZone& zone,
+std::optional<std::vector<srf_engine::msgs::Point>> footprint_in(const srf_engine::Buffer& buffer, const srf_engine::msgs::MapZone& zone,
                                                      const std::string& frame) {
-  auto points = nodes::zone_footprint(zone);
+  auto points = srf_engine::nodes::zone_footprint(zone);
   if (zone.frame_id.empty() || zone.frame_id == frame) {
     return points;
   }
   try {
     const auto t = buffer.lookup_transform(frame, zone.frame_id).transform;
     for (auto& p : points) {
-      p = tfmath::apply(t, p);
+      p = srf_engine::tfmath::apply(t, p);
     }
     return points;
   } catch (const std::exception&) {
@@ -340,7 +340,7 @@ std::optional<std::vector<msgs::Point>> footprint_in(const Buffer& buffer, const
   }
 }
 
-bool inside(const std::vector<msgs::Point>& p, double x, double y) {
+bool inside(const std::vector<srf_engine::msgs::Point>& p, double x, double y) {
   bool in = false;
   for (std::size_t i = 0, j = p.size() - 1; i < p.size(); j = i++) {
     if (((p[i].y > y) != (p[j].y > y)) && (x < (p[j].x - p[i].x) * (y - p[i].y) / (p[j].y - p[i].y) + p[i].x)) {
@@ -352,7 +352,7 @@ bool inside(const std::vector<msgs::Point>& p, double x, double y) {
 
 }  // namespace
 
-void Costmap2DROS::apply_keepout(Costmap& costmap, const msgs::MapMarkers& markers) {
+void Costmap2DROS::apply_keepout(Costmap& costmap, const srf_engine::msgs::MapMarkers& markers) {
   for (const auto& zone : markers.zones) {
     if (zone.kind != "keepout") {
       continue;
@@ -379,7 +379,7 @@ void Costmap2DROS::apply_keepout(Costmap& costmap, const msgs::MapMarkers& marke
   }
 }
 
-void Costmap2DROS::update_speed_limit(const msgs::MapMarkers& markers) {
+void Costmap2DROS::update_speed_limit(const srf_engine::msgs::MapMarkers& markers) {
   const auto pose = get_robot_pose();
   if (!pose) {
     return;
@@ -389,7 +389,7 @@ void Costmap2DROS::update_speed_limit(const msgs::MapMarkers& markers) {
     if (zone.kind != "speed") {
       continue;
     }
-    const auto value = nodes::marker_property_number(zone.properties, "speed_limit");
+    const auto value = srf_engine::nodes::marker_property_number(zone.properties, "speed_limit");
     const auto polygon = footprint_in(buffer_, zone, global_frame_.value());
     if (value && polygon && polygon->size() >= 3 && inside(*polygon, pose->x, pose->y)) {
       limit = limit ? std::min(*limit, *value) : *value;
@@ -400,22 +400,22 @@ void Costmap2DROS::update_speed_limit(const msgs::MapMarkers& markers) {
     return;
   }
   last_speed_limit_ = next;
-  nav::SpeedLimit message;
-  message.header = msgs::Header{now(), global_frame_.value()};
+  srf_nav::SpeedLimit message;
+  message.header = srf_engine::msgs::Header{now(), global_frame_.value()};
   message.speed_limit = next;
-  publish(speed_limit_topic_.value(), message, QOS_LATCHED);
+  publish(speed_limit_topic_.value(), message, srf_engine::QOS_LATCHED);
 }
 
 void Costmap2DROS::publish_costmap() {
   if (!publish_enabled_.load()) return;
   const auto current = costmap();
-  msgs::OccupancyGrid message;
+  srf_engine::msgs::OccupancyGrid message;
   if (current) {
-    message = current->to_message(msgs::Header{now(), global_frame_.value()});
+    message = current->to_message(srf_engine::msgs::Header{now(), global_frame_.value()});
   } else {
-    message.header = msgs::Header{now(), global_frame_.value()};
+    message.header = srf_engine::msgs::Header{now(), global_frame_.value()};
   }
-  publish(name() + "/costmap", std::move(message), QOS_LATCHED);
+  publish(name() + "/costmap", std::move(message), srf_engine::QOS_LATCHED);
 }
 
-}  // namespace srf::nav
+}  // namespace srf_nav

@@ -1,4 +1,4 @@
-#include "srf/nav/costmap/costmap.hpp"
+#include "srf_nav/costmap/costmap.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -8,7 +8,7 @@
 #include <limits>
 #include <stdexcept>
 
-namespace srf::nav {
+namespace srf_nav {
 
 namespace {
 struct Kernel {
@@ -48,7 +48,7 @@ void line_cell(int x, int y, int x1, int y1, std::vector<std::pair<int, int>>& o
   }
 }
 
-std::optional<std::vector<msgs::Point>> make_footprint_from_string(const std::string& text) {
+std::optional<std::vector<srf_engine::msgs::Point>> make_footprint_from_string(const std::string& text) {
   std::vector<std::vector<double>> rows;
   std::string number;
   int depth = 0;
@@ -91,17 +91,17 @@ std::optional<std::vector<msgs::Point>> make_footprint_from_string(const std::st
   if (depth != 0 || !number.empty() || rows.size() < 3) {
     return std::nullopt;
   }
-  std::vector<msgs::Point> footprint;
+  std::vector<srf_engine::msgs::Point> footprint;
   for (const auto& row : rows) {
     if (row.size() != 2) {
       return std::nullopt;
     }
-    footprint.push_back(msgs::Point{row[0], row[1], 0.0});
+    footprint.push_back(srf_engine::msgs::Point{row[0], row[1], 0.0});
   }
   return footprint;
 }
 
-std::pair<double, double> calculate_min_and_max_distances(const std::vector<msgs::Point>& footprint) {
+std::pair<double, double> calculate_min_and_max_distances(const std::vector<srf_engine::msgs::Point>& footprint) {
   double min_dist = std::numeric_limits<double>::max();
   double max_dist = 0.0;
   for (std::size_t i = 0; i < footprint.size(); ++i) {
@@ -180,7 +180,7 @@ std::uint8_t Costmap::footprint_cost(double x, double y, double yaw) const {
   return worst;
 }
 
-Costmap Costmap::from_occupancy_grid(const msgs::OccupancyGrid& grid, bool track_unknown_space) {
+Costmap Costmap::from_occupancy_grid(const srf_engine::msgs::OccupancyGrid& grid, bool track_unknown_space) {
   const int width_value = static_cast<int>(grid.info.width);
   const int height_value = static_cast<int>(grid.info.height);
   Costmap map(grid.info.resolution, width_value, height_value, grid.info.origin.position.x,
@@ -261,8 +261,8 @@ void Costmap::inflate(double inscribed_radius, double inflation_radius, double c
   }
 }
 
-msgs::OccupancyGrid Costmap::to_message(const msgs::Header& header) const {
-  msgs::OccupancyGrid message;
+srf_engine::msgs::OccupancyGrid Costmap::to_message(const srf_engine::msgs::Header& header) const {
+  srf_engine::msgs::OccupancyGrid message;
   message.header = header;
   message.info.map_load_time = header.stamp;
   message.info.resolution = resolution;
@@ -277,4 +277,4 @@ msgs::OccupancyGrid Costmap::to_message(const msgs::Header& header) const {
   return message;
 }
 
-}  // namespace srf::nav
+}  // namespace srf_nav

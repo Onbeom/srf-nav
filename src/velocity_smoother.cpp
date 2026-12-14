@@ -1,12 +1,12 @@
-#include "srf/nav/velocity_smoother.hpp"
+#include "srf_nav/velocity_smoother.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <utility>
 
-#include "srf/qos.hpp"
+#include "srf_engine/qos.hpp"
 
-namespace srf::nav {
+namespace srf_nav {
 
 namespace {
 double approach(double current, double target, double max_delta) {
@@ -18,7 +18,7 @@ double approach(double current, double target, double max_delta) {
 }
 }  // namespace
 
-VelocitySmoother::VelocitySmoother(Context& context, std::string name, std::map<std::string, ParamValue> parameters)
+VelocitySmoother::VelocitySmoother(srf_engine::Context& context, std::string name, std::map<std::string, srf_engine::ParamValue> parameters)
     : Node(context, std::move(name), std::move(parameters)),
       cmd_vel_in_topic_(declare_parameter<std::string>("cmd_vel_in_topic", "cmd_vel_mux")),
       cmd_vel_out_topic_(declare_parameter<std::string>("cmd_vel_out_topic", "cmd_vel_smoothed")),
@@ -32,8 +32,8 @@ VelocitySmoother::VelocitySmoother(Context& context, std::string name, std::map<
                                                    [](double value) { return value > 0.0; })),
       frequency_(declare_parameter<double>("frequency", 50.0, [](double value) { return value > 0.0; })),
       input_timeout_(declare_parameter<double>("input_timeout", 0.5, [](double value) { return value > 0.0; })) {
-  subscription_ = subscribe<msgs::Twist>(
-      cmd_vel_in_topic_.value(), [this](const msgs::Twist& message) { on_cmd_vel(message); }, QOS_COMMAND);
+  subscription_ = subscribe<srf_engine::msgs::Twist>(
+      cmd_vel_in_topic_.value(), [this](const srf_engine::msgs::Twist& message) { on_cmd_vel(message); }, srf_engine::QOS_COMMAND);
   timer_ = create_timer(1.0 / frequency_.value(), [this] { tick(); });
   logger().info("VelocitySmoother: in=%s out=%s accel=%.2f/%.2f speed=%.2f/%.2f",
                 cmd_vel_in_topic_.value().c_str(), cmd_vel_out_topic_.value().c_str(),
@@ -45,7 +45,7 @@ VelocitySmoother::~VelocitySmoother() {
   shutdown();  // 타이머·구독 콜백이 멤버를 만지기 전에 멈춘다
 }
 
-void VelocitySmoother::on_cmd_vel(const msgs::Twist& message) {
+void VelocitySmoother::on_cmd_vel(const srf_engine::msgs::Twist& message) {
   std::lock_guard<std::mutex> lock(mutex_);
   target_linear_ = std::clamp(message.linear.x, -max_linear_speed_.value(), max_linear_speed_.value());
   target_angular_ = std::clamp(message.angular.z, -max_angular_speed_.value(), max_angular_speed_.value());
@@ -71,10 +71,10 @@ void VelocitySmoother::tick() {
   if (std::abs(output_angular_) < 1e-4 && target_angular_ == 0.0) {
     output_angular_ = 0.0;
   }
-  msgs::Twist output;
+  srf_engine::msgs::Twist output;
   output.linear.x = output_linear_;
   output.angular.z = output_angular_;
-  publish(cmd_vel_out_topic_.value(), output, QOS_COMMAND);
+  publish(cmd_vel_out_topic_.value(), output, srf_engine::QOS_COMMAND);
 }
 
-}  // namespace srf::nav
+}  // namespace srf_nav

@@ -4,7 +4,7 @@
 
 #include <string>
 
-#include "srf/viz/viz_plugin.hpp"
+#include "srf_viz/qt/viz_plugin.hpp"
 
 class QComboBox;
 class QDockWidget;
@@ -13,18 +13,18 @@ class QLineEdit;
 class QPushButton;
 class QTimer;
 
-namespace srf::nav::viz {
+namespace srf_nav::viz {
 
 // SLAM / 지도 플러그인: start/stop mapping, map 목록 로드/저장/삭제, collision 토글.
 // 코어 VizWindow는 이 패널을 모른다.
-class SlamPlugin final : public QObject, public srf::viz::VizPlugin {
+class SlamPlugin final : public QObject, public srf_viz::qt::VizPlugin {
   Q_OBJECT
 
  public:
   SlamPlugin();
   ~SlamPlugin() override;
 
-  void initialize(srf::viz::VizHost& host) override;
+  void initialize(srf_viz::qt::VizHost& host) override;
   void shutdown() override;
 
  private:
@@ -33,7 +33,7 @@ class SlamPlugin final : public QObject, public srf::viz::VizPlugin {
   [[nodiscard]] std::string slam_status_text() const;
   [[nodiscard]] std::string map_status_text() const;
 
-  srf::viz::VizHost* host_ = nullptr;
+  srf_viz::qt::VizHost* host_ = nullptr;
   QDockWidget* dock_ = nullptr;
   QLabel* mode_label_ = nullptr;
   QPushButton* slam_button_ = nullptr;
@@ -47,4 +47,4 @@ class SlamPlugin final : public QObject, public srf::viz::VizPlugin {
   bool active_ = false;
 };
 
-}  // namespace srf::nav::viz
+}  // namespace srf_nav::viz

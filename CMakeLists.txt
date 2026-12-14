@@ -7,8 +7,8 @@ if(NOT PROJECT_IS_TOP_LEVEL AND DEFINED SRF_BUILD_TESTS)
   set(_srf_nav_tests_default ${SRF_BUILD_TESTS})
 endif()
 
-# srf::core comes from the parent project, or from a srf-engine checkout (default: next to this repo).
-if(NOT TARGET srf::core)
+# srf_engine::srf_engine comes from the parent project, or from a srf-engine checkout (default: next to this repo).
+if(NOT TARGET srf_engine::srf_engine)
   set(SRF_ENGINE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../srf-engine" CACHE PATH "srf-engine checkout (fetched from GitHub when missing)")
   set(SRF_ENGINE_GIT_TAG "main" CACHE STRING "srf-engine branch or tag to fetch when there is no checkout")
   set(CMAKE_CXX_STANDARD 20)
@@ -56,18 +56,18 @@ add_library(srf_nav STATIC
   src/map_catalog.cpp
   src/explore/frontier_explorer.cpp
 )
-add_library(srf::nav ALIAS srf_nav)
+add_library(srf_nav::srf_nav ALIAS srf_nav)
 target_include_directories(srf_nav PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:include>)
-target_link_libraries(srf_nav PUBLIC srf::core)
+target_link_libraries(srf_nav PUBLIC srf_engine::srf_engine)
 # The codecs reuse srf-engine's field helpers (src/msgs/codec_util.hpp, header-only) so the bytes match the engine's.
-get_target_property(_srf_nav_engine_dir srf_core SOURCE_DIR)
+get_target_property(_srf_nav_engine_dir srf_engine SOURCE_DIR)
 target_include_directories(srf_nav PRIVATE ${_srf_nav_engine_dir}/src/msgs)
 target_compile_options(srf_nav PRIVATE -Wall -Wextra -Wpedantic)
 
 if(SRF_NAV_BUILD_TESTS)
-  get_target_property(SRF_ENGINE_SOURCE_DIR srf_core SOURCE_DIR)  # the engine's test framework (srf-engine/tests)
+  get_target_property(SRF_ENGINE_SOURCE_DIR srf_engine SOURCE_DIR)  # the engine's test framework (srf-engine/tests)
   enable_testing()
   add_executable(srf_nav_tests
     tests/test_nav2.cpp
@@ -79,7 +79,7 @@ if(SRF_NAV_BUILD_TESTS)
     tests/test_explore.cpp
     ${SRF_ENGINE_SOURCE_DIR}/tests/test_main.cpp)
   target_include_directories(srf_nav_tests PRIVATE ${SRF_ENGINE_SOURCE_DIR}/tests)
-  target_link_libraries(srf_nav_tests PRIVATE srf::nav)
+  target_link_libraries(srf_nav_tests PRIVATE srf_nav::srf_nav)
   target_compile_options(srf_nav_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME srf_nav_tests COMMAND srf_nav_tests)
 endif()
@@ -87,7 +87,7 @@ endif()
 if(PROJECT_IS_TOP_LEVEL)
   # Standalone performance of the planners and controllers.
   add_executable(srf_nav2_bench benchmarks/nav2_bench.cpp)
-  target_link_libraries(srf_nav2_bench PRIVATE srf::nav)
+  target_link_libraries(srf_nav2_bench PRIVATE srf_nav::srf_nav)
 endif()
 
 # Viewer plugins (optional): built only when the srf-viz targets exist (srf-viz added before srf-nav).

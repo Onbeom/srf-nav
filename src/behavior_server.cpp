@@ -1,4 +1,4 @@
-#include "srf/nav/behavior_server.hpp"
+#include "srf_nav/behavior_server.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -7,11 +7,11 @@
 #include <thread>
 #include <utility>
 
-#include "srf/tf/math.hpp"
-#include "srf/qos.hpp"
-#include "srf/nav/controllers/controller.hpp"
+#include "srf_engine/tf/math.hpp"
+#include "srf_engine/qos.hpp"
+#include "srf_nav/controllers/controller.hpp"
 
-namespace srf::nav {
+namespace srf_nav {
 
 BehaviorServer::BehaviorServer(Context& context, std::string name,
                                std::map<std::string, ParamValue> parameters)
@@ -25,16 +25,16 @@ BehaviorServer::BehaviorServer(Context& context, std::string name,
   odom_subscription_ = subscribe<msgs::Odometry>(
       odom_topic_.value(), [this](const msgs::Odometry& odom) { on_odom(odom); }, QOS_SENSOR_DATA);
   spin_action_ = std::make_unique<
-      ActionServer<nav::SpinGoal, nav::SpinFeedback, nav::SpinResult>>(
-      context, nav::SPIN_ACTION,
+      ActionServer<srf_nav::SpinGoal, srf_nav::SpinFeedback, srf_nav::SpinResult>>(
+      context, srf_nav::SPIN_ACTION,
       [this](SpinHandle& handle) { return execute_spin(handle); });
   backup_action_ = std::make_unique<
-      ActionServer<nav::BackUpGoal, nav::BackUpFeedback, nav::BackUpResult>>(
-      context, nav::BACKUP_ACTION,
+      ActionServer<srf_nav::BackUpGoal, srf_nav::BackUpFeedback, srf_nav::BackUpResult>>(
+      context, srf_nav::BACKUP_ACTION,
       [this](BackUpHandle& handle) { return execute_backup(handle); });
   wait_action_ = std::make_unique<
-      ActionServer<nav::WaitGoal, nav::WaitFeedback, nav::WaitResult>>(
-      context, nav::WAIT_ACTION,
+      ActionServer<srf_nav::WaitGoal, srf_nav::WaitFeedback, srf_nav::WaitResult>>(
+      context, srf_nav::WAIT_ACTION,
       [this](WaitHandle& handle) { return execute_wait(handle); });
 }
 
@@ -99,8 +99,8 @@ bool BehaviorServer::collision_ahead(double linear, double angular, double remai
   return false;
 }
 
-nav::SpinResult BehaviorServer::execute_spin(SpinHandle& handle) {
-  nav::SpinResult result;
+srf_nav::SpinResult BehaviorServer::execute_spin(SpinHandle& handle) {
+  srf_nav::SpinResult result;
   const double target = std::abs(handle.goal().target_yaw);
   const double began = now();
   const double sign = handle.goal().target_yaw >= 0.0 ? 1.0 : -1.0;
@@ -120,7 +120,7 @@ nav::SpinResult BehaviorServer::execute_spin(SpinHandle& handle) {
     }
     if (now() - began >= handle.goal().time_allowance) {
       stop();
-      result.error_code = nav::SpinResult::TIMEOUT;
+      result.error_code = srf_nav::SpinResult::TIMEOUT;
       result.error_msg = std::to_string(handle.goal().time_allowance) + "초 안에 회전하지 못했다";
       return result;
     }
@@ -130,7 +130,7 @@ nav::SpinResult BehaviorServer::execute_spin(SpinHandle& handle) {
     }
     if (collision_ahead(0.0, sign * max_ang_.value(), target - traveled)) {
       stop();
-      result.error_code = nav::SpinResult::COLLISION_AHEAD;
+      result.error_code = srf_nav::SpinResult::COLLISION_AHEAD;
       result.error_msg = "돌면 몸이 벽에 닿는다";
       return result;
     }
@@ -142,7 +142,7 @@ nav::SpinResult BehaviorServer::execute_spin(SpinHandle& handle) {
         previous = odom_yaw_;
       }
     }
-    nav::SpinFeedback feedback;
+    srf_nav::SpinFeedback feedback;
     feedback.angular_distance_traveled = traveled;
     feedback.total_elapsed_time = now() - began;
     handle.publish_feedback(feedback);
@@ -150,8 +150,8 @@ nav::SpinResult BehaviorServer::execute_spin(SpinHandle& handle) {
   }
 }
 
-nav::BackUpResult BehaviorServer::execute_backup(BackUpHandle& handle) {
-  nav::BackUpResult result;
+srf_nav::BackUpResult BehaviorServer::execute_backup(BackUpHandle& handle) {
+  srf_nav::BackUpResult result;
   const double target = std::abs(handle.goal().backup_dist);
   const double began = now();
   double traveled = 0.0;
@@ -170,7 +170,7 @@ nav::BackUpResult BehaviorServer::execute_backup(BackUpHandle& handle) {
     }
     if (now() - began >= handle.goal().time_allowance) {
       stop();
-      result.error_code = nav::BackUpResult::TIMEOUT;
+      result.error_code = srf_nav::BackUpResult::TIMEOUT;
       result.error_msg = std::to_string(handle.goal().time_allowance) + "초 안에 후진하지 못했다";
       return result;
     }
@@ -180,7 +180,7 @@ nav::BackUpResult BehaviorServer::execute_backup(BackUpHandle& handle) {
     }
     if (collision_ahead(-std::abs(handle.goal().backup_speed), 0.0, target - traveled)) {
       stop();
-      result.error_code = nav::BackUpResult::COLLISION;
+      result.error_code = srf_nav::BackUpResult::COLLISION;
       result.error_msg = "물러나면 몸이 벽에 닿는다";
       return result;
     }
@@ -192,7 +192,7 @@ nav::BackUpResult BehaviorServer::execute_backup(BackUpHandle& handle) {
         previous = std::make_pair(odom_x_, odom_y_);
       }
     }
-    nav::BackUpFeedback feedback;
+    srf_nav::BackUpFeedback feedback;
     feedback.distance_traveled = traveled;
     feedback.total_elapsed_time = now() - began;
     handle.publish_feedback(feedback);
@@ -200,8 +200,8 @@ nav::BackUpResult BehaviorServer::execute_backup(BackUpHandle& handle) {
   }
 }
 
-nav::WaitResult BehaviorServer::execute_wait(WaitHandle& handle) {
-  nav::WaitResult result;
+srf_nav::WaitResult BehaviorServer::execute_wait(WaitHandle& handle) {
+  srf_nav::WaitResult result;
   const double began = now();
   const double duration = handle.goal().wait_duration;
   while (now() - began < duration) {
@@ -210,7 +210,7 @@ nav::WaitResult BehaviorServer::execute_wait(WaitHandle& handle) {
       result.error_msg = "취소";
       return result;
     }
-    nav::WaitFeedback feedback;
+    srf_nav::WaitFeedback feedback;
     feedback.time_left = std::max(0.0, duration - (now() - began));
     handle.publish_feedback(feedback);
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
@@ -219,4 +219,4 @@ nav::WaitResult BehaviorServer::execute_wait(WaitHandle& handle) {
   return result;
 }
 
-}  // namespace srf::nav
+}  // namespace srf_nav

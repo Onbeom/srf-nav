@@ -1,4 +1,4 @@
-#include "srf/nav/controller_server.hpp"
+#include "srf_nav/controller_server.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -6,13 +6,13 @@
 #include <cstdio>
 #include <utility>
 
-#include "srf/tf/math.hpp"
-#include "srf/qos.hpp"
+#include "srf_engine/tf/math.hpp"
+#include "srf_engine/qos.hpp"
 
-namespace srf::nav {
+namespace srf_nav {
 
 namespace {
-double yaw_of(const msgs::Quaternion& q) { return tfmath::yaw_of(q); }
+double yaw_of(const srf_engine::msgs::Quaternion& q) { return tfmath::yaw_of(q); }
 }  // namespace
 
 bool ControllerServer::ProgressChecker::check(const Pose2& pose, double now) {
@@ -88,9 +88,9 @@ ControllerServer::ControllerServer(Context& context, Costmap2DROS& local_costmap
   odom_subscription_ = subscribe<msgs::Odometry>(
       odom_topic_.value(), [this](const msgs::Odometry& odom) { on_odom(odom); }, QOS_SENSOR_DATA);
   // Nav2처럼 speed_filter가 내는 속도 제한을 따른다 (지도 마커의 "speed" 구역).
-  speed_limit_subscription_ = subscribe<nav::SpeedLimit>(
+  speed_limit_subscription_ = subscribe<srf_nav::SpeedLimit>(
       declare_parameter<std::string>("speed_limit_topic", "speed_limit").value(),
-      [this](const nav::SpeedLimit& limit) {
+      [this](const srf_nav::SpeedLimit& limit) {
         speed_limit_.store(limit.speed_limit);
         speed_limit_percentage_.store(limit.percentage);
       },
@@ -102,13 +102,13 @@ ControllerServer::ControllerServer(Context& context, Costmap2DROS& local_costmap
     }
     tick_cv_.notify_all();
   });
-  action_ = std::make_unique<ActionServer<nav::FollowPathGoal, nav::FollowPathFeedback,
-                                          nav::FollowPathResult>>(
-      context, nav::FOLLOW_PATH_ACTION,
-      [this](ServerGoalHandle<nav::FollowPathGoal, nav::FollowPathFeedback>& handle) {
+  action_ = std::make_unique<ActionServer<srf_nav::FollowPathGoal, srf_nav::FollowPathFeedback,
+                                          srf_nav::FollowPathResult>>(
+      context, srf_nav::FOLLOW_PATH_ACTION,
+      [this](ServerGoalHandle<srf_nav::FollowPathGoal, srf_nav::FollowPathFeedback>& handle) {
         return run(handle.goal(), &handle);
       },
-      [this](const nav::FollowPathGoal& goal) {
+      [this](const srf_nav::FollowPathGoal& goal) {
         (void)goal;
         preempt_.store(true);
         return true;
@@ -132,10 +132,10 @@ void ControllerServer::stop() {
   publish(cmd_vel_topic_.value(), msgs::Twist{}, QOS_COMMAND);
 }
 
-nav::FollowPathResult ControllerServer::fail(int code, const std::string& message) {
+srf_nav::FollowPathResult ControllerServer::fail(int code, const std::string& message) {
   stop();
   logger().warn("경로 따라가기 실패 (%d): %s", code, message.c_str());
-  nav::FollowPathResult result;
+  srf_nav::FollowPathResult result;
   result.error_code = code;
   result.error_msg = message;
   return result;
@@ -161,32 +161,32 @@ std::vector<Pose2> ControllerServer::transform_path(const std::vector<Pose2>& pa
   return result;
 }
 
-nav::FollowPathResult ControllerServer::follow_path(
-    const nav::FollowPathGoal& goal) {
+srf_nav::FollowPathResult ControllerServer::follow_path(
+    const srf_nav::FollowPathGoal& goal) {
   return run(goal, nullptr);
 }
 
-nav::FollowPathResult ControllerServer::run(
-    const nav::FollowPathGoal& goal,
-    ServerGoalHandle<nav::FollowPathGoal, nav::FollowPathFeedback>* handle) {
-  nav::FollowPathResult result;
+srf_nav::FollowPathResult ControllerServer::run(
+    const srf_nav::FollowPathGoal& goal,
+    ServerGoalHandle<srf_nav::FollowPathGoal, srf_nav::FollowPathFeedback>* handle) {
+  srf_nav::FollowPathResult result;
   const std::string controller_id =
       goal.controller_id.empty()
           ? (controller_plugins_.value().empty() ? std::string{} : controller_plugins_.value().front())
           : goal.controller_id;
   auto controller_it = controllers_.find(controller_id);
   if (controller_it == controllers_.end()) {
-    return fail(nav::FollowPathResult::INVALID_CONTROLLER,
+    return fail(srf_nav::FollowPathResult::INVALID_CONTROLLER,
                 "컨트롤러 '" + controller_id + "'가 없다");
   }
   NavControllerPlugin& controller = *controller_it->second;
   const std::string frame = costmap_.global_frame();
   if (goal.path.poses.empty()) {
-    return fail(nav::FollowPathResult::INVALID_PATH, "빈 경로");
+    return fail(srf_nav::FollowPathResult::INVALID_PATH, "빈 경로");
   }
   const std::string path_frame = goal.path.header.frame_id.empty() ? frame : goal.path.header.frame_id;
   if (!costmap_.buffer().can_transform(frame, path_frame)) {
-    return fail(nav::FollowPathResult::TF_ERROR,
+    return fail(srf_nav::FollowPathResult::TF_ERROR,
                 "경로 좌표계 " + path_frame + "를 costmap 좌표계 " + frame + "로 바꿀 수 없다");
   }
   std::vector<Pose2> original;
@@ -220,7 +220,7 @@ nav::FollowPathResult ControllerServer::run(
     }
     if (handle && handle->is_cancel_requested()) {
       stop();
-      result.error_code = nav::FollowPathResult::NONE;
+      result.error_code = srf_nav::FollowPathResult::NONE;
       result.error_msg = "취소";
       return result;
     }
@@ -231,7 +231,7 @@ nav::FollowPathResult ControllerServer::run(
                       rotations, now() - started);
       }
       path_update_ = true;
-      result.error_code = nav::FollowPathResult::NONE;
+      result.error_code = srf_nav::FollowPathResult::NONE;
       result.error_msg = "새 경로로 바뀌었다";
       return result;
     }
@@ -242,7 +242,7 @@ nav::FollowPathResult ControllerServer::run(
       if (now() - started <= startup_wait_.value()) {
         continue;
       }
-      return fail(nav::FollowPathResult::TF_ERROR,
+      return fail(srf_nav::FollowPathResult::TF_ERROR,
                   "local_costmap이 없거나 로봇 위치(TF)를 모른다");
     }
     const Pose2 pose{pose_value->x, pose_value->y, pose_value->theta};
@@ -260,7 +260,7 @@ nav::FollowPathResult ControllerServer::run(
         }
         path = cached_path;
       } catch (const TransformException& error) {
-        return fail(nav::FollowPathResult::TF_ERROR, error.what());
+        return fail(srf_nav::FollowPathResult::TF_ERROR, error.what());
       }
     }
     const Pose2& last_pose = path.back();
@@ -269,13 +269,13 @@ nav::FollowPathResult ControllerServer::run(
     if (dist_to_goal <= xy_goal_tolerance_.value() &&
         std::abs(yaw_error) <= yaw_goal_tolerance_.value()) {
       stop();
-      result.error_code = nav::FollowPathResult::NONE;
+      result.error_code = srf_nav::FollowPathResult::NONE;
       return result;
     }
     if (dist_to_goal <= xy_goal_tolerance_.value() &&
         std::abs(yaw_error) > yaw_goal_tolerance_.value()) {
       if (!progress_checker_.check(pose, now())) {
-        return fail(nav::FollowPathResult::FAILED_TO_MAKE_PROGRESS,
+        return fail(srf_nav::FollowPathResult::FAILED_TO_MAKE_PROGRESS,
                     std::to_string(progress_checker_.movement_time_allowance) +
                         "초 동안 움직이지 못했다");
       }
@@ -288,7 +288,7 @@ nav::FollowPathResult ControllerServer::run(
       continue;
     }
     if (!progress_checker_.check(pose, now())) {
-      return fail(nav::FollowPathResult::FAILED_TO_MAKE_PROGRESS,
+      return fail(srf_nav::FollowPathResult::FAILED_TO_MAKE_PROGRESS,
                   std::to_string(progress_checker_.movement_time_allowance) +
                       "초 동안 움직이지 못했다");
     }
@@ -318,7 +318,7 @@ nav::FollowPathResult ControllerServer::run(
 void ControllerServer::publish_command(
     double linear, double angular, const std::vector<Pose2>& local_plan, double distance,
     const std::string& frame,
-    ServerGoalHandle<nav::FollowPathGoal, nav::FollowPathFeedback>* handle,
+    ServerGoalHandle<srf_nav::FollowPathGoal, srf_nav::FollowPathFeedback>* handle,
     std::int64_t tick) {
   const double period = 1.0 / controller_frequency_.value();
   // 속도 제한 (0 = 없음). percentage면 계산된 속도의 %로 줄인다.
@@ -358,11 +358,11 @@ void ControllerServer::publish_command(
     publish(local_plan_topic_.value(), std::move(path), QOS_DEFAULT);
   }
   if (handle && tick % 4 == 0) {
-    nav::FollowPathFeedback feedback;
+    srf_nav::FollowPathFeedback feedback;
     feedback.distance_to_goal = distance;
     feedback.speed = linear;
     handle->publish_feedback(feedback);
   }
 }
 
-}  // namespace srf::nav
+}  // namespace srf_nav

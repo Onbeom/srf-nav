@@ -1,17 +1,17 @@
-#include "srf/nav/map_saver.hpp"
+#include "srf_nav/map_saver.hpp"
 
-#include "srf/nav/codecs.hpp"
+#include "srf_nav/codecs.hpp"
 
 #include <chrono>
 #include <filesystem>
 #include <thread>
 #include <utility>
 
-#include "srf/nodes/map/map_io.hpp"
+#include "srf_engine/nodes/map/map_io.hpp"
 
-namespace srf::nav {
+namespace srf_nav {
 
-MapSaver::MapSaver(Context& context, std::string name, std::map<std::string, ParamValue> parameters)
+MapSaver::MapSaver(srf_engine::Context& context, std::string name, std::map<std::string, srf_engine::ParamValue> parameters)
     : Node(context, std::move(name), std::move(parameters)),
       save_map_timeout_(declare_parameter<double>("save_map_timeout", 2.0,
                                                   [](double value) { return value > 0.0; })),
@@ -21,10 +21,10 @@ MapSaver::MapSaver(Context& context, std::string name, std::map<std::string, Par
                                                          [](double value) { return value > 0.0 && value < 1.0; })),
       maps_directory_(declare_parameter<std::string>("maps_directory", "")) {
   register_codecs();  // so remote peers can send these goals / calls
-  save_service_ = create_service<nav::SaveMapRequest, nav::SaveMapResponse>(
+  save_service_ = create_service<srf_nav::SaveMapRequest, srf_nav::SaveMapResponse>(
       this->name() + "/save_map",
-      [this](const nav::SaveMapRequest& request) {
-        nav::SaveMapResponse response;
+      [this](const srf_nav::SaveMapRequest& request) {
+        srf_nav::SaveMapResponse response;
         response.result = save(request);
         return response;
       });
@@ -42,7 +42,7 @@ std::string MapSaver::resolve(const std::string& url) const {
   return (std::filesystem::path(maps_directory_.value()) / path).string();
 }
 
-bool MapSaver::save(const nav::SaveMapRequest& request) {
+bool MapSaver::save(const srf_nav::SaveMapRequest& request) {
   if (request.image_format != "pgm" || request.map_mode != "trinary") {
     logger().error("pgm/trinary만 저장한다: %s/%s", request.image_format.c_str(),
                    request.map_mode.c_str());
@@ -50,17 +50,17 @@ bool MapSaver::save(const nav::SaveMapRequest& request) {
   }
   std::mutex mutex;
   std::condition_variable arrived;
-  std::shared_ptr<const msgs::OccupancyGrid> map;
-  Subscription<msgs::OccupancyGrid> subscription = subscribe<msgs::OccupancyGrid>(
+  std::shared_ptr<const srf_engine::msgs::OccupancyGrid> map;
+  srf_engine::Subscription<srf_engine::msgs::OccupancyGrid> subscription = subscribe<srf_engine::msgs::OccupancyGrid>(
       request.map_topic.empty() ? "map" : request.map_topic,
-      [&](const msgs::OccupancyGrid& grid) {
+      [&](const srf_engine::msgs::OccupancyGrid& grid) {
         {
           std::lock_guard<std::mutex> lock(mutex);
-          map = std::make_shared<const msgs::OccupancyGrid>(grid);
+          map = std::make_shared<const srf_engine::msgs::OccupancyGrid>(grid);
         }
         arrived.notify_all();
       },
-      QOS_LATCHED);
+      srf_engine::QOS_LATCHED);
   {
     std::unique_lock<std::mutex> lock(mutex);
     if (!arrived.wait_for(lock, std::chrono::duration<double>(save_map_timeout_.value()),
@@ -75,7 +75,7 @@ bool MapSaver::save(const nav::SaveMapRequest& request) {
   const double occupied = request.occupied_thresh > 0.0 ? request.occupied_thresh
                                                         : occupied_thresh_default_.value();
   try {
-    const std::string path = nodes::save_map(*map, resolve(request.map_url), free, occupied);
+    const std::string path = srf_engine::nodes::save_map(*map, resolve(request.map_url), free, occupied);
     logger().info("지도 저장: %s", path.c_str());
     return true;
   } catch (const std::exception& error) {
@@ -84,4 +84,4 @@ bool MapSaver::save(const nav::SaveMapRequest& request) {
   }
 }
 
-}  // namespace srf::nav
+}  // namespace srf_nav

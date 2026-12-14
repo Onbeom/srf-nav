@@ -8,19 +8,19 @@
 #include <thread>
 #include <vector>
 
-#include "srf/action.hpp"
-#include "srf/context.hpp"
-#include "srf/msgs.hpp"
-#include "srf/nav/msgs.hpp"
-#include "srf/node.hpp"
-#include "srf/nav/behavior_server.hpp"
-#include "srf/nav/bt_navigator.hpp"
-#include "srf/nav/controller_server.hpp"
-#include "srf/nav/costmap/costmap_2d_ros.hpp"
-#include "srf/nav/planner_server.hpp"
-#include "srf/qos.hpp"
-#include "srf/tf/math.hpp"
-#include "srf/tf/tf_ros.hpp"
+#include "srf_engine/action.hpp"
+#include "srf_engine/context.hpp"
+#include "srf_engine/msgs.hpp"
+#include "srf_nav/msgs.hpp"
+#include "srf_engine/node.hpp"
+#include "srf_nav/behavior_server.hpp"
+#include "srf_nav/bt_navigator.hpp"
+#include "srf_nav/controller_server.hpp"
+#include "srf_nav/costmap/costmap_2d_ros.hpp"
+#include "srf_nav/planner_server.hpp"
+#include "srf_engine/qos.hpp"
+#include "srf_engine/tf/math.hpp"
+#include "srf_engine/tf/tf_ros.hpp"
 
 #include "test_framework.hpp"
 
@@ -30,9 +30,9 @@ constexpr int kMapWidth = 80;
 constexpr int kMapHeight = 60;
 constexpr double kMapResolution = 0.05;
 
-srf::msgs::OccupancyGrid make_map() {
-  srf::msgs::OccupancyGrid map;
-  map.header = srf::msgs::Header{0.0, "map"};
+srf_engine::msgs::OccupancyGrid make_map() {
+  srf_engine::msgs::OccupancyGrid map;
+  map.header = srf_engine::msgs::Header{0.0, "map"};
   map.info.resolution = kMapResolution;
   map.info.width = kMapWidth;
   map.info.height = kMapHeight;
@@ -48,9 +48,9 @@ srf::msgs::OccupancyGrid make_map() {
   return map;
 }
 
-srf::msgs::LaserScan make_scan(double stamp) {
-  srf::msgs::LaserScan scan;
-  scan.header = srf::msgs::Header{stamp, "base_scan"};
+srf_engine::msgs::LaserScan make_scan(double stamp) {
+  srf_engine::msgs::LaserScan scan;
+  scan.header = srf_engine::msgs::Header{stamp, "base_scan"};
   scan.angle_min = 0.0;
   scan.angle_max = 2.0 * 3.14159265358979323846;
   scan.angle_increment = scan.angle_max / 360.0;
@@ -79,13 +79,13 @@ bool wait_until(Predicate predicate, double seconds = 3.0) {
   return predicate();
 }
 
-srf::msgs::TransformStamped transform(const std::string& parent, const std::string& child, double x,
+srf_engine::msgs::TransformStamped transform(const std::string& parent, const std::string& child, double x,
                                         double y, double yaw) {
-  srf::msgs::TransformStamped message;
-  message.header = srf::msgs::Header{1.0, parent};
+  srf_engine::msgs::TransformStamped message;
+  message.header = srf_engine::msgs::Header{1.0, parent};
   message.child_frame_id = child;
   message.transform.translation = {x, y, 0.0};
-  message.transform.rotation = srf::tfmath::from_yaw(yaw);
+  message.transform.rotation = srf_engine::tfmath::from_yaw(yaw);
   return message;
 }
 
@@ -98,23 +98,23 @@ SRF_TEST(concurrency_nav2_stack_executor_10) {
     return;
   }
 
-  srf::Context::Options options;
+  srf_engine::Context::Options options;
   options.executor_threads = 10;
-  srf::Context context(options);
+  srf_engine::Context context(options);
 
-  srf::Node sim(context, "stress_sim");
-  srf::Node monitor(context, "stress_monitor");
-  sim.publish("map", make_map(), srf::QOS_LATCHED);
-  srf::StaticTransformBroadcaster static_tf(sim);
+  srf_engine::Node sim(context, "stress_sim");
+  srf_engine::Node monitor(context, "stress_monitor");
+  sim.publish("map", make_map(), srf_engine::QOS_LATCHED);
+  srf_engine::StaticTransformBroadcaster static_tf(sim);
   static_tf.send_transform(transform("map", "odom", 0.0, 0.0, 0.0));
 
-  srf::nav::Costmap2DROS global(
+  srf_nav::Costmap2DROS global(
       context, "global_costmap",
       {{"plugins", std::vector<std::string>{"static_layer", "inflation_layer"}},
        {"robot_radius", 0.1},
        {"inflation_radius", 0.3},
        {"cost_scaling_factor", 3.0}});
-  srf::nav::Costmap2DROS local(
+  srf_nav::Costmap2DROS local(
       context, "local_costmap",
       {{"global_frame", "odom"},
        {"robot_base_frame", "base_footprint"},
@@ -125,17 +125,17 @@ SRF_TEST(concurrency_nav2_stack_executor_10) {
        {"resolution", kMapResolution},
        {"obstacle_max_range", 2.5},
        {"raytrace_max_range", 3.0}});
-  srf::nav::PlannerServer planner(context, global, "planner_server",
+  srf_nav::PlannerServer planner(context, global, "planner_server",
                                             {{"planner_plugins", std::vector<std::string>{"GridBased"}}});
-  srf::nav::ControllerServer controller(
+  srf_nav::ControllerServer controller(
       context, local, "controller_server",
       {{"controller_plugins", std::vector<std::string>{"FollowPath"}},
        {"cmd_vel_topic", "cmd_vel_nav"},
        {"controller_frequency", 50.0},
        {"max_linear_accel", 0.0},
        {"max_angular_accel", 0.0}});
-  srf::nav::BehaviorServer behavior(context);
-  srf::nav::BtNavigator bt(
+  srf_nav::BehaviorServer behavior(context);
+  srf_nav::BtNavigator bt(
       context, "bt_navigator",
       {{"replanning_period", 0.5}, {"number_of_recoveries", 1}});
 
@@ -145,21 +145,21 @@ SRF_TEST(concurrency_nav2_stack_executor_10) {
   std::atomic<int> plans{0};
   std::atomic<int> commands{0};
 
-  monitor.subscribe<srf::msgs::Path>("plan", [&](const srf::msgs::Path&) { plans.fetch_add(1); });
-  monitor.subscribe<srf::msgs::Twist>("cmd_vel_nav",
-                                       [&](const srf::msgs::Twist&) { commands.fetch_add(1); });
+  monitor.subscribe<srf_engine::msgs::Path>("plan", [&](const srf_engine::msgs::Path&) { plans.fetch_add(1); });
+  monitor.subscribe<srf_engine::msgs::Twist>("cmd_vel_nav",
+                                       [&](const srf_engine::msgs::Twist&) { commands.fetch_add(1); });
 
   std::thread scan_thread([&] {
-    srf::Node node(context, "stress_scan");
+    srf_engine::Node node(context, "stress_scan");
     while (!stop.load()) {
-      node.publish("scan", make_scan(node.now()), srf::QOS_SENSOR_DATA);
+      node.publish("scan", make_scan(node.now()), srf_engine::QOS_SENSOR_DATA);
       scans.fetch_add(1);
       std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
   });
   std::thread odom_thread([&] {
-    srf::Node node(context, "stress_odom");
-    srf::TransformBroadcaster broadcaster(node);
+    srf_engine::Node node(context, "stress_odom");
+    srf_engine::TransformBroadcaster broadcaster(node);
     int step = 0;
     while (!stop.load()) {
       const double x = 0.3 + 0.001 * static_cast<double>(step++ % 100);
@@ -172,14 +172,14 @@ SRF_TEST(concurrency_nav2_stack_executor_10) {
   CHECK(wait_until([&] { return global.costmap() != nullptr; }, 3.0));
   CHECK(wait_until([&] { return scans.load() > 2 && odoms.load() > 5; }, 2.0));
 
-  srf::msgs::PoseStamped goal;
-  goal.header = srf::msgs::Header{sim.now(), "map"};
+  srf_engine::msgs::PoseStamped goal;
+  goal.header = srf_engine::msgs::Header{sim.now(), "map"};
   goal.pose.position = {2.5, 1.2, 0.0};
-  srf::ActionClient<srf::nav::NavigateToPoseGoal,
-                      srf::nav::NavigateToPoseFeedback,
-                      srf::nav::NavigateToPoseResult>
-      nav_client(context, srf::nav::NAVIGATE_TO_POSE_ACTION);
-  const auto handle = nav_client.send_goal(srf::nav::NavigateToPoseGoal{goal, ""});
+  srf_engine::ActionClient<srf_nav::NavigateToPoseGoal,
+                      srf_nav::NavigateToPoseFeedback,
+                      srf_nav::NavigateToPoseResult>
+      nav_client(context, srf_nav::NAVIGATE_TO_POSE_ACTION);
+  const auto handle = nav_client.send_goal(srf_nav::NavigateToPoseGoal{goal, ""});
   CHECK(handle->accepted());
   CHECK(wait_until([&] { return plans.load() > 0; }, 3.0));
   CHECK(wait_until([&] { return commands.load() > 0; }, 3.0));

@@ -1,13 +1,13 @@
-#include "srf/nav/planners/planner_plugins.hpp"
+#include "srf_nav/planners/planner_plugins.hpp"
 
 #include <memory>
 
-#include "srf/nav/planners/navfn_planner.hpp"
-#include "srf/nav/planners/smac_planner_2d.hpp"
-#include "srf/nav/planners/smac_planner_hybrid.hpp"
-#include "srf/nav/planners/theta_star_planner.hpp"
+#include "srf_nav/planners/navfn_planner.hpp"
+#include "srf_nav/planners/smac_planner_2d.hpp"
+#include "srf_nav/planners/smac_planner_hybrid.hpp"
+#include "srf_nav/planners/theta_star_planner.hpp"
 
-namespace srf::nav {
+namespace srf_nav {
 
 PlannerRegistry builtin_planners() {
   PlannerRegistry registry;
@@ -18,4 +18,4 @@ PlannerRegistry builtin_planners() {
   return registry;
 }
 
-}  // namespace srf::nav
+}  // namespace srf_nav

@@ -1,4 +1,4 @@
-#include "srf/nav/planners/smac_planner_hybrid.hpp"
+#include "srf_nav/planners/smac_planner_hybrid.hpp"
 
 #include <cmath>
 #include <cstddef>
@@ -9,7 +9,7 @@
 #include <tuple>
 #include <utility>
 
-namespace srf::nav {
+namespace srf_nav {
 
 namespace {
 
@@ -72,7 +72,7 @@ std::map<Cell, double> distance_map(Cell goal,
 
 }  // namespace
 
-void SmacPlannerHybrid::configure(Node& node, const std::string& name) {
+void SmacPlannerHybrid::configure(srf_engine::Node& node, const std::string& name) {
   NavPlannerPlugin::configure(node, name);
   motion_model_ = node.declare_parameter<std::string>(
       name + ".motion_model_for_search", "DUBIN",
@@ -127,7 +127,7 @@ std::vector<std::pair<double, double>> SmacPlannerHybrid::create_plan(const Cost
   std::priority_queue<StateEntry, std::vector<StateEntry>, std::greater<>> frontier;
   const auto first_state = to_state(start.x, start.y, start.yaw);
   if (!first_state) {
-    throw PlannerError(nav::ComputePathToPoseResult::START_OUTSIDE_MAP, "SmacHybrid: 시작이 지도 밖");
+    throw PlannerError(srf_nav::ComputePathToPoseResult::START_OUTSIDE_MAP, "SmacHybrid: 시작이 지도 밖");
   }
   poses[*first_state] = start;
   best[*first_state] = 0.0;
@@ -193,9 +193,9 @@ std::vector<std::pair<double, double>> SmacPlannerHybrid::create_plan(const Cost
       }
     }
   }
-  throw PlannerError(frontier.empty() ? nav::ComputePathToPoseResult::NO_VALID_PATH
-                                      : nav::ComputePathToPoseResult::TIMEOUT,
+  throw PlannerError(frontier.empty() ? srf_nav::ComputePathToPoseResult::NO_VALID_PATH
+                                      : srf_nav::ComputePathToPoseResult::TIMEOUT,
                      "SmacHybrid: 길이 없다");
 }
 
-}  // namespace srf::nav
+}  // namespace srf_nav
