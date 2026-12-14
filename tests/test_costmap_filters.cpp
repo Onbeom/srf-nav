@@ -8,9 +8,9 @@
 
 #include "srf/context.hpp"
 #include "srf/msgs.hpp"
-#include "srf/msgs/nav2_msgs.hpp"
+#include "srf/nav/msgs.hpp"
 #include "srf/node.hpp"
-#include "srf/nodes/nav2/costmap/costmap_2d_ros.hpp"
+#include "srf/nav/costmap/costmap_2d_ros.hpp"
 #include "srf/qos.hpp"
 
 #include "test_framework.hpp"
@@ -67,19 +67,19 @@ SRF_TEST(map_marker_costmap_keepout_and_speed_filter) {
   t.transform.rotation.w = 1.0;
   tf.transforms.push_back(t);
   source.publish("tf_static", tf, srf::QOS_LATCHED);
-  [[maybe_unused]] auto speed_subscription = source.subscribe<srf::msgs::nav2::SpeedLimit>(
-      "speed_limit", [&](const srf::msgs::nav2::SpeedLimit& m) { limit.store(m.speed_limit); }, srf::QOS_LATCHED);
+  [[maybe_unused]] auto speed_subscription = source.subscribe<srf::nav::SpeedLimit>(
+      "speed_limit", [&](const srf::nav::SpeedLimit& m) { limit.store(m.speed_limit); }, srf::QOS_LATCHED);
 
-  srf::nodes::nav2::Costmap2DROS costmap(
+  srf::nav::Costmap2DROS costmap(
       context, "global_costmap",
       {{"plugins", std::vector<std::string>{"static_layer", "keepout_filter", "speed_filter"}},
        {"update_frequency", 20.0}});
   CHECK(wait_until([&] {
     const auto c = costmap.costmap();
-    return c && c->cost_at(1.5, 1.25) == srf::nodes::nav2::LETHAL_OBSTACLE;
+    return c && c->cost_at(1.5, 1.25) == srf::nav::LETHAL_OBSTACLE;
   }));
   const auto c = costmap.costmap();
-  CHECK(c->cost_at(0.5, 0.5) != srf::nodes::nav2::LETHAL_OBSTACLE);  // 구역 밖은 그대로
+  CHECK(c->cost_at(0.5, 0.5) != srf::nav::LETHAL_OBSTACLE);  // 구역 밖은 그대로
   CHECK(wait_until([&] { return std::abs(limit.load() - 0.12) < 1e-9; }));
 }
 
@@ -97,7 +97,7 @@ SRF_TEST(costmap_set_publish_service_stops_and_resumes_publishing) {
   source.publish("map", grid, srf::QOS_LATCHED);
   [[maybe_unused]] auto subscription = source.subscribe<srf::msgs::OccupancyGrid>(
       "global_costmap/costmap", [&](const srf::msgs::OccupancyGrid& m) { width.store(static_cast<int>(m.info.width)); }, srf::QOS_LATCHED);
-  srf::nodes::nav2::Costmap2DROS costmap(context, "global_costmap",
+  srf::nav::Costmap2DROS costmap(context, "global_costmap",
                                          {{"plugins", std::vector<std::string>{"static_layer"}}, {"update_frequency", 20.0}});
   CHECK(wait_until([&] { return width.load() == 100; }));
   // 끄면: 빈 격자를 한 번 내고, 그 뒤로는 계산이 계속 돌아도 내지 않는다 (계획이 쓰는 costmap() 은 그대로)

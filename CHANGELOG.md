@@ -9,9 +9,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- Navigation split out of [srf-engine](https://github.com/dooboostore-robotics/srf-engine) as its own repository (`srf_nav`, CMake target `srf::nav`), with its history. Header paths are unchanged (`srf/nodes/nav2/...`, `srf/nodes/navigator.hpp`, `srf/nodes/velocity_smoother.hpp`, `srf/nodes/collision_monitor.hpp`).
+- Navigation split out of [srf-engine](https://github.com/dooboostore-robotics/srf-engine) as its own repository (`srf_nav`, CMake target `srf::nav`), with its history. Header paths are unchanged (`srf/nav/...`, `srf/nav/navigator.hpp`, `srf/nav/velocity_smoother.hpp`, `srf/nav/collision_monitor.hpp`).
 - Nav2-style stack: `BtNavigator`, `PlannerServer`, `ControllerServer`, `BehaviorServer`, `Costmap2DROS` (static, obstacle, inflation layers; keepout and speed filters).
 - Global planner plugins (Navfn, Theta\*, Smac 2D, Smac Hybrid) and local controller plugins (Regulated Pure Pursuit, DWB, MPPI, Rotation Shim).
 - Standalone driving nodes: `Navigator` (A\* + path following), `VelocitySmoother`, `CollisionMonitor`.
 - Tests (`srf_nav_tests`): the stack end to end and its plugins, the costmap filters, and a concurrency stress test.
 - Benchmark `srf_nav2_bench`.
+- The nav2 messages, moved from srf-engine: `srf/nav/msgs.hpp` (actions, `SpeedLimit`) and `srf/nav/map_srv.hpp` (LoadMap / SaveMap / DeleteMap).
+- `srf::nav::register_codecs()` (`srf/nav/codecs.hpp`): the wire codecs of the navigate / compute-path actions and the map services, moved from srf-engine with the same names and byte layout (a test pins the bytes). The nodes that use them and the viewer plugins register them on construction.
+- Map nodes moved from srf-engine: `MapServer`, `MapSaver`, `MapCatalog`; and frontier exploration: `FrontierExplorer` (`explore` action). With their tests (`test_map_nodes`, `test_map_catalog_markers`, `test_explore`) and docs.
+- Viewer plugins under `viz/` (moved from srf-viz): Qt `srf::nav_viz_qt` (`slam`, `navigation` docks) and web `srf::nav_viz_web` (`slam`, `navigation`, `mapeditor` panels with the `nav/*` and `map/*` gateway RPCs, same names as before).
+
+### Changed
+
+- Flat public layout: the path is the library is the namespace. Headers moved from `srf/nodes/nav2/…` and `srf/nodes/{navigator,velocity_smoother,collision_monitor}.hpp` to `srf/nav/…` (`costmap/`, `planners/`, `controllers/` kept as sub-folders), sources from `src/nodes/…` to `src/…`; the messages are `srf/nav/msgs.hpp` and `srf/nav/map_srv.hpp` (were `srf/msgs/nav2_msgs.hpp`, `nav2_srv.hpp` in the engine), the map nodes `srf/nav/map_*.hpp`, the explorer `srf/nav/explore/frontier_explorer.hpp`.
+- Namespaces `srf::nodes::nav2`, `srf::nodes` (for these nodes) and `srf::msgs::nav2` became `srf::nav`. Class, message, action, service and topic names are unchanged (they mirror Nav2), and so is the wire format.

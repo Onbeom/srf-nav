@@ -113,9 +113,9 @@ Per source: `<source>.topic` (string, default: the source name).
 ## Example
 
 ```cpp
-#include "srf/nodes/collision_monitor.hpp"
+#include "srf/nav/collision_monitor.hpp"
 
-nodes.push_back(std::make_unique<srf::nodes::CollisionMonitor>(
+nodes.push_back(std::make_unique<srf::nav::CollisionMonitor>(
     context, "collision_monitor",
     std::map<std::string, srf::ParamValue>{
         {"cmd_vel_in_topic", std::string("cmd_vel_smoothed")},
@@ -153,5 +153,5 @@ To turn it off/on at runtime, change `enabled` via `collision_monitor/set_parame
 
 ## Source locations
 
-- [`include/srf/nodes/collision_monitor.hpp`](../include/srf/nodes/collision_monitor.hpp)
-- [`src/nodes/collision_monitor.cpp`](../src/nodes/collision_monitor.cpp)
+- [`include/srf/nav/collision_monitor.hpp`](../include/srf/nav/collision_monitor.hpp)
+- [`src/collision_monitor.cpp`](../src/collision_monitor.cpp)

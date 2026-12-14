@@ -1,0 +1,277 @@
+#include "srf_nav_web_plugins.hpp"
+
+#include <cmath>
+#include <memory>
+#include <mutex>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "srf/action.hpp"
+#include "srf/context.hpp"
+#include "srf/msgs.hpp"
+#include "srf/nav/codecs.hpp"
+#include "srf/nav/map_srv.hpp"
+#include "srf/nav/msgs.hpp"
+#include "srf/viz_web/web_rpc.hpp"
+
+namespace srf::nav::viz {
+
+namespace {
+
+using srf::viz_web::WebRpc;
+
+using NavClient = ActionClient<NavigateToPoseGoal,
+                               NavigateToPoseFeedback,
+                               NavigateToPoseResult>;
+using ThroughClient = ActionClient<NavigateThroughPosesGoal,
+                                   NavigateThroughPosesFeedback,
+                                   NavigateThroughPosesResult>;
+using PathClient = ActionClient<ComputePathToPoseGoal,
+                                ComputePathToPoseFeedback,
+                                ComputePathToPoseResult>;
+using PathThroughClient = ActionClient<ComputePathThroughPosesGoal,
+                                       ComputePathThroughPosesFeedback,
+                                       ComputePathThroughPosesResult>;
+using NavHandle = ClientGoalHandle<NavigateToPoseGoal,
+                                   NavigateToPoseFeedback,
+                                   NavigateToPoseResult>;
+using ThroughHandle = ClientGoalHandle<NavigateThroughPosesGoal,
+                                       NavigateThroughPosesFeedback,
+                                       NavigateThroughPosesResult>;
+
+struct NavState {
+  explicit NavState(Context& context)
+      : navigate(std::make_shared<NavClient>(context, NAVIGATE_TO_POSE_ACTION)),
+        through(std::make_shared<ThroughClient>(context,
+                                                NAVIGATE_THROUGH_POSES_ACTION)),
+        path(std::make_shared<PathClient>(context, COMPUTE_PATH_TO_POSE_ACTION)),
+        path_through(std::make_shared<PathThroughClient>(
+            context, COMPUTE_PATH_THROUGH_POSES_ACTION)) {}
+
+  std::shared_ptr<NavClient> navigate;
+  std::shared_ptr<ThroughClient> through;
+  std::shared_ptr<PathClient> path;
+  std::shared_ptr<PathThroughClient> path_through;
+  std::shared_ptr<NavHandle> nav_handle;
+  std::shared_ptr<ThroughHandle> through_handle;
+  std::mutex mutex;
+};
+
+msgs::PoseStamped pose_from_json(const Json& point, double stamp, const std::string& frame) {
+  const double yaw = point["yaw"].as_double(0.0);
+  msgs::PoseStamped pose;
+  pose.header = msgs::Header{stamp, frame};
+  pose.pose.position = {point["x"].as_double(), point["y"].as_double(), 0.0};
+  pose.pose.orientation = {0.0, 0.0, std::sin(yaw / 2.0), std::cos(yaw / 2.0)};
+  return pose;
+}
+
+std::vector<msgs::PoseStamped> poses_from_json(const Json& params, double stamp,
+                                               const std::string& frame) {
+  std::vector<msgs::PoseStamped> poses;
+  for (const auto& point : params["poses"].as_array()) {
+    poses.push_back(pose_from_json(point, stamp, frame));
+  }
+  return poses;
+}
+
+// nav/*: the nav2 actions (moved from srf-viz's core RPCs; same names and parameters).
+void add_navigation_rpc(WebRpc& rpc, Context& context) {
+  auto nav = std::make_shared<NavState>(context);
+
+  rpc.add("nav/navigate_to_pose", [nav, &context](const Json& params, const WebRpc::Notify&) {
+    const std::string frame = params["frame"].as_string("map");
+    const auto pose = pose_from_json(params, context.now(), frame);
+    std::lock_guard<std::mutex> lock(nav->mutex);
+    if (nav->through_handle) {
+      (void)nav->through_handle->cancel();
+      nav->through_handle.reset();
+    }
+    nav->nav_handle = nav->navigate->send_goal(NavigateToPoseGoal{pose, ""});
+    Json result = Json::object();
+    result["accepted"] = nav->nav_handle->accepted();
+    if (result["accepted"].as_bool()) {
+      result["goal_id"] = nav->nav_handle->goal_id();
+    } else {
+      nav->nav_handle.reset();
+    }
+    return result;
+  });
+
+  rpc.add("nav/compute_path_to_pose", [nav, &context](const Json& params,
+                                                      const WebRpc::Notify&) {
+    const std::string frame = params["frame"].as_string("map");
+    const auto pose = pose_from_json(params, context.now(), frame);
+    const auto handle = nav->path->send_goal(
+        ComputePathToPoseGoal{pose, {}, "", false});
+    Json result = Json::object();
+    result["accepted"] = handle->accepted();
+    return result;
+  });
+
+  rpc.add("nav/navigate_through_poses", [nav, &context](const Json& params,
+                                                        const WebRpc::Notify&) {
+    const std::string frame = params["frame"].as_string("map");
+    const auto poses = poses_from_json(params, context.now(), frame);
+    Json result = Json::object();
+    if (poses.empty()) {
+      result["accepted"] = false;
+      result["error"] = "poses가 비어 있다";
+      return result;
+    }
+    std::lock_guard<std::mutex> lock(nav->mutex);
+    if (nav->nav_handle) {
+      (void)nav->nav_handle->cancel();
+      nav->nav_handle.reset();
+    }
+    nav->through_handle =
+        nav->through->send_goal(NavigateThroughPosesGoal{poses, ""});
+    result["accepted"] = nav->through_handle->accepted();
+    if (result["accepted"].as_bool()) {
+      result["goal_id"] = nav->through_handle->goal_id();
+    } else {
+      nav->through_handle.reset();
+    }
+    return result;
+  });
+
+  rpc.add("nav/compute_path_through_poses", [nav, &context](const Json& params,
+                                                            const WebRpc::Notify&) {
+    const std::string frame = params["frame"].as_string("map");
+    const auto poses = poses_from_json(params, context.now(), frame);
+    Json result = Json::object();
+    if (poses.empty()) {
+      result["accepted"] = false;
+      result["error"] = "poses가 비어 있다";
+      return result;
+    }
+    const auto handle = nav->path_through->send_goal(
+        ComputePathThroughPosesGoal{poses, {}, "", false});
+    result["accepted"] = handle->accepted();
+    return result;
+  });
+
+  rpc.add("nav/cancel", [nav](const Json&, const WebRpc::Notify&) {
+    std::lock_guard<std::mutex> lock(nav->mutex);
+    bool canceled = false;
+    if (nav->nav_handle) {
+      canceled = nav->nav_handle->cancel() || canceled;
+      nav->nav_handle.reset();
+    }
+    if (nav->through_handle) {
+      canceled = nav->through_handle->cancel() || canceled;
+      nav->through_handle.reset();
+    }
+    Json result = Json::object();
+    result["ok"] = true;
+    result["canceled"] = canceled;
+    return result;
+  });
+}
+
+// map/*: the map_catalog services (moved from srf-viz's core RPCs; same names and parameters).
+void add_map_rpc(WebRpc& rpc, Context& context) {
+  rpc.add("map/load", [&context](const Json& params, const WebRpc::Notify&) {
+    const std::string name = params["name"].as_string();
+    const auto response = context.services().call<LoadMapRequest,
+                                                  LoadMapResponse>(
+        "map_catalog/load_map", LoadMapRequest{name});
+    Json result = Json::object();
+    result["result"] = response.result;
+    return result;
+  });
+
+  rpc.add("map/save", [&context](const Json& params, const WebRpc::Notify&) {
+    SaveMapRequest request;
+    request.map_url = params["name"].as_string();
+    const auto response = context.services().call<SaveMapRequest,
+                                                  SaveMapResponse>(
+        "map_catalog/save_map", request);
+    Json result = Json::object();
+    result["result"] = response.result;
+    return result;
+  });
+
+  // 지도 편집기: map.pgm 을 base64 로 주고받는다 (파일은 로봇 쪽 map_catalog 가 가진다)
+  for (const char* method : {"map/image", "map/image_put"}) {
+    const std::string service = std::string("map_catalog/") + (std::string(method) == "map/image" ? "get_map_image" : "put_map_image");
+    rpc.add(method, [&context, service](const Json& params, const WebRpc::Notify&) -> Json {
+      try {
+        const auto response = context.services().call<msgs::String, msgs::String>(service, msgs::String{params.dump()});
+        return Json::parse(response.data).value_or(Json::object());
+      } catch (const std::exception& error) {
+        Json result = Json::object();
+        result["ok"] = false;
+        result["message"] = error.what();
+        return result;
+      }
+    });
+  }
+
+  rpc.add("map/delete", [&context](const Json& params, const WebRpc::Notify&) {
+    const auto response = context.services().call<DeleteMapRequest,
+                                                  DeleteMapResponse>(
+        "map_catalog/delete_map",
+        DeleteMapRequest{params["name"].as_string()});
+    Json result = Json::object();
+    result["result"] = response.result;
+    result["message"] = response.message;
+    return result;
+  });
+
+  rpc.add("map/unload", [&context](const Json&, const WebRpc::Notify&) {
+    (void)context.services().call<msgs::Empty, msgs::Empty>("map_catalog/unload_map",
+                                                            msgs::Empty{});
+    return Json::object();
+  });
+
+  rpc.add("map/slam_mode", [&context](const Json& params, const WebRpc::Notify&) {
+    const auto response = context.services().call<msgs::String, msgs::Bool>(
+        "map_catalog/set_slam_mode", msgs::String{params["mode"].as_string()});
+    Json result = Json::object();
+    result["ok"] = response.data;
+    return result;
+  });
+}
+
+}  // namespace
+
+NavigationWebPlugin::NavigationWebPlugin() : VizWebPlugin({"navigation", "Navigation", "/plugins/navigation.js"}) {}
+
+void NavigationWebPlugin::configure(srf::viz_web::VizWebHost& host) {
+  register_codecs();
+  host.add_www(SRF_NAV_VIZ_WEB_WWW);
+  add_navigation_rpc(host.rpc(), host.context());
+}
+
+SlamWebPlugin::SlamWebPlugin() : VizWebPlugin({"slam", "SLAM / Map", "/plugins/slam.js"}) {}
+
+void SlamWebPlugin::configure(srf::viz_web::VizWebHost& host) {
+  register_codecs();
+  host.add_www(SRF_NAV_VIZ_WEB_WWW);
+  add_map_rpc(host.rpc(), host.context());
+}
+
+MapEditorWebPlugin::MapEditorWebPlugin() : VizWebPlugin({"mapeditor", "Map Editor", "/plugins/mapeditor.js"}) {}
+
+void MapEditorWebPlugin::configure(srf::viz_web::VizWebHost& host) {
+  register_codecs();
+  host.add_www(SRF_NAV_VIZ_WEB_WWW);
+  add_map_rpc(host.rpc(), host.context());  // same handlers as "slam"; adding them twice just replaces them
+}
+
+void register_web_plugins(srf::viz_web::VizWebPluginRegistry& registry, const std::vector<std::string>& ids) {
+  for (const auto& id : ids) {
+    if (id == "slam") {
+      registry.add(id, [] { return std::make_unique<SlamWebPlugin>(); });
+    } else if (id == "navigation") {
+      registry.add(id, [] { return std::make_unique<NavigationWebPlugin>(); });
+    } else if (id == "mapeditor") {
+      registry.add(id, [] { return std::make_unique<MapEditorWebPlugin>(); });
+    }
+  }
+}
+
+}  // namespace srf::nav::viz

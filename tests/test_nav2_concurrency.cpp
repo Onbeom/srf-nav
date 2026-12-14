@@ -11,13 +11,13 @@
 #include "srf/action.hpp"
 #include "srf/context.hpp"
 #include "srf/msgs.hpp"
-#include "srf/msgs/nav2_msgs.hpp"
+#include "srf/nav/msgs.hpp"
 #include "srf/node.hpp"
-#include "srf/nodes/nav2/behavior_server.hpp"
-#include "srf/nodes/nav2/bt_navigator.hpp"
-#include "srf/nodes/nav2/controller_server.hpp"
-#include "srf/nodes/nav2/costmap/costmap_2d_ros.hpp"
-#include "srf/nodes/nav2/planner_server.hpp"
+#include "srf/nav/behavior_server.hpp"
+#include "srf/nav/bt_navigator.hpp"
+#include "srf/nav/controller_server.hpp"
+#include "srf/nav/costmap/costmap_2d_ros.hpp"
+#include "srf/nav/planner_server.hpp"
 #include "srf/qos.hpp"
 #include "srf/tf/math.hpp"
 #include "srf/tf/tf_ros.hpp"
@@ -108,13 +108,13 @@ SRF_TEST(concurrency_nav2_stack_executor_10) {
   srf::StaticTransformBroadcaster static_tf(sim);
   static_tf.send_transform(transform("map", "odom", 0.0, 0.0, 0.0));
 
-  srf::nodes::nav2::Costmap2DROS global(
+  srf::nav::Costmap2DROS global(
       context, "global_costmap",
       {{"plugins", std::vector<std::string>{"static_layer", "inflation_layer"}},
        {"robot_radius", 0.1},
        {"inflation_radius", 0.3},
        {"cost_scaling_factor", 3.0}});
-  srf::nodes::nav2::Costmap2DROS local(
+  srf::nav::Costmap2DROS local(
       context, "local_costmap",
       {{"global_frame", "odom"},
        {"robot_base_frame", "base_footprint"},
@@ -125,17 +125,17 @@ SRF_TEST(concurrency_nav2_stack_executor_10) {
        {"resolution", kMapResolution},
        {"obstacle_max_range", 2.5},
        {"raytrace_max_range", 3.0}});
-  srf::nodes::nav2::PlannerServer planner(context, global, "planner_server",
+  srf::nav::PlannerServer planner(context, global, "planner_server",
                                             {{"planner_plugins", std::vector<std::string>{"GridBased"}}});
-  srf::nodes::nav2::ControllerServer controller(
+  srf::nav::ControllerServer controller(
       context, local, "controller_server",
       {{"controller_plugins", std::vector<std::string>{"FollowPath"}},
        {"cmd_vel_topic", "cmd_vel_nav"},
        {"controller_frequency", 50.0},
        {"max_linear_accel", 0.0},
        {"max_angular_accel", 0.0}});
-  srf::nodes::nav2::BehaviorServer behavior(context);
-  srf::nodes::nav2::BtNavigator bt(
+  srf::nav::BehaviorServer behavior(context);
+  srf::nav::BtNavigator bt(
       context, "bt_navigator",
       {{"replanning_period", 0.5}, {"number_of_recoveries", 1}});
 
@@ -175,11 +175,11 @@ SRF_TEST(concurrency_nav2_stack_executor_10) {
   srf::msgs::PoseStamped goal;
   goal.header = srf::msgs::Header{sim.now(), "map"};
   goal.pose.position = {2.5, 1.2, 0.0};
-  srf::ActionClient<srf::msgs::nav2::NavigateToPoseGoal,
-                      srf::msgs::nav2::NavigateToPoseFeedback,
-                      srf::msgs::nav2::NavigateToPoseResult>
-      nav_client(context, srf::msgs::nav2::NAVIGATE_TO_POSE_ACTION);
-  const auto handle = nav_client.send_goal(srf::msgs::nav2::NavigateToPoseGoal{goal, ""});
+  srf::ActionClient<srf::nav::NavigateToPoseGoal,
+                      srf::nav::NavigateToPoseFeedback,
+                      srf::nav::NavigateToPoseResult>
+      nav_client(context, srf::nav::NAVIGATE_TO_POSE_ACTION);
+  const auto handle = nav_client.send_goal(srf::nav::NavigateToPoseGoal{goal, ""});
   CHECK(handle->accepted());
   CHECK(wait_until([&] { return plans.load() > 0; }, 3.0));
   CHECK(wait_until([&] { return commands.load() > 0; }, 3.0));

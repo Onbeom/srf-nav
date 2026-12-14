@@ -119,9 +119,9 @@ stateDiagram-v2
 ## Example
 
 ```cpp
-#include "srf/nodes/nav2/bt_navigator.hpp"
+#include "srf/nav/bt_navigator.hpp"
 
-auto bt = std::make_unique<srf::nodes::nav2::BtNavigator>(
+auto bt = std::make_unique<srf::nav::BtNavigator>(
     context, "bt_navigator",
     std::map<std::string, srf::ParamValue>{
         {"replanning_period", 1.0},
@@ -154,5 +154,5 @@ planner_server, controller_server, and behavior_server must be in the same `Cont
 
 ## Source locations
 
-- [`include/srf/nodes/nav2/bt_navigator.hpp`](../../include/srf/nodes/nav2/bt_navigator.hpp)
-- [`src/nodes/nav2/bt_navigator.cpp`](../../src/nodes/nav2/bt_navigator.cpp)
+- [`include/srf/nav/bt_navigator.hpp`](../../include/srf/nav/bt_navigator.hpp)
+- [`src/bt_navigator.cpp`](../../src/bt_navigator.cpp)

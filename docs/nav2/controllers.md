@@ -189,32 +189,32 @@ std::map<std::string, srf::ParamValue> params{
     {"FollowPath.angular_dist_threshold", 0.6},
     {"FollowPath.primary_controller.plugin", std::string("dwb_core::DWBLocalPlanner")},
     {"FollowPath.primary_controller.max_vel_x", 0.25}};
-srf::nodes::nav2::ControllerServer controller(context, *local, "controller_server", params);
+srf::nav::ControllerServer controller(context, *local, "controller_server", params);
 ```
 
 Testing a plugin alone, without the server (the same approach as the test `nav2_controller_plugins_choose_motion`):
 
 ```cpp
 srf::Node host(context, "plugin_host");
-srf::nodes::nav2::RegulatedPurePursuitController rpp;
+srf::nav::RegulatedPurePursuitController rpp;
 rpp.configure(host, "FollowPath");
-auto cmd = rpp.compute_velocity_commands(pose, srf::nodes::nav2::Velocity{}, path, costmap, 0.05);
+auto cmd = rpp.compute_velocity_commands(pose, srf::nav::Velocity{}, path, costmap, 0.05);
 ```
 
 ## Writing your own
 
 ```cpp
-class MyController final : public srf::nodes::nav2::NavControllerPlugin {
+class MyController final : public srf::nav::NavControllerPlugin {
  public:
   void configure(srf::Node& node, const std::string& name) override {
     NavControllerPlugin::configure(node, name);                 // fills node_, name_
     speed_ = node.declare_parameter<double>(name + ".speed", 0.2);
   }
-  srf::nodes::nav2::Velocity compute_velocity_commands(
-      const srf::nodes::nav2::Pose2& pose, const srf::nodes::nav2::Velocity& velocity,
-      const std::vector<srf::nodes::nav2::Pose2>& path, const srf::nodes::nav2::Costmap& costmap,
+  srf::nav::Velocity compute_velocity_commands(
+      const srf::nav::Pose2& pose, const srf::nav::Velocity& velocity,
+      const std::vector<srf::nav::Pose2>& path, const srf::nav::Costmap& costmap,
       double dt) override {
-    local_plan_ = srf::nodes::nav2::simulate(pose, speed_.value(), 0.0, 1.0, 0.1);  // for the viewer
+    local_plan_ = srf::nav::simulate(pose, speed_.value(), 0.0, 1.0, 0.1);  // for the viewer
     return {speed_.value(), 0.0};
   }
   std::string type() const override { return "my_pkg::MyController"; }
@@ -222,7 +222,7 @@ class MyController final : public srf::nodes::nav2::NavControllerPlugin {
   srf::Parameter<double> speed_;
 };
 
-auto registry = srf::nodes::nav2::builtin_controllers();
+auto registry = srf::nav::builtin_controllers();
 registry.add("my_pkg::MyController", [] { return std::make_unique<MyController>(); });
 // ControllerServer(context, local, name, params, registry)
 ```
@@ -250,6 +250,6 @@ registry.add("my_pkg::MyController", [] { return std::make_unique<MyController>(
 
 ## Source locations
 
-- [`include/srf/nodes/nav2/controllers/`](../../include/srf/nodes/nav2/controllers/) — `controller.hpp` (base, registry, helpers) and each plugin header
-- [`src/nodes/nav2/controllers/`](../../src/nodes/nav2/controllers/) — implementations, `controller_plugins.cpp` (default registry)
+- [`include/srf/nav/controllers/`](../../include/srf/nav/controllers/) — `controller.hpp` (base, registry, helpers) and each plugin header
+- [`src/controllers/`](../../src/controllers/) — implementations, `controller_plugins.cpp` (default registry)
 - [`tests/test_nav2.cpp`](../../tests/test_nav2.cpp) — standalone plugin tests

@@ -138,10 +138,10 @@ The robot's shape is represented **only by the radius `robot_radius`**. There is
 ## Example
 
 ```cpp
-#include "srf/nodes/nav2/costmap/costmap_2d_ros.hpp"
+#include "srf/nav/costmap/costmap_2d_ros.hpp"
 
 // Global: map + keepout zones + inflation + speed zones
-auto global = std::make_unique<srf::nodes::nav2::Costmap2DROS>(
+auto global = std::make_unique<srf::nav::Costmap2DROS>(
     context, "global_costmap",
     std::map<std::string, srf::ParamValue>{
         {"global_frame", std::string("map")},
@@ -151,7 +151,7 @@ auto global = std::make_unique<srf::nodes::nav2::Costmap2DROS>(
         {"cost_scaling_factor", 3.0}});
 
 // Local: laser obstacles + keepout zones + inflation, 3×3 m around the robot
-auto local = std::make_unique<srf::nodes::nav2::Costmap2DROS>(
+auto local = std::make_unique<srf::nav::Costmap2DROS>(
     context, "local_costmap",
     std::map<std::string, srf::ParamValue>{
         {"global_frame", std::string("odom")},
@@ -191,6 +191,6 @@ Zones come in through `map_markers`, published by the `map_marker` node. For exa
 
 ## Source locations
 
-- [`include/srf/nodes/nav2/costmap/costmap_2d_ros.hpp`](../../include/srf/nodes/nav2/costmap/costmap_2d_ros.hpp) · [`costmap_2d_ros.cpp`](../../src/nodes/nav2/costmap/costmap_2d_ros.cpp)
-- [`include/srf/nodes/nav2/costmap/costmap.hpp`](../../include/srf/nodes/nav2/costmap/costmap.hpp) · [`costmap.cpp`](../../src/nodes/nav2/costmap/costmap.cpp) — grid, inflation, conversion tables
+- [`include/srf/nav/costmap/costmap_2d_ros.hpp`](../../include/srf/nav/costmap/costmap_2d_ros.hpp) · [`costmap_2d_ros.cpp`](../../src/costmap/costmap_2d_ros.cpp)
+- [`include/srf/nav/costmap/costmap.hpp`](../../include/srf/nav/costmap/costmap.hpp) · [`costmap.cpp`](../../src/costmap/costmap.cpp) — grid, inflation, conversion tables
 - [`tests/test_map_marker.cpp`](../../tests/test_costmap_filters.cpp) — keepout and speed filter tests

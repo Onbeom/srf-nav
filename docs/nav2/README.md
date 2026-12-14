@@ -8,7 +8,7 @@
 - When you want to **choose a path planning algorithm** (Navfn / Theta\* / Smac) or path following algorithm (Pure Pursuit / DWB / MPPI), **or swap in your own**.
 - When you want to draw **no-go zones (keepout)** and **slow zones (speed)** on the map and have driving respect them.
 
-> A simpler alternative: the `srf::nodes::Navigator` node, a single A\* + Pure Pursuit node ([navigator.md](../navigator.md)). If you don't need plugins, recovery, or costmaps, it is lighter.
+> A simpler alternative: the `srf::nav::Navigator` node, a single A\* + Pure Pursuit node ([navigator.md](../navigator.md)). If you don't need plugins, recovery, or costmaps, it is lighter.
 
 ## Components at a glance
 
@@ -141,23 +141,22 @@ Internally, actions work through the `<action>/send_goal` and `<action>/cancel_g
 ## Example (full stack)
 
 ```cpp
-#include "srf/nodes/nav2/behavior_server.hpp"
-#include "srf/nodes/nav2/bt_navigator.hpp"
-#include "srf/nodes/nav2/controller_server.hpp"
-#include "srf/nodes/nav2/costmap/costmap_2d_ros.hpp"
-#include "srf/nodes/nav2/planner_server.hpp"
+#include "srf/nav/behavior_server.hpp"
+#include "srf/nav/bt_navigator.hpp"
+#include "srf/nav/controller_server.hpp"
+#include "srf/nav/costmap/costmap_2d_ros.hpp"
+#include "srf/nav/planner_server.hpp"
 
 using srf::ParamValue;
-namespace nav2 = srf::nodes::nav2;
 
-auto global = std::make_unique<nav2::Costmap2DROS>(
+auto global = std::make_unique<srf::nav::Costmap2DROS>(
     context, "global_costmap",
     std::map<std::string, ParamValue>{
         {"global_frame", std::string("map")},
         {"plugins", std::vector<std::string>{"static_layer", "keepout_filter", "inflation_layer", "speed_filter"}},
         {"robot_radius", 0.22},
         {"inflation_radius", 0.55}});
-auto local = std::make_unique<nav2::Costmap2DROS>(
+auto local = std::make_unique<srf::nav::Costmap2DROS>(
     context, "local_costmap",
     std::map<std::string, ParamValue>{
         {"global_frame", std::string("odom")},
@@ -166,26 +165,26 @@ auto local = std::make_unique<nav2::Costmap2DROS>(
         {"robot_radius", 0.22}, {"inflation_radius", 0.35}});
 
 // Costmaps are passed by reference → create them before planner/controller, and keep them alive longer.
-auto planner = std::make_unique<nav2::PlannerServer>(
+auto planner = std::make_unique<srf::nav::PlannerServer>(
     context, *global, "planner_server",
     std::map<std::string, ParamValue>{{"planner_plugins", std::vector<std::string>{"GridBased"}}});
-auto controller = std::make_unique<nav2::ControllerServer>(
+auto controller = std::make_unique<srf::nav::ControllerServer>(
     context, *local, "controller_server",
     std::map<std::string, ParamValue>{
         {"controller_plugins", std::vector<std::string>{"FollowPath"}},
         {"FollowPath.plugin", std::string("nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController")},
         {"cmd_vel_topic", std::string("cmd_vel_nav")}});
-auto behavior = std::make_unique<nav2::BehaviorServer>(context);   // cmd_vel_nav is the default
-auto bt = std::make_unique<nav2::BtNavigator>(context);
+auto behavior = std::make_unique<srf::nav::BehaviorServer>(context);   // cmd_vel_nav is the default
+auto bt = std::make_unique<srf::nav::BtNavigator>(context);
 ```
 
 Sending a goal:
 
 ```cpp
-srf::ActionClient<srf::msgs::nav2::NavigateToPoseGoal, srf::msgs::nav2::NavigateToPoseFeedback,
-                  srf::msgs::nav2::NavigateToPoseResult>
-    client(context, srf::msgs::nav2::NAVIGATE_TO_POSE_ACTION);
-srf::msgs::nav2::NavigateToPoseGoal goal;
+srf::ActionClient<srf::nav::NavigateToPoseGoal, srf::nav::NavigateToPoseFeedback,
+                  srf::nav::NavigateToPoseResult>
+    client(context, srf::nav::NAVIGATE_TO_POSE_ACTION);
+srf::nav::NavigateToPoseGoal goal;
 goal.pose.header.frame_id = "map";
 goal.pose.pose.position = {2.0, 1.0, 0.0};
 goal.pose.pose.orientation.w = 1.0;
@@ -207,9 +206,9 @@ flowchart LR
 To use your own plugin, `add` it to the registry and pass the registry as the last argument of the server constructor.
 
 ```cpp
-nav2::ControllerRegistry registry = nav2::builtin_controllers();
+srf::nav::ControllerRegistry registry = nav2::builtin_controllers();
 registry.add("my_pkg::MyController", [] { return std::make_unique<MyController>(); });
-nav2::ControllerServer controller(context, *local, "controller_server",
+srf::nav::ControllerServer controller(context, *local, "controller_server",
     {{"FollowPath.plugin", std::string("my_pkg::MyController")}}, registry);
 ```
 
@@ -240,7 +239,7 @@ nav2::ControllerServer controller(context, *local, "controller_server",
 
 ## Source locations
 
-- [`include/srf/nodes/nav2/`](../../include/srf/nodes/nav2/) — headers (servers, costmap, controllers, planners)
-- [`src/nodes/nav2/`](../../src/nodes/nav2/) — implementations
-- [`include/srf/msgs/nav2_msgs.hpp`](https://github.com/dooboostore-robotics/srf-engine/blob/main/include/srf/msgs/nav2_msgs.hpp) — action messages, error codes, action name constants
+- [`include/srf/nav/`](../../include/srf/nav/) — headers (servers, costmap, controllers, planners)
+- [`src/`](../../src/) — implementations
+- [`include/srf/nav/msgs.hpp`](https://github.com/dooboostore-robotics/srf-engine/blob/main/include/srf/nav/msgs.hpp) — action messages, error codes, action name constants
 - [`tests/test_nav2.cpp`](../../tests/test_nav2.cpp) — full stack usage example (driving, cancellation)
