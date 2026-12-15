@@ -17,7 +17,7 @@
 #include <utility>
 
 #include "srf_engine/qos.hpp"
-#include "srf_engine/tf/math.hpp"
+#include "srf_engine/math.hpp"
 #include "srf_engine/util/base64.hpp"
 #include "srf_engine/util/json.hpp"
 
@@ -87,8 +87,8 @@ MapCatalog::MapCatalog(srf_engine::Context& context, std::string name, std::map<
   publish_status("ready");
   publish_map_name();
   if (!state_file_.value().empty()) {
-    tf_buffer_ = std::make_unique<srf_engine::Buffer>();
-    tf_listener_ = std::make_unique<srf_engine::TransformListener>(*tf_buffer_, *this);
+    tf_buffer_ = std::make_unique<srf_tf::Buffer>();
+    tf_listener_ = std::make_unique<srf_tf::TransformListener>(*tf_buffer_, *this);
     // 사람이 준 위치(화면 2D Pose)·내가 알린 위치를 바로 적는다
     initial_pose_subscription_ = subscribe<srf_engine::msgs::PoseWithCovarianceStamped>(
         "initialpose", [this](const srf_engine::msgs::PoseWithCovarianceStamped& message) {
@@ -141,7 +141,7 @@ void MapCatalog::restore() {
   if (restore_.value() == "map_and_pose" && saved["map"].as_string() == name && saved["pose"].is_object()) {
     srf_engine::msgs::Pose p;
     p.position = {saved["pose"]["x"].as_double(), saved["pose"]["y"].as_double(), 0.0};
-    p.orientation = srf_engine::tfmath::from_yaw(saved["pose"]["yaw"].as_double());
+    p.orientation = srf_engine::math::from_yaw(saved["pose"]["yaw"].as_double());
     pose = p;
   }
   logger().info("마지막 지도로 시작: %s (%s)", name.c_str(), pose ? "마지막 위치" : "출발 마커");
@@ -170,7 +170,7 @@ void MapCatalog::track_pose() {
     std::lock_guard<std::mutex> lock(state_mutex_);
     if (state_pose_) {
       const double moved = std::hypot(pose.position.x - state_pose_->position.x, pose.position.y - state_pose_->position.y);
-      const double turned = std::abs(std::remainder(srf_engine::tfmath::yaw_of(pose.orientation) - srf_engine::tfmath::yaw_of(state_pose_->orientation), 2.0 * 3.14159265358979323846));
+      const double turned = std::abs(std::remainder(srf_engine::math::yaw_of(pose.orientation) - srf_engine::math::yaw_of(state_pose_->orientation), 2.0 * 3.14159265358979323846));
       if (moved < pose_save_distance_.value() && turned < pose_save_angle_.value()) return;
     }
   }
@@ -204,7 +204,7 @@ void MapCatalog::save_state() {
     if (state_pose_) {
       state["pose"]["x"] = state_pose_->position.x;
       state["pose"]["y"] = state_pose_->position.y;
-      state["pose"]["yaw"] = srf_engine::tfmath::yaw_of(state_pose_->orientation);
+      state["pose"]["yaw"] = srf_engine::math::yaw_of(state_pose_->orientation);
       state["pose"]["frame"] = map_frame_.value();
       state["pose_source"] = state_pose_source_;
     } else {
@@ -550,7 +550,7 @@ srf_engine::msgs::String MapCatalog::on_get_image(const srf_engine::msgs::String
         srf_engine::Json start = srf_engine::Json::object();
         start["x"] = marker.pose.position.x;
         start["y"] = marker.pose.position.y;
-        start["yaw"] = srf_engine::tfmath::yaw_of(marker.pose.orientation);
+        start["yaw"] = srf_engine::math::yaw_of(marker.pose.orientation);
         reply["start"] = start;
       }
     } catch (const std::exception&) {  // markers.yaml 이 없거나 깨졌으면 출발 위치만 없다
@@ -645,7 +645,7 @@ srf_engine::msgs::String MapCatalog::on_put_image(const srf_engine::msgs::String
       }
       found->pose.position.x = start["x"].as_double();
       found->pose.position.y = start["y"].as_double();
-      found->pose.orientation = srf_engine::tfmath::from_yaw(start["yaw"].as_double());
+      found->pose.orientation = srf_engine::math::from_yaw(start["yaw"].as_double());
       srf_map::save_markers(markers, path);
     } catch (const std::exception& error) {
       return srf_engine::msgs::String{json_reply(false, std::string("출발 위치 저장 실패: ") + error.what())};

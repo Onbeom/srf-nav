@@ -25,6 +25,18 @@ if(NOT TARGET srf_engine::srf_engine)
   endif()
 endif()
 
+# srf_tf::srf_tf (TF buffer, listener, broadcasters): from the parent project, or a srf-tf checkout next to this repo.
+if(NOT TARGET srf_tf::srf_tf)
+  set(SRF_TF_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../srf-tf" CACHE PATH "srf-tf checkout (fetched from GitHub when missing)")
+  if(EXISTS "${SRF_TF_DIR}/CMakeLists.txt")
+    add_subdirectory(${SRF_TF_DIR} srf_tf_build)
+  else()
+    include(FetchContent)
+    FetchContent_Declare(srf_tf GIT_REPOSITORY https://github.com/dooboostore-robotics/srf-tf.git GIT_TAG main GIT_SHALLOW TRUE)
+    FetchContent_MakeAvailable(srf_tf)
+  endif()
+endif()
+
 # srf_map::srf_map (map files, map markers): from the parent project, or a srf-map checkout next to this repo.
 if(NOT TARGET srf_map::srf_map)
   set(SRF_MAP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../srf-map" CACHE PATH "srf-map checkout (fetched from GitHub when missing)")
@@ -57,6 +69,7 @@ add_library(srf_nav STATIC
   src/controllers/rotation_shim_controller.cpp
   src/costmap/costmap.cpp
   src/nodes/costmap.cpp
+  src/planners/global_planner.cpp
   src/planners/navfn_planner.cpp
   src/planners/planner_plugins.cpp
   src/nodes/planner_server.cpp
@@ -72,7 +85,7 @@ add_library(srf_nav::srf_nav ALIAS srf_nav)
 target_include_directories(srf_nav PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:include>)
-target_link_libraries(srf_nav PUBLIC srf_engine::srf_engine srf_map::srf_map)
+target_link_libraries(srf_nav PUBLIC srf_engine::srf_engine srf_tf::srf_tf srf_map::srf_map)
 # The codecs reuse srf-engine's field helpers (src/net/codecs/codec_util.hpp, header-only) so the bytes match the engine's.
 get_target_property(_srf_nav_engine_dir srf_engine SOURCE_DIR)
 target_include_directories(srf_nav PRIVATE ${_srf_nav_engine_dir}/src/net/codecs)

@@ -19,8 +19,8 @@
 #include "srf_nav/nodes/costmap.hpp"
 #include "srf_nav/nodes/planner_server.hpp"
 #include "srf_engine/qos.hpp"
-#include "srf_engine/tf/math.hpp"
-#include "srf_engine/tf/tf_topics.hpp"
+#include "srf_engine/math.hpp"
+#include "srf_tf/tf_topics.hpp"
 
 #include "test_framework.hpp"
 
@@ -85,7 +85,7 @@ srf_engine::msgs::TransformStamped transform(const std::string& parent, const st
   message.header = srf_engine::msgs::Header{1.0, parent};
   message.child_frame_id = child;
   message.transform.translation = {x, y, 0.0};
-  message.transform.rotation = srf_engine::tfmath::from_yaw(yaw);
+  message.transform.rotation = srf_engine::math::from_yaw(yaw);
   return message;
 }
 
@@ -105,7 +105,7 @@ SRF_TEST(concurrency_nav2_stack_executor_10) {
   srf_engine::Node sim(context, "stress_sim");
   srf_engine::Node monitor(context, "stress_monitor");
   sim.publish("map", make_map(), srf_engine::QOS_LATCHED);
-  srf_engine::StaticTransformBroadcaster static_tf(sim);
+  srf_tf::StaticTransformBroadcaster static_tf(sim);
   static_tf.send_transform(transform("map", "odom", 0.0, 0.0, 0.0));
 
   srf_nav::CostmapNode global(
@@ -159,7 +159,7 @@ SRF_TEST(concurrency_nav2_stack_executor_10) {
   });
   std::thread odom_thread([&] {
     srf_engine::Node node(context, "stress_odom");
-    srf_engine::TransformBroadcaster broadcaster(node);
+    srf_tf::TransformBroadcaster broadcaster(node);
     int step = 0;
     while (!stop.load()) {
       const double x = 0.3 + 0.001 * static_cast<double>(step++ % 100);

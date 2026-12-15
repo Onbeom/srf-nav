@@ -7,7 +7,7 @@
 #include <thread>
 #include <utility>
 
-#include "srf_engine/tf/math.hpp"
+#include "srf_engine/math.hpp"
 #include "srf_engine/qos.hpp"
 #include "srf_nav/controllers/controller.hpp"
 
@@ -60,7 +60,7 @@ void BehaviorServer::on_odom(const srf_engine::msgs::Odometry& odom) {
   std::lock_guard<std::mutex> lock(odom_mutex_);
   odom_x_ = odom.pose.pose.position.x;
   odom_y_ = odom.pose.pose.position.y;
-  odom_yaw_ = srf_engine::tfmath::yaw_of(odom.pose.pose.orientation);
+  odom_yaw_ = srf_engine::math::yaw_of(odom.pose.pose.orientation);
   has_odom_ = true;
 }
 

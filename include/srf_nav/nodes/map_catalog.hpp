@@ -12,8 +12,8 @@
 
 #include "srf_nav/map_srv.hpp"
 #include "srf_engine/node.hpp"
-#include "srf_engine/tf/tf.hpp"
-#include "srf_engine/tf/tf_topics.hpp"
+#include "srf_tf/buffer.hpp"
+#include "srf_tf/tf_topics.hpp"
 
 namespace srf_nav {
 
@@ -117,8 +117,8 @@ class MapCatalog final : public srf_engine::Node {
   std::optional<srf_engine::msgs::Pose> state_pose_;
   std::string state_pose_source_;
   double settle_until_ = 0.0;  // load·initialpose 직후 TF 가 자리 잡을 때까지 위치를 적지 않는다
-  std::unique_ptr<srf_engine::Buffer> tf_buffer_;
-  std::unique_ptr<srf_engine::TransformListener> tf_listener_;
+  std::unique_ptr<srf_tf::Buffer> tf_buffer_;
+  std::unique_ptr<srf_tf::TransformListener> tf_listener_;
   srf_engine::Subscription<srf_engine::msgs::PoseWithCovarianceStamped> initial_pose_subscription_;
 
   mutable std::mutex mutex_;

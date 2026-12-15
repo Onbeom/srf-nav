@@ -28,6 +28,10 @@ jobs:
           repository: dooboostore-robotics/srf-map
           path: srf-map
           token: ${{ secrets.SRF_REPOS_TOKEN || github.token }}
+      - uses: actions/checkout@v4
+        with:
+          repository: dooboostore-robotics/srf-tf
+          path: srf-tf
       - run: cmake -S srf-nav -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DSRF_ENGINE_DIR="$GITHUB_WORKSPACE/srf-engine" -DSRF_MAP_DIR="$GITHUB_WORKSPACE/srf-map"
       - run: cmake --build build
       - run: ctest --test-dir build --output-on-failure
@@ -52,6 +56,10 @@ jobs:
           path: srf-map
           token: ${{ secrets.SRF_REPOS_TOKEN || github.token }}
       - run: brew install ninja
+      - uses: actions/checkout@v4
+        with:
+          repository: dooboostore-robotics/srf-tf
+          path: srf-tf
       - run: cmake -S srf-nav -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DSRF_ENGINE_DIR="$GITHUB_WORKSPACE/srf-engine" -DSRF_MAP_DIR="$GITHUB_WORKSPACE/srf-map"
       - run: cmake --build build
       - run: ctest --test-dir build --output-on-failure

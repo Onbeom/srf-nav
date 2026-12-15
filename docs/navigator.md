@@ -126,7 +126,7 @@ nodes.push_back(std::make_unique<srf_nav::Navigator>(
 srf_engine::msgs::PoseStamped goal;
 goal.header.frame_id = "map";
 goal.pose.position = {2.0, 1.0, 0.0};
-goal.pose.orientation = srf_engine::tfmath::from_yaw(1.57);
+goal.pose.orientation = srf_engine::math::from_yaw(1.57);
 publish("goal_pose", goal);
 ```
 

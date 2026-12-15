@@ -20,7 +20,7 @@
 #include "srf_engine/action.hpp"
 #include "srf_nav/codecs.hpp"
 #include "srf_nav/msgs.hpp"
-#include "srf_engine/tf/math.hpp"
+#include "srf_engine/math.hpp"
 #include "srf_engine/msgs.hpp"
 #include "srf_engine/qos.hpp"
 #include "srf_viz/qt/key_bindings.hpp"
@@ -447,7 +447,7 @@ void NavigationPlugin::handle_tool_pose(double x, double y, double yaw, bool fro
     try {
       const srf_engine::msgs::TransformStamped transform =
           host_->model().tf_buffer().lookup_transform("map", host_->model().fixed_frame());
-      const double offset = srf_engine::tfmath::yaw_of(transform.transform.rotation);
+      const double offset = srf_engine::math::yaw_of(transform.transform.rotation);
       const double c = std::cos(offset);
       const double s = std::sin(offset);
       const double px = x;
@@ -456,7 +456,7 @@ void NavigationPlugin::handle_tool_pose(double x, double y, double yaw, bool fro
       y = transform.transform.translation.y + s * px + c * py;
       yaw = std::atan2(std::sin(offset + yaw), std::cos(offset + yaw));
       from_map = true;
-    } catch (const srf_engine::TransformException&) {
+    } catch (const srf_tf::TransformException&) {
       status_->setText("no map TF (2D Pose Estimate first)");
       return;
     }
@@ -484,7 +484,7 @@ void NavigationPlugin::handle_tool_pose(double x, double y, double yaw, bool fro
 void NavigationPlugin::publish_initial_pose(double x, double y, double yaw) {
   srf_engine::msgs::Pose pose;
   pose.position = {x, y, 0.0};
-  pose.orientation = srf_engine::tfmath::from_yaw(yaw);
+  pose.orientation = srf_engine::math::from_yaw(yaw);
   srf_engine::msgs::PoseWithCovarianceStamped message;
   message.header = srf_engine::msgs::Header{host_->model().node().now(), "map"};
   message.pose.pose = pose;
@@ -506,7 +506,7 @@ void NavigationPlugin::send_goal(double x, double y, double yaw, bool preview) {
   srf_engine::msgs::PoseStamped message;
   message.header = srf_engine::msgs::Header{host_->model().node().now(), "map"};
   message.pose.position = {x, y, 0.0};
-  message.pose.orientation = srf_engine::tfmath::from_yaw(yaw);
+  message.pose.orientation = srf_engine::math::from_yaw(yaw);
   std::string error;
   const bool ok = preview ? actions_->compute_path_to_pose(message, error)
                           : actions_->navigate_to_pose(message, error);
@@ -537,7 +537,7 @@ void NavigationPlugin::publish_multi(bool preview) {
     srf_engine::msgs::PoseStamped pose;
     pose.header = srf_engine::msgs::Header{host_->model().node().now(), "map"};
     pose.pose.position = {x, y, 0.0};
-    pose.pose.orientation = srf_engine::tfmath::from_yaw(yaw);
+    pose.pose.orientation = srf_engine::math::from_yaw(yaw);
     goals.push_back(std::move(pose));
   }
   std::string error;

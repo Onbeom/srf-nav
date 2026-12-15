@@ -10,9 +10,9 @@
 #include <utility>
 #include <vector>
 
-#include "srf_engine/tf/math.hpp"
+#include "srf_engine/math.hpp"
 #include "srf_engine/qos.hpp"
-#include "srf_engine/tf/tf_topics.hpp"
+#include "srf_tf/tf_topics.hpp"
 
 namespace srf_nav {
 
@@ -64,7 +64,7 @@ Navigator::Navigator(srf_engine::Context& context, std::string name, std::map<st
   local_costmap_size_ = declare_parameter<double>("local_costmap_size", 4.0, positive);
   costmap_period_ = declare_parameter<double>("costmap_period", 0.5, positive);
 
-  listener_ = std::make_unique<srf_engine::TransformListener>(buffer_, *this);
+  listener_ = std::make_unique<srf_tf::TransformListener>(buffer_, *this);
   subscribe<srf_engine::msgs::OccupancyGrid>(map_topic_.value(), [this](const srf_engine::msgs::OccupancyGrid& map) { on_map(map); }, srf_engine::QOS_LATCHED);
   subscribe<srf_engine::msgs::PoseStamped>(goal_topic_.value(), [this](const srf_engine::msgs::PoseStamped& goal) { on_goal(goal); });
   subscribe<srf_engine::msgs::Path>(goals_topic_.value(), [this](const srf_engine::msgs::Path& goals) { on_goals(goals); });
@@ -179,27 +179,27 @@ std::optional<srf_engine::msgs::Pose2D> Navigator::robot_pose() const {
   try {
     const srf_engine::msgs::TransformStamped transform = buffer_.lookup_transform(map_frame_.value(), robot_frame_.value());
     return srf_engine::msgs::Pose2D{transform.transform.translation.x, transform.transform.translation.y,
-                        srf_engine::tfmath::yaw_of(transform.transform.rotation)};
-  } catch (const srf_engine::TransformException&) {
+                        srf_engine::math::yaw_of(transform.transform.rotation)};
+  } catch (const srf_tf::TransformException&) {
     return std::nullopt;
   }
 }
 
 std::optional<srf_engine::msgs::Pose2D> Navigator::to_map(const srf_engine::msgs::PoseStamped& pose) const {
-  const double yaw = srf_engine::tfmath::yaw_of(pose.pose.orientation);
+  const double yaw = srf_engine::math::yaw_of(pose.pose.orientation);
   if (pose.header.frame_id.empty() || pose.header.frame_id == map_frame_.value()) {
     return srf_engine::msgs::Pose2D{pose.pose.position.x, pose.pose.position.y, yaw};
   }
   try {
     const srf_engine::msgs::TransformStamped transform = buffer_.lookup_transform(map_frame_.value(), pose.header.frame_id);
-    const double offset = srf_engine::tfmath::yaw_of(transform.transform.rotation);
+    const double offset = srf_engine::math::yaw_of(transform.transform.rotation);
     const double c = std::cos(offset);
     const double s = std::sin(offset);
     const double x = pose.pose.position.x;
     const double y = pose.pose.position.y;
     return srf_engine::msgs::Pose2D{transform.transform.translation.x + c * x - s * y,
                         transform.transform.translation.y + s * x + c * y, wrap(offset + yaw)};
-  } catch (const srf_engine::TransformException&) {
+  } catch (const srf_tf::TransformException&) {
     return std::nullopt;
   }
 }
@@ -355,7 +355,7 @@ void Navigator::publish_plan(const std::vector<srf_engine::msgs::Pose2D>& path) 
     srf_engine::msgs::PoseStamped pose;
     pose.header = message.header;
     pose.pose.position = {point.x, point.y, 0.0};
-    pose.pose.orientation = srf_engine::tfmath::from_yaw(point.theta);
+    pose.pose.orientation = srf_engine::math::from_yaw(point.theta);
     message.poses.push_back(std::move(pose));
   }
   publish(plan_topic_.value(), std::move(message), srf_engine::QOS_LATCHED);
@@ -381,7 +381,7 @@ void Navigator::publish_global_costmap() {
   message.info.width = static_cast<std::uint32_t>(grid_->width);
   message.info.height = static_cast<std::uint32_t>(grid_->height);
   message.info.origin.position = {grid_->origin_x, grid_->origin_y, 0.0};
-  message.info.origin.orientation = srf_engine::tfmath::from_yaw(0.0);
+  message.info.origin.orientation = srf_engine::math::from_yaw(0.0);
   message.data.resize(grid_->cost.size());
   for (std::size_t index = 0; index < grid_->cost.size(); ++index) {
     message.data[index] = occupancy_value(grid_->cost[index]);
@@ -413,7 +413,7 @@ void Navigator::publish_local_costmap() {
   message.info.height = static_cast<std::uint32_t>(height);
   message.info.origin.position = {grid_->origin_x + static_cast<double>(start_x) * resolution,
                                   grid_->origin_y + static_cast<double>(start_y) * resolution, 0.0};
-  message.info.origin.orientation = srf_engine::tfmath::from_yaw(0.0);
+  message.info.origin.orientation = srf_engine::math::from_yaw(0.0);
   message.data.resize(static_cast<std::size_t>(width) * static_cast<std::size_t>(height), -1);
   for (int y = 0; y < height; ++y) {
     const int grid_y = start_y + y;

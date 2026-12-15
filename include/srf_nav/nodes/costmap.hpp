@@ -14,8 +14,8 @@
 #include "srf_engine/msgs.hpp"
 #include "srf_engine/node.hpp"
 #include "srf_engine/parameter.hpp"
-#include "srf_engine/tf/tf.hpp"
-#include "srf_engine/tf/tf_topics.hpp"
+#include "srf_tf/buffer.hpp"
+#include "srf_tf/tf_topics.hpp"
 #include "srf_engine/time/timer.hpp"
 #include "srf_engine/topic.hpp"
 
@@ -42,7 +42,7 @@ class CostmapNode final : public srf_engine::Node {
 
   [[nodiscard]] std::shared_ptr<const Costmap> costmap() const;
   [[nodiscard]] std::optional<srf_engine::msgs::Pose2D> get_robot_pose() const;
-  [[nodiscard]] srf_engine::Buffer& buffer() { return buffer_; }
+  [[nodiscard]] srf_tf::Buffer& buffer() { return buffer_; }
   [[nodiscard]] std::string global_frame() const { return global_frame_.value(); }
   [[nodiscard]] std::string robot_base_frame() const { return robot_base_frame_.value(); }
   // nav2 getRobotFootprint / getInscribedRadius / getCircumscribedRadius. footprint 가 없으면 빈 목록, 두 반경 = robot_radius.
@@ -81,8 +81,8 @@ class CostmapNode final : public srf_engine::Node {
   srf_engine::Parameter<std::string> markers_topic_;
   srf_engine::Parameter<std::string> speed_limit_topic_;
 
-  srf_engine::Buffer buffer_;
-  std::unique_ptr<srf_engine::TransformListener> listener_;
+  srf_tf::Buffer buffer_;
+  std::unique_ptr<srf_tf::TransformListener> listener_;
   mutable std::mutex mutex_;
   std::atomic<bool> publish_enabled_{true};  // <name>/set_publish 서비스로 켜고 끈다. 계산은 계속하고 발행만 멈춘다
   std::optional<srf_engine::msgs::OccupancyGrid> map_;

@@ -8,7 +8,7 @@
 #include <deque>
 #include <thread>
 
-#include "srf_engine/tf/math.hpp"
+#include "srf_engine/math.hpp"
 #include "srf_engine/util/json.hpp"
 
 namespace srf_nav {
@@ -36,7 +36,7 @@ std::vector<Frontier> find_frontiers(const srf_engine::msgs::OccupancyGrid& grid
     }
   }
   // 8이웃으로 덩어리 묶기
-  const double yaw = srf_engine::tfmath::yaw_of(grid.info.origin.orientation);
+  const double yaw = srf_engine::math::yaw_of(grid.info.origin.orientation);
   const double c = std::cos(yaw), s = std::sin(yaw);
   const auto world = [&](int x, int y) {
     const double lx = (x + 0.5) * res, ly = (y + 0.5) * res;
@@ -98,7 +98,7 @@ FrontierExplorer::FrontierExplorer(srf_engine::Context& context, std::string nam
       replan_period_(declare_parameter<double>("replan_period", 3.0, [](double v) { return v > 0.0; })),
       goal_timeout_(declare_parameter<double>("goal_timeout", 60.0, [](double v) { return v > 0.0; })) {
   register_codecs();  // so remote peers can send these goals / calls
-  tf_listener_ = std::make_unique<srf_engine::TransformListener>(tf_buffer_, *this);
+  tf_listener_ = std::make_unique<srf_tf::TransformListener>(tf_buffer_, *this);
   nav_ = std::make_unique<NavClient>(context, srf_nav::NAVIGATE_TO_POSE_ACTION);
   subscribe<srf_engine::msgs::OccupancyGrid>(
       map_topic_.value(),
@@ -186,7 +186,7 @@ srf_engine::msgs::String FrontierExplorer::execute(Handle& handle) {
     nav_goal.pose.header = srf_engine::msgs::Header{now(), global_frame_.value()};
     nav_goal.pose.pose.position = {target.x, target.y, 0.0};
     nav_goal.pose.pose.orientation =
-        srf_engine::tfmath::from_yaw(std::atan2(target.y - robot->second, target.x - robot->first));
+        srf_engine::math::from_yaw(std::atan2(target.y - robot->second, target.x - robot->first));
     ++goals;
     try {
       const auto nav = nav_->send_goal(nav_goal);

@@ -8,13 +8,13 @@
 #include <cstdio>
 #include <utility>
 
-#include "srf_engine/tf/math.hpp"
+#include "srf_engine/math.hpp"
 #include "srf_engine/qos.hpp"
 
 namespace srf_nav {
 
 namespace {
-double yaw_of(const srf_engine::msgs::Quaternion& q) { return srf_engine::tfmath::yaw_of(q); }
+double yaw_of(const srf_engine::msgs::Quaternion& q) { return srf_engine::math::yaw_of(q); }
 }  // namespace
 
 PlannerServer::PlannerServer(srf_engine::Context& context, CostmapNode& global_costmap, std::string name,
@@ -28,7 +28,7 @@ PlannerServer::PlannerServer(srf_engine::Context& context, CostmapNode& global_c
       plan_topic_(declare_parameter<std::string>("plan_topic", "plan")),
       buffer_() {
   register_codecs();  // so remote peers can send these goals / calls
-  listener_ = std::make_unique<srf_engine::TransformListener>(buffer_, *this);
+  listener_ = std::make_unique<srf_tf::TransformListener>(buffer_, *this);
   for (const auto& id : planner_plugins_.value()) {
     const auto kind = declare_parameter<std::string>(
         id + ".plugin", "nav2_navfn_planner::NavfnPlanner",
@@ -90,7 +90,7 @@ std::optional<Pose2> PlannerServer::pose_in_frame(const srf_engine::msgs::PoseSt
     return Pose2{transform.transform.translation.x + c * pose.pose.position.x - s * pose.pose.position.y,
                  transform.transform.translation.y + s * pose.pose.position.x + c * pose.pose.position.y,
                  offset + yaw};
-  } catch (const srf_engine::TransformException&) {
+  } catch (const srf_tf::TransformException&) {
     return std::nullopt;
   }
 }
@@ -157,11 +157,11 @@ srf_nav::ComputePathToPoseResult PlannerServer::plan_path(
       srf_engine::msgs::PoseStamped pose;
       pose.header = path.header;
       pose.pose.position = {points[index].first, points[index].second, 0.0};
-      pose.pose.orientation = srf_engine::tfmath::from_yaw(yaw);
+      pose.pose.orientation = srf_engine::math::from_yaw(yaw);
       path.poses.push_back(std::move(pose));
     }
     if (path.poses.size() > 2) {
-      path.poses[path.poses.size() - 2].pose.orientation = srf_engine::tfmath::from_yaw(target->yaw);
+      path.poses[path.poses.size() - 2].pose.orientation = srf_engine::math::from_yaw(target->yaw);
     }
     result.path = path;
   } catch (const PlannerError& error) {

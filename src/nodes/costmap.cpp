@@ -5,7 +5,7 @@
 #include <cstddef>
 #include <utility>
 
-#include "srf_engine/tf/math.hpp"
+#include "srf_engine/math.hpp"
 #include "srf_nav/msgs.hpp"
 #include "srf_map/nodes/map_marker.hpp"
 #include "srf_engine/qos.hpp"
@@ -56,7 +56,7 @@ CostmapNode::CostmapNode(srf_engine::Context& context, std::string name, std::ma
                                                    [](double value) { return value > 0.0; })),
       markers_topic_(declare_parameter<std::string>("markers_topic", "map_markers")),
       speed_limit_topic_(declare_parameter<std::string>("speed_limit_topic", "speed_limit")) {
-  listener_ = std::make_unique<srf_engine::TransformListener>(buffer_, *this);
+  listener_ = std::make_unique<srf_tf::TransformListener>(buffer_, *this);
   // 서비스 <name>/set_publish (std_srvs/SetBool): 계획·회피는 이 costmap 을 계속 쓰므로 계산은 두고 발행만 켜고 끈다.
   // 끄면 빈 격자(0x0)를 한 번 내서 화면의 마지막 격자를 지우고 그 뒤로는 내지 않는다. 켜면 바로 현재 격자를 낸다.
   const std::string base = this->name();  // 생성자 인자 name 과 같은 이름이라 this-> 로
@@ -160,8 +160,8 @@ std::optional<srf_engine::msgs::Pose2D> CostmapNode::get_robot_pose() const {
     const srf_engine::msgs::TransformStamped transform =
         buffer_.lookup_transform(global_frame_.value(), robot_base_frame_.value());
     return srf_engine::msgs::Pose2D{transform.transform.translation.x, transform.transform.translation.y,
-                        srf_engine::tfmath::yaw_of(transform.transform.rotation)};
-  } catch (const srf_engine::TransformException&) {
+                        srf_engine::math::yaw_of(transform.transform.rotation)};
+  } catch (const srf_tf::TransformException&) {
     return std::nullopt;
   }
 }
@@ -204,14 +204,14 @@ void CostmapNode::on_scan(const std::string& source, const srf_engine::msgs::Las
     transform = buffer_.lookup_transform(global_frame_.value(), scan.header.frame_id,
                                          scan.header.stamp == 0.0 ? std::nullopt
                                                                   : std::optional<double>(scan.header.stamp));
-  } catch (const srf_engine::TransformException&) {
+  } catch (const srf_tf::TransformException&) {
     try {
       transform = buffer_.lookup_transform(global_frame_.value(), scan.header.frame_id);
-    } catch (const srf_engine::TransformException&) {
+    } catch (const srf_tf::TransformException&) {
       return;
     }
   }
-  const double yaw = srf_engine::tfmath::yaw_of(transform.transform.rotation);
+  const double yaw = srf_engine::math::yaw_of(transform.transform.rotation);
   const double ox = transform.transform.translation.x;
   const double oy = transform.transform.translation.y;
   const int origin_i = static_cast<int>(std::floor(ox / resolution));
@@ -323,7 +323,7 @@ void CostmapNode::rebuild() {
 namespace {
 
 // 구역 바닥 다각형을 global 프레임으로 (같은 프레임이면 그대로, 아니면 TF).
-std::optional<std::vector<srf_engine::msgs::Point>> footprint_in(const srf_engine::Buffer& buffer, const srf_engine::msgs::MapZone& zone,
+std::optional<std::vector<srf_engine::msgs::Point>> footprint_in(const srf_tf::Buffer& buffer, const srf_engine::msgs::MapZone& zone,
                                                      const std::string& frame) {
   auto points = srf_map::zone_footprint(zone);
   if (zone.frame_id.empty() || zone.frame_id == frame) {
@@ -332,7 +332,7 @@ std::optional<std::vector<srf_engine::msgs::Point>> footprint_in(const srf_engin
   try {
     const auto t = buffer.lookup_transform(frame, zone.frame_id).transform;
     for (auto& p : points) {
-      p = srf_engine::tfmath::apply(t, p);
+      p = srf_engine::math::apply(t, p);
     }
     return points;
   } catch (const std::exception&) {

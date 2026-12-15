@@ -6,13 +6,13 @@
 #include <cstdio>
 #include <utility>
 
-#include "srf_engine/tf/math.hpp"
+#include "srf_engine/math.hpp"
 #include "srf_engine/qos.hpp"
 
 namespace srf_nav {
 
 namespace {
-double yaw_of(const srf_engine::msgs::Quaternion& q) { return srf_engine::tfmath::yaw_of(q); }
+double yaw_of(const srf_engine::msgs::Quaternion& q) { return srf_engine::math::yaw_of(q); }
 }  // namespace
 
 bool ControllerServer::ProgressChecker::check(const Pose2& pose, double now) {
@@ -259,7 +259,7 @@ srf_nav::FollowPathResult ControllerServer::run(
           cached_path = transform_path(original, path_frame, frame);
         }
         path = cached_path;
-      } catch (const srf_engine::TransformException& error) {
+      } catch (const srf_tf::TransformException& error) {
         return fail(srf_nav::FollowPathResult::TF_ERROR, error.what());
       }
     }
@@ -352,7 +352,7 @@ void ControllerServer::publish_command(
       srf_engine::msgs::PoseStamped pose;
       pose.header = path.header;
       pose.pose.position = {point.x, point.y, 0.0};
-      pose.pose.orientation = srf_engine::tfmath::from_yaw(point.yaw);
+      pose.pose.orientation = srf_engine::math::from_yaw(point.yaw);
       path.poses.push_back(std::move(pose));
     }
     publish(local_plan_topic_.value(), std::move(path), srf_engine::QOS_DEFAULT);

@@ -1,3 +1,5 @@
+English · [한국어](README_KO.md)
+
 # srf-nav
 
 Navigation for [srf](https://github.com/dooboostore-robotics/srf), the ROS 2–style C++ robotics framework: a **Nav2-style stack** (costmaps, global planners, local controllers, recovery behaviors and a behavior-tree navigator), the standalone **driving nodes** that sit around it (a lightweight A\* navigator, a velocity smoother and a collision monitor), the **map nodes** (map server, saver and catalog), **frontier exploration**, the nav2 **messages** with their wire codecs, and **viewer panels** for srf-viz.

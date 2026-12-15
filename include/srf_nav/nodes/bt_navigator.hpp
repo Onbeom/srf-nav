@@ -12,8 +12,8 @@
 #include "srf_engine/action.hpp"
 #include "srf_nav/msgs.hpp"
 #include "srf_engine/node.hpp"
-#include "srf_engine/tf/tf.hpp"
-#include "srf_engine/tf/tf_topics.hpp"
+#include "srf_tf/buffer.hpp"
+#include "srf_tf/tf_topics.hpp"
 
 namespace srf_nav {
 
@@ -78,8 +78,8 @@ class BtNavigator final : public srf_engine::Node {
   srf_engine::Parameter<std::string> robot_base_frame_;
   srf_engine::Parameter<std::string> status_topic_;
 
-  srf_engine::Buffer buffer_;
-  std::unique_ptr<srf_engine::TransformListener> listener_;
+  srf_tf::Buffer buffer_;
+  std::unique_ptr<srf_tf::TransformListener> listener_;
   std::unique_ptr<PlannerClient> planner_;
   std::unique_ptr<ControllerClient> controller_;
   std::unique_ptr<SpinClient> spin_;

@@ -152,7 +152,7 @@ CollisionMonitor::CollisionMonitor(srf_engine::Context& context, std::string nam
     polygons_.push_back(std::move(polygon));
   }
 
-  listener_ = std::make_unique<srf_engine::TransformListener>(buffer_, *this);
+  listener_ = std::make_unique<srf_tf::TransformListener>(buffer_, *this);
   for (const auto& source : observation_sources_.value()) {
     const auto topic = declare_parameter<std::string>(source + ".topic", source);
     scan_subscriptions_.push_back(
@@ -181,10 +181,10 @@ void CollisionMonitor::on_scan(const std::string& source, const srf_engine::msgs
   srf_engine::msgs::TransformStamped transform;
   try {
     transform = buffer_.lookup_transform(base_frame_id_.value(), scan.header.frame_id);
-  } catch (const srf_engine::TransformException&) {
+  } catch (const srf_tf::TransformException&) {
     return;
   }
-  const double yaw = srf_engine::tfmath::yaw_of(transform.transform.rotation);
+  const double yaw = srf_engine::math::yaw_of(transform.transform.rotation);
   const double c = std::cos(yaw);
   const double s = std::sin(yaw);
   const double min_range = std::max<double>(scan.range_min, 0.0);

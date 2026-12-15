@@ -11,11 +11,12 @@
 #include "srf_engine/action.hpp"
 #include "srf_nav/msgs.hpp"
 #include "srf_engine/node.hpp"
-#include "srf_engine/tf/tf.hpp"
-#include "srf_engine/tf/tf_topics.hpp"
+#include "srf_tf/buffer.hpp"
+#include "srf_tf/tf_topics.hpp"
 
 #include "srf_nav/nodes/costmap.hpp"
 #include "srf_nav/planners/global_planner.hpp"
+#include "srf_nav/planners/planner_plugins.hpp"
 
 namespace srf_nav {
 
@@ -48,8 +49,8 @@ class PlannerServer final : public srf_engine::Node {
   std::map<std::string, std::unique_ptr<NavPlannerPlugin>> planners_;
   srf_engine::Parameter<std::vector<std::string>> planner_plugins_;
   srf_engine::Parameter<std::string> plan_topic_;
-  srf_engine::Buffer buffer_;
-  std::unique_ptr<srf_engine::TransformListener> listener_;
+  srf_tf::Buffer buffer_;
+  std::unique_ptr<srf_tf::TransformListener> listener_;
   std::unique_ptr<srf_engine::ActionServer<srf_nav::ComputePathToPoseGoal, srf_nav::ComputePathToPoseFeedback,
                                srf_nav::ComputePathToPoseResult>>
       action_;

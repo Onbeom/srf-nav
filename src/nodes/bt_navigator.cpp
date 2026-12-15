@@ -9,7 +9,7 @@
 #include <thread>
 #include <utility>
 
-#include "srf_engine/tf/math.hpp"
+#include "srf_engine/math.hpp"
 #include "srf_engine/qos.hpp"
 
 namespace srf_nav {
@@ -47,7 +47,7 @@ BtNavigator::BtNavigator(srf_engine::Context& context, std::string name,
       robot_base_frame_(declare_parameter<std::string>("robot_base_frame", "base_footprint")),
       status_topic_(declare_parameter<std::string>("status_topic", "goal_status")) {
   register_codecs();  // so remote peers can send these goals / calls
-  listener_ = std::make_unique<srf_engine::TransformListener>(buffer_, *this);
+  listener_ = std::make_unique<srf_tf::TransformListener>(buffer_, *this);
   planner_ = std::make_unique<PlannerClient>(context, srf_nav::COMPUTE_PATH_TO_POSE_ACTION);
   controller_ = std::make_unique<ControllerClient>(context, srf_nav::FOLLOW_PATH_ACTION);
   spin_ = std::make_unique<SpinClient>(context, srf_nav::SPIN_ACTION);
@@ -111,7 +111,7 @@ std::optional<srf_engine::msgs::PoseStamped> BtNavigator::robot_pose() const {
     pose.pose.position = {transform.transform.translation.x, transform.transform.translation.y, 0.0};
     pose.pose.orientation = transform.transform.rotation;
     return pose;
-  } catch (const srf_engine::TransformException&) {
+  } catch (const srf_tf::TransformException&) {
     return std::nullopt;
   }
 }

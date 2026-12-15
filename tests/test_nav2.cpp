@@ -10,7 +10,7 @@
 
 #include "srf_engine/action.hpp"
 #include "srf_engine/context.hpp"
-#include "srf_engine/tf/math.hpp"
+#include "srf_engine/math.hpp"
 #include "srf_nav/msgs.hpp"
 #include "srf_engine/node.hpp"
 #include "srf_nav/nodes/behavior_server.hpp"
@@ -21,7 +21,7 @@
 #include "srf_nav/nodes/costmap.hpp"
 #include "srf_nav/nodes/planner_server.hpp"
 #include "srf_engine/qos.hpp"
-#include "srf_engine/tf/tf_topics.hpp"
+#include "srf_tf/tf_topics.hpp"
 
 #include "test_framework.hpp"
 
@@ -72,7 +72,7 @@ srf_engine::msgs::TransformStamped transform(const std::string& parent, const st
   message.header = srf_engine::msgs::Header{1.0, parent};
   message.child_frame_id = child;
   message.transform.translation = {x, y, 0.0};
-  message.transform.rotation = srf_engine::tfmath::from_yaw(yaw);
+  message.transform.rotation = srf_engine::math::from_yaw(yaw);
   return message;
 }
 
@@ -346,8 +346,8 @@ SRF_TEST(nav2_bt_navigator_drives_and_cancels) {
   });
 
   srf_engine::Node sim(context, "sim");
-  srf_engine::StaticTransformBroadcaster static_tf(sim);
-  srf_engine::TransformBroadcaster dynamic_tf(sim);
+  srf_tf::StaticTransformBroadcaster static_tf(sim);
+  srf_tf::TransformBroadcaster dynamic_tf(sim);
   sim.publish("map", make_map(), srf_engine::QOS_LATCHED);
   static_tf.send_transform(transform("map", "odom", 0.0, 0.0, 0.0));
   dynamic_tf.send_transform(transform("odom", "base_footprint", 0.3, 1.2, 0.0));

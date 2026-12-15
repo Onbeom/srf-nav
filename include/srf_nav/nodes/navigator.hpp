@@ -11,8 +11,8 @@
 
 #include "srf_engine/msgs.hpp"
 #include "srf_engine/node.hpp"
-#include "srf_engine/tf/tf.hpp"
-#include "srf_engine/tf/tf_topics.hpp"
+#include "srf_tf/buffer.hpp"
+#include "srf_tf/tf_topics.hpp"
 
 namespace srf_nav {
 
@@ -92,8 +92,8 @@ class Navigator final : public srf_engine::Node {
   srf_engine::Parameter<double> local_costmap_size_;
   srf_engine::Parameter<double> costmap_period_;
 
-  srf_engine::Buffer buffer_;
-  std::unique_ptr<srf_engine::TransformListener> listener_;
+  srf_tf::Buffer buffer_;
+  std::unique_ptr<srf_tf::TransformListener> listener_;
   mutable std::mutex mutex_;
   std::optional<Grid> grid_;
   std::vector<srf_engine::msgs::Pose2D> path_;

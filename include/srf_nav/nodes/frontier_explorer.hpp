@@ -12,8 +12,8 @@
 #include "srf_engine/msgs.hpp"
 #include "srf_nav/msgs.hpp"
 #include "srf_engine/node.hpp"
-#include "srf_engine/tf/tf.hpp"
-#include "srf_engine/tf/tf_topics.hpp"
+#include "srf_tf/buffer.hpp"
+#include "srf_tf/tf_topics.hpp"
 
 namespace srf_nav {
 
@@ -59,8 +59,8 @@ class FrontierExplorer final : public srf_engine::Node {
   srf_engine::Parameter<double> replan_period_;
   srf_engine::Parameter<double> goal_timeout_;
 
-  srf_engine::Buffer tf_buffer_;
-  std::unique_ptr<srf_engine::TransformListener> tf_listener_;
+  srf_tf::Buffer tf_buffer_;
+  std::unique_ptr<srf_tf::TransformListener> tf_listener_;
   std::unique_ptr<NavClient> nav_;
   std::unique_ptr<Server> server_;
   std::mutex mutex_;
