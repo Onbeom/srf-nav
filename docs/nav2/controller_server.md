@@ -107,7 +107,7 @@ Result error codes (`FollowPathResult`): `NONE`=0, `UNKNOWN`=100, `INVALID_CONTR
 ## Example
 
 ```cpp
-#include "srf_nav/controller_server.hpp"
+#include "srf_nav/nodes/controller_server.hpp"
 
 auto controller = std::make_unique<srf_nav::ControllerServer>(
     context, *local_costmap, "controller_server",
@@ -147,5 +147,5 @@ To follow a path to the end on the same thread without the action, call `control
 
 ## Source locations
 
-- [`include/srf_nav/controller_server.hpp`](../../include/srf_nav/controller_server.hpp)
-- [`src/controller_server.cpp`](../../src/controller_server.cpp)
+- [`include/srf_nav/nodes/controller_server.hpp`](../../include/srf_nav/nodes/controller_server.hpp)
+- [`src/nodes/controller_server.cpp`](../../src/nodes/controller_server.cpp)

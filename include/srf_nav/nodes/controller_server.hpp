@@ -14,19 +14,19 @@
 #include "srf_nav/msgs.hpp"
 #include "srf_engine/node.hpp"
 #include "srf_engine/tf/tf.hpp"
-#include "srf_engine/tf/tf_ros.hpp"
+#include "srf_engine/tf/tf_topics.hpp"
 #include "srf_engine/time/timer.hpp"
 
 #include "srf_nav/controllers/controller.hpp"
-#include "srf_nav/costmap/costmap_2d_ros.hpp"
+#include "srf_nav/nodes/costmap.hpp"
 
 namespace srf_nav {
 
 // nav2 controller_server 흉내: follow_path 액션으로 경로를 받아 controller_frequency마다 cmd_vel을 낸다.
-// local_costmap(Costmap2DROS)은 별도 노드에서 받는다. 경로가 새로 오면 진행 중인 goal은 물러난다.
+// local_costmap(CostmapNode)은 별도 노드에서 받는다. 경로가 새로 오면 진행 중인 goal은 물러난다.
 class ControllerServer final : public srf_engine::Node {
  public:
-  explicit ControllerServer(srf_engine::Context& context, Costmap2DROS& local_costmap,
+  explicit ControllerServer(srf_engine::Context& context, CostmapNode& local_costmap,
                             std::string name = "controller_server",
                             std::map<std::string, srf_engine::ParamValue> parameters = {},
                             ControllerRegistry registry = builtin_controllers());
@@ -62,7 +62,7 @@ class ControllerServer final : public srf_engine::Node {
                                                   const std::string& target) const;
   [[nodiscard]] srf_nav::FollowPathResult fail(int code, const std::string& message);
 
-  Costmap2DROS& costmap_;
+  CostmapNode& costmap_;
   ControllerRegistry registry_;
   std::map<std::string, std::unique_ptr<NavControllerPlugin>> controllers_;
   srf_engine::Parameter<std::vector<std::string>> controller_plugins_;

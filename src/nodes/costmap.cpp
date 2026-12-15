@@ -1,4 +1,4 @@
-#include "srf_nav/costmap/costmap_2d_ros.hpp"
+#include "srf_nav/nodes/costmap.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -7,7 +7,7 @@
 
 #include "srf_engine/tf/math.hpp"
 #include "srf_nav/msgs.hpp"
-#include "srf_engine/nodes/map/map_marker.hpp"
+#include "srf_map/nodes/map_marker.hpp"
 #include "srf_engine/qos.hpp"
 
 namespace srf_nav {
@@ -21,7 +21,7 @@ bool valid_layer(const std::string& name) {
 
 }  // namespace
 
-Costmap2DROS::Costmap2DROS(srf_engine::Context& context, std::string name, std::map<std::string, srf_engine::ParamValue> parameters)
+CostmapNode::CostmapNode(srf_engine::Context& context, std::string name, std::map<std::string, srf_engine::ParamValue> parameters)
     : Node(context, std::move(name), std::move(parameters)),
       global_frame_(declare_parameter<std::string>("global_frame", "map")),
       robot_base_frame_(declare_parameter<std::string>("robot_base_frame", "base_footprint")),
@@ -116,21 +116,21 @@ Costmap2DROS::Costmap2DROS(srf_engine::Context& context, std::string name, std::
                 rolling_window_.value() ? "true" : "false");
 }
 
-Costmap2DROS::~Costmap2DROS() {
+CostmapNode::~CostmapNode() {
   shutdown();  // 타이머·구독 콜백이 멤버를 만지기 전에 멈춘다
 }
 
-bool Costmap2DROS::has_layer(const std::string& layer) const {
+bool CostmapNode::has_layer(const std::string& layer) const {
   const auto values = plugins_.value();
   return std::find(values.begin(), values.end(), layer) != values.end();
 }
 
-std::shared_ptr<const Costmap> Costmap2DROS::costmap() const {
+std::shared_ptr<const Costmap> CostmapNode::costmap() const {
   std::lock_guard<std::mutex> lock(mutex_);
   return costmap_;
 }
 
-std::vector<srf_engine::msgs::Point> Costmap2DROS::get_robot_footprint() const {
+std::vector<srf_engine::msgs::Point> CostmapNode::get_robot_footprint() const {
   const std::string value = footprint_.value();
   if (value.empty() || value == "[]") {
     return {};
@@ -138,24 +138,24 @@ std::vector<srf_engine::msgs::Point> Costmap2DROS::get_robot_footprint() const {
   return make_footprint_from_string(value).value_or(std::vector<srf_engine::msgs::Point>{});
 }
 
-double Costmap2DROS::get_inscribed_radius() const {
+double CostmapNode::get_inscribed_radius() const {
   const auto footprint = get_robot_footprint();
   return footprint.empty() ? robot_radius_.value() : calculate_min_and_max_distances(footprint).first;
 }
 
-double Costmap2DROS::get_circumscribed_radius() const {
+double CostmapNode::get_circumscribed_radius() const {
   const auto footprint = get_robot_footprint();
   return footprint.empty() ? robot_radius_.value() : calculate_min_and_max_distances(footprint).second;
 }
 
-double Costmap2DROS::costmap_resolution() const {
+double CostmapNode::costmap_resolution() const {
   if (rolling_window_.value()) {
     return resolution_.value();
   }
   return map_ ? map_->info.resolution : resolution_.value();
 }
 
-std::optional<srf_engine::msgs::Pose2D> Costmap2DROS::get_robot_pose() const {
+std::optional<srf_engine::msgs::Pose2D> CostmapNode::get_robot_pose() const {
   try {
     const srf_engine::msgs::TransformStamped transform =
         buffer_.lookup_transform(global_frame_.value(), robot_base_frame_.value());
@@ -166,7 +166,7 @@ std::optional<srf_engine::msgs::Pose2D> Costmap2DROS::get_robot_pose() const {
   }
 }
 
-void Costmap2DROS::on_map(const srf_engine::msgs::OccupancyGrid& map) {
+void CostmapNode::on_map(const srf_engine::msgs::OccupancyGrid& map) {
   const bool empty = map.info.width == 0 || map.info.height == 0;
   {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -186,7 +186,7 @@ void Costmap2DROS::on_map(const srf_engine::msgs::OccupancyGrid& map) {
   rebuild();
 }
 
-void Costmap2DROS::on_scan(const std::string& source, const srf_engine::msgs::LaserScan& scan) {
+void CostmapNode::on_scan(const std::string& source, const srf_engine::msgs::LaserScan& scan) {
   (void)source;
   if (scan_period_.value() > 0.0) {
     const double current = now();
@@ -242,7 +242,7 @@ void Costmap2DROS::on_scan(const std::string& source, const srf_engine::msgs::La
   obstacles_.insert(marks.begin(), marks.end());
 }
 
-void Costmap2DROS::rebuild() {
+void CostmapNode::rebuild() {
   srf_engine::msgs::OccupancyGrid map_copy;
   bool has_map = false;
   std::set<std::pair<int, int>> obstacles;
@@ -325,7 +325,7 @@ namespace {
 // 구역 바닥 다각형을 global 프레임으로 (같은 프레임이면 그대로, 아니면 TF).
 std::optional<std::vector<srf_engine::msgs::Point>> footprint_in(const srf_engine::Buffer& buffer, const srf_engine::msgs::MapZone& zone,
                                                      const std::string& frame) {
-  auto points = srf_engine::nodes::zone_footprint(zone);
+  auto points = srf_map::zone_footprint(zone);
   if (zone.frame_id.empty() || zone.frame_id == frame) {
     return points;
   }
@@ -352,7 +352,7 @@ bool inside(const std::vector<srf_engine::msgs::Point>& p, double x, double y) {
 
 }  // namespace
 
-void Costmap2DROS::apply_keepout(Costmap& costmap, const srf_engine::msgs::MapMarkers& markers) {
+void CostmapNode::apply_keepout(Costmap& costmap, const srf_engine::msgs::MapMarkers& markers) {
   for (const auto& zone : markers.zones) {
     if (zone.kind != "keepout") {
       continue;
@@ -379,7 +379,7 @@ void Costmap2DROS::apply_keepout(Costmap& costmap, const srf_engine::msgs::MapMa
   }
 }
 
-void Costmap2DROS::update_speed_limit(const srf_engine::msgs::MapMarkers& markers) {
+void CostmapNode::update_speed_limit(const srf_engine::msgs::MapMarkers& markers) {
   const auto pose = get_robot_pose();
   if (!pose) {
     return;
@@ -389,7 +389,7 @@ void Costmap2DROS::update_speed_limit(const srf_engine::msgs::MapMarkers& marker
     if (zone.kind != "speed") {
       continue;
     }
-    const auto value = srf_engine::nodes::marker_property_number(zone.properties, "speed_limit");
+    const auto value = srf_map::marker_property_number(zone.properties, "speed_limit");
     const auto polygon = footprint_in(buffer_, zone, global_frame_.value());
     if (value && polygon && polygon->size() >= 3 && inside(*polygon, pose->x, pose->y)) {
       limit = limit ? std::min(*limit, *value) : *value;
@@ -406,7 +406,7 @@ void Costmap2DROS::update_speed_limit(const srf_engine::msgs::MapMarkers& marker
   publish(speed_limit_topic_.value(), message, srf_engine::QOS_LATCHED);
 }
 
-void Costmap2DROS::publish_costmap() {
+void CostmapNode::publish_costmap() {
   if (!publish_enabled_.load()) return;
   const auto current = costmap();
   srf_engine::msgs::OccupancyGrid message;

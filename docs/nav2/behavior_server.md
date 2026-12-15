@@ -61,7 +61,7 @@ Cancellation ends with action status `Canceled` and `error_msg="취소"` ("cance
 ## Example
 
 ```cpp
-#include "srf_nav/behavior_server.hpp"
+#include "srf_nav/nodes/behavior_server.hpp"
 
 auto behavior = std::make_unique<srf_nav::BehaviorServer>(
     context, "behavior_server",
@@ -96,5 +96,5 @@ spin.send_goal(goal)->result(10.0);
 
 ## Source locations
 
-- [`include/srf_nav/behavior_server.hpp`](../../include/srf_nav/behavior_server.hpp)
-- [`src/behavior_server.cpp`](../../src/behavior_server.cpp)
+- [`include/srf_nav/nodes/behavior_server.hpp`](../../include/srf_nav/nodes/behavior_server.hpp)
+- [`src/nodes/behavior_server.cpp`](../../src/nodes/behavior_server.cpp)

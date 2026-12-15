@@ -4,7 +4,7 @@
 
 ## When to use
 
-- To keep a map built with [cartographer](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/cartographer.md) as files.
+- To keep a map built with [cartographer](https://github.com/dooboostore-robotics/srf-cartographer#readme) as files.
 - To manage maps by name, use `save` on [map_catalog](map_catalog.md) — it calls this service internally and also saves markers and pose.
 
 ## Flow diagram
@@ -35,7 +35,7 @@ sequenceDiagram
 2. **Get the map**: **briefly subscribes with latched QoS** to `map_topic` (`map` if empty). Because the topic is latched, the last published map arrives right away. Fails if nothing arrives within `save_map_timeout` seconds.
 3. **Path**: strips a `.yaml` extension from `map_url` (`map` if empty). Absolute paths are used as is; relative paths become `maps_directory / url`.
 4. **Thresholds**: uses the request's `free_thresh`/`occupied_thresh` if greater than 0, otherwise the parameter defaults.
-5. **Write**: writes `<path>.pgm` and `<path>.yaml` with [map_io](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/map_io.md)'s `save_map` (creating the folder if needed).
+5. **Write**: writes `<path>.pgm` and `<path>.yaml` with [map_io](https://github.com/dooboostore-robotics/srf-map/blob/main/docs/map_io.md)'s `save_map` (creating the folder if needed).
 
 ## Interface
 
@@ -66,7 +66,7 @@ sequenceDiagram
 
 ```cpp
 #include "srf_nav/map_srv.hpp"
-#include "srf_nav/map_saver.hpp"
+#include "srf_nav/nodes/map_saver.hpp"
 
 nodes.push_back(std::make_unique<srf_nav::MapSaver>(
     context, "map_saver", std::map<std::string, srf_engine::ParamValue>{{"maps_directory", std::string("maps")}}));
@@ -92,9 +92,9 @@ const auto response = call_service<srf_nav::SaveMapRequest, srf_nav::SaveMapResp
 
 ## Related docs
 
-- [map_io](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/map_io.md) · [map_server](map_server.md) · [map_catalog](map_catalog.md)
+- [map_io](https://github.com/dooboostore-robotics/srf-map/blob/main/docs/map_io.md) · [map_server](map_server.md) · [map_catalog](map_catalog.md)
 
 ## Source locations
 
-- [`include/srf_nav/map_saver.hpp`](../include/srf_nav/map_saver.hpp)
-- [`src/map_saver.cpp`](../src/map_saver.cpp)
+- [`include/srf_nav/nodes/map_saver.hpp`](../include/srf_nav/nodes/map_saver.hpp)
+- [`src/nodes/map_saver.cpp`](../src/nodes/map_saver.cpp)

@@ -53,7 +53,7 @@ class Costmap {
   double origin_x = 0.0;
   double origin_y = 0.0;
   std::vector<std::uint8_t> costs;
-  std::vector<srf_engine::msgs::Point> footprint;  // 로봇 몸 다각형 (robot_base_frame). 비면 robot_radius 원 — Costmap2DROS 가 채운다
+  std::vector<srf_engine::msgs::Point> footprint;  // 로봇 몸 다각형 (robot_base_frame). 비면 robot_radius 원 — CostmapNode 가 채운다
 };
 
 }  // namespace srf_nav

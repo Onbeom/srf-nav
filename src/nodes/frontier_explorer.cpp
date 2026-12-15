@@ -1,4 +1,4 @@
-#include "srf_nav/explore/frontier_explorer.hpp"
+#include "srf_nav/nodes/frontier_explorer.hpp"
 
 #include "srf_nav/codecs.hpp"
 

@@ -1,6 +1,6 @@
 # map_catalog — manage maps by name (load, save, delete, switch modes, remember the last pose)
 
-> **Summary**: Loads, saves, and deletes maps laid out as `maps_directory/<name>/map.yaml` **by name**. Actual file reading and writing is delegated to the [map_server](map_server.md) and [map_saver](map_saver.md) services; on top of that it handles [cartographer](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/cartographer.md) mode switching, linking [map_marker](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/map_marker.md) marker files, announcing the start pose (`initialpose`), and **saving the last map and pose and restoring them on restart**, all in one go.
+> **Summary**: Loads, saves, and deletes maps laid out as `maps_directory/<name>/map.yaml` **by name**. Actual file reading and writing is delegated to the [map_server](map_server.md) and [map_saver](map_saver.md) services; on top of that it handles [cartographer](https://github.com/dooboostore-robotics/srf-cartographer#readme) mode switching, linking [map_marker](https://github.com/dooboostore-robotics/srf-map/blob/main/docs/map_marker.md) marker files, announcing the start pose (`initialpose`), and **saving the last map and pose and restoring them on restart**, all in one go.
 
 ## When to use
 
@@ -98,7 +98,7 @@ maps_directory/            (current working directory if empty)
 
 When a map is loaded (via the service or by restore), it looks in `<map>/markers.yaml` for a marker whose `properties.role` equals `start_marker_role` (default `start`) and publishes its pose as `initialpose`.
 
-- Covariance: **σ 5 cm · 3°** (`cov[0] = cov[7] = 0.05²`, `cov[35] = (3°)²`). A position written in the map is trusted as accurate, so cartographer only matches within this range ([cartographer search window](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/cartographer.md#3-relocalization--widening-the-search-window)).
+- Covariance: **σ 5 cm · 3°** (`cov[0] = cov[7] = 0.05²`, `cov[35] = (3°)²`). A position written in the map is trusted as accurate, so cartographer only matches within this range ([cartographer search window](https://github.com/dooboostore-robotics/srf-cartographer#3-relocalization--widening-the-search-window)).
 - Right after switching maps the odom TF can lag, so the same value is resent **6 times, 0.5 s apart** (harmless since it's the same pose).
 - Setting `start_marker_role` to `""` disables it. Nothing is sent if there is no marker.
 
@@ -191,19 +191,19 @@ Saves write to a temporary file (`.tmp`) and rename it — if power is lost mid-
 ## Example
 
 ```cpp
-#include "srf_engine/nodes/cartographer.hpp"
-#include "srf_nav/map_catalog.hpp"
-#include "srf_engine/nodes/map/map_marker.hpp"
-#include "srf_nav/map_saver.hpp"
-#include "srf_nav/map_server.hpp"
+#include "srf_cartographer/nodes/cartographer.hpp"
+#include "srf_nav/nodes/map_catalog.hpp"
+#include "srf_map/nodes/map_marker.hpp"
+#include "srf_nav/nodes/map_saver.hpp"
+#include "srf_nav/nodes/map_server.hpp"
 
 const std::string maps = "/home/robot/maps";
 nodes.push_back(std::make_unique<srf_nav::MapServer>(
     context, "map_server", std::map<std::string, srf_engine::ParamValue>{{"maps_directory", maps}}));
 nodes.push_back(std::make_unique<srf_nav::MapSaver>(
     context, "map_saver", std::map<std::string, srf_engine::ParamValue>{{"maps_directory", maps}}));
-nodes.push_back(std::make_unique<srf_engine::nodes::MapMarker>(context));
-nodes.push_back(std::make_unique<srf_engine::nodes::Cartographer>(
+nodes.push_back(std::make_unique<srf_map::MapMarker>(context));
+nodes.push_back(std::make_unique<srf_cartographer::Cartographer>(
     context, "cartographer_node", std::map<std::string, srf_engine::ParamValue>{{"mode", std::string("idle")}}));
 nodes.push_back(std::make_unique<srf_nav::MapCatalog>(
     context, "map_catalog",
@@ -253,12 +253,12 @@ markers:
 
 ## Related docs
 
-- [map_server](map_server.md) · [map_saver](map_saver.md) · [map_io](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/map_io.md) · [map_marker](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/map_marker.md)
-- [cartographer](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/cartographer.md) — modes, initialpose covariance → search window
-- [scheduler](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/scheduler.md) — another node with the same file persistence approach
+- [map_server](map_server.md) · [map_saver](map_saver.md) · [map_io](https://github.com/dooboostore-robotics/srf-map/blob/main/docs/map_io.md) · [map_marker](https://github.com/dooboostore-robotics/srf-map/blob/main/docs/map_marker.md)
+- [cartographer](https://github.com/dooboostore-robotics/srf-cartographer#readme) — modes, initialpose covariance → search window
+- [scheduler](https://github.com/dooboostore-robotics/srf-scheduler#readme) — another node with the same file persistence approach
 
 ## Source locations
 
-- [`include/srf_nav/map_catalog.hpp`](../include/srf_nav/map_catalog.hpp)
-- [`src/map_catalog.cpp`](../src/map_catalog.cpp)
+- [`include/srf_nav/nodes/map_catalog.hpp`](../include/srf_nav/nodes/map_catalog.hpp)
+- [`src/nodes/map_catalog.cpp`](../src/nodes/map_catalog.cpp)
 - Tests: [`tests/test_map_catalog_markers.cpp`](../tests/test_map_catalog_markers.cpp) (persistence and restore), [`tests/test_map_nodes.cpp`](../tests/test_map_nodes.cpp)

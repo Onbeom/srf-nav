@@ -4,7 +4,7 @@
 
 ## When to use
 
-- To feed a saved map to [cartographer](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/cartographer.md) (localization mode), nav2 costmaps, or viewers.
+- To feed a saved map to [cartographer](https://github.com/dooboostore-robotics/srf-cartographer#readme) (localization mode), nav2 costmaps, or viewers.
 - To swap maps at runtime — though if you want to manage maps by name and also switch modes and handle markers, [map_catalog](map_catalog.md) calls these services for you.
 
 ## Flow diagram
@@ -40,7 +40,7 @@ sequenceDiagram
 
 1. **Startup**: if `yaml_filename` is not empty, the map is read and published at construction. On failure it only logs an error and the node still comes up.
 2. **Path**: absolute paths are used as is; relative paths resolve to `maps_directory / url`.
-3. **Read**: reads with [map_io](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/map_io.md)'s `load_map(path, frame_id, now())` and publishes on the `topic_name` topic with `QOS_LATCHED`. Because it is latched, nodes that subscribe later receive it too.
+3. **Read**: reads with [map_io](https://github.com/dooboostore-robotics/srf-map/blob/main/docs/map_io.md)'s `load_map(path, frame_id, now())` and publishes on the `topic_name` topic with `QOS_LATCHED`. Because it is latched, nodes that subscribe later receive it too.
 4. **Result codes**: file missing → 1, `MapIoError` → 2, any other exception → 255, success → 0.
 5. **Unload**: `unload_map` publishes an empty 0×0 map (resolution 0.05) on the same topic. Subscribers treat size 0 as "no map".
 
@@ -73,7 +73,7 @@ sequenceDiagram
 ## Example
 
 ```cpp
-#include "srf_nav/map_server.hpp"
+#include "srf_nav/nodes/map_server.hpp"
 
 nodes.push_back(std::make_unique<srf_nav::MapServer>(
     context, "map_server",
@@ -105,15 +105,15 @@ You can also call it directly from C++: `server.load("lab/map.yaml")`, `server.u
 ## Caveats and limitations
 
 - Service names follow the node name (`<node_name>/load_map`). If you rename the node, also change [map_catalog](map_catalog.md)'s `map_server` parameter.
-- For map format constraints (trinary, P5), see [map_io](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/map_io.md).
+- For map format constraints (trinary, P5), see [map_io](https://github.com/dooboostore-robotics/srf-map/blob/main/docs/map_io.md).
 
 ## Related docs
 
-- [map_io](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/map_io.md) · [map_saver](map_saver.md) · [map_catalog](map_catalog.md)
-- [cartographer](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/cartographer.md)
+- [map_io](https://github.com/dooboostore-robotics/srf-map/blob/main/docs/map_io.md) · [map_saver](map_saver.md) · [map_catalog](map_catalog.md)
+- [cartographer](https://github.com/dooboostore-robotics/srf-cartographer#readme)
 
 ## Source locations
 
-- [`include/srf_nav/map_server.hpp`](../include/srf_nav/map_server.hpp)
-- [`src/map_server.cpp`](../src/map_server.cpp)
+- [`include/srf_nav/nodes/map_server.hpp`](../include/srf_nav/nodes/map_server.hpp)
+- [`src/nodes/map_server.cpp`](../src/nodes/map_server.cpp)
 - [`include/srf_nav/map_srv.hpp`](../include/srf_nav/map_srv.hpp)

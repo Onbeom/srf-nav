@@ -13,14 +13,14 @@
 #include "srf_engine/msgs.hpp"
 #include "srf_nav/msgs.hpp"
 #include "srf_engine/node.hpp"
-#include "srf_nav/behavior_server.hpp"
-#include "srf_nav/bt_navigator.hpp"
-#include "srf_nav/controller_server.hpp"
-#include "srf_nav/costmap/costmap_2d_ros.hpp"
-#include "srf_nav/planner_server.hpp"
+#include "srf_nav/nodes/behavior_server.hpp"
+#include "srf_nav/nodes/bt_navigator.hpp"
+#include "srf_nav/nodes/controller_server.hpp"
+#include "srf_nav/nodes/costmap.hpp"
+#include "srf_nav/nodes/planner_server.hpp"
 #include "srf_engine/qos.hpp"
 #include "srf_engine/tf/math.hpp"
-#include "srf_engine/tf/tf_ros.hpp"
+#include "srf_engine/tf/tf_topics.hpp"
 
 #include "test_framework.hpp"
 
@@ -108,13 +108,13 @@ SRF_TEST(concurrency_nav2_stack_executor_10) {
   srf_engine::StaticTransformBroadcaster static_tf(sim);
   static_tf.send_transform(transform("map", "odom", 0.0, 0.0, 0.0));
 
-  srf_nav::Costmap2DROS global(
+  srf_nav::CostmapNode global(
       context, "global_costmap",
       {{"plugins", std::vector<std::string>{"static_layer", "inflation_layer"}},
        {"robot_radius", 0.1},
        {"inflation_radius", 0.3},
        {"cost_scaling_factor", 3.0}});
-  srf_nav::Costmap2DROS local(
+  srf_nav::CostmapNode local(
       context, "local_costmap",
       {{"global_frame", "odom"},
        {"robot_base_frame", "base_footprint"},

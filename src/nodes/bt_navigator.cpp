@@ -1,4 +1,4 @@
-#include "srf_nav/bt_navigator.hpp"
+#include "srf_nav/nodes/bt_navigator.hpp"
 
 #include "srf_nav/codecs.hpp"
 

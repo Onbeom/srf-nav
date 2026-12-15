@@ -12,7 +12,7 @@ It uses the same action names, messages and plugin names as ROS 2 Nav2. Everythi
 | `srf_nav::PlannerServer` | `planner_server` | `compute_path_to_pose` / `compute_path_through_poses`: a path on the global costmap (Navfn, Theta\*, Smac 2D, Smac Hybrid) | [planner_server.md](docs/nav2/planner_server.md) · [planners.md](docs/nav2/planners.md) |
 | `srf_nav::ControllerServer` | `controller_server` | `follow_path`: velocity every cycle from the local costmap (Regulated Pure Pursuit, DWB, MPPI, Rotation Shim) | [controller_server.md](docs/nav2/controller_server.md) · [controllers.md](docs/nav2/controllers.md) |
 | `srf_nav::BehaviorServer` | `behavior_server` | `spin` · `backup` · `wait` recovery behaviors | [behavior_server.md](docs/nav2/behavior_server.md) |
-| `srf_nav::Costmap2DROS` | (given) | Layers the map, lidar and map-marker zones (keepout, speed) into a per-cell cost; global and local instances | [costmap.md](docs/nav2/costmap.md) |
+| `srf_nav::CostmapNode` | (given) | Layers the map, lidar and map-marker zones (keepout, speed) into a per-cell cost; global and local instances | [costmap.md](docs/nav2/costmap.md) |
 | `srf_nav::Navigator` | `navigator` | Lightweight navigation in one node: A\* on `map` to `goal_pose` / `goal_poses`, then path following | [navigator.md](docs/navigator.md) |
 | `srf_nav::VelocitySmoother` | `velocity_smoother` | Limits velocity commands to max speed and acceleration; ramps to zero when input stops | [velocity_smoother.md](docs/velocity_smoother.md) |
 | `srf_nav::CollisionMonitor` | `collision_monitor` | Last safety stage: stops, slows or limits the command when lidar points enter zones around the robot | [collision_monitor.md](docs/collision_monitor.md) |
@@ -35,8 +35,8 @@ All names are global (no node-name prefix; one nav2 stack per `Context`).
 | `spin` · `backup` · `wait` | action | behavior_server | `nav2_msgs/Spin` · `BackUp` · `Wait` |
 | `plan` | topic (latched) | planner_server, bt_navigator, navigator | `nav_msgs/Path` |
 | `local_plan` | topic | controller_server | `nav_msgs/Path` |
-| `<costmap_name>/costmap` | topic (latched) | Costmap2DROS | `nav_msgs/OccupancyGrid` |
-| `speed_limit` | topic (latched) | Costmap2DROS (`speed_filter`) → controller_server | `nav2_msgs/SpeedLimit` |
+| `<costmap_name>/costmap` | topic (latched) | CostmapNode | `nav_msgs/OccupancyGrid` |
+| `speed_limit` | topic (latched) | CostmapNode (`speed_filter`) → controller_server | `nav2_msgs/SpeedLimit` |
 | `goal_status` | topic (latched) | bt_navigator | `std_msgs/String` |
 | `goal_pose` · `goal_poses` → `cmd_vel_nav` | topics | navigator | `geometry_msgs/PoseStamped` · `nav_msgs/Path` → `geometry_msgs/Twist` |
 | `cmd_vel_mux` → `cmd_vel_smoothed` | topics | velocity_smoother | `geometry_msgs/Twist` |
@@ -155,13 +155,13 @@ target_link_libraries(my_robot PRIVATE srf_nav::srf_nav)
 Add the library to your build as in [Getting started › 7](#7-use-it-in-your-project), then create the nodes:
 
 ```cpp
-#include "srf_nav/bt_navigator.hpp"
-#include "srf_nav/controller_server.hpp"
-#include "srf_nav/costmap/costmap_2d_ros.hpp"
-#include "srf_nav/planner_server.hpp"
+#include "srf_nav/nodes/bt_navigator.hpp"
+#include "srf_nav/nodes/controller_server.hpp"
+#include "srf_nav/nodes/costmap.hpp"
+#include "srf_nav/nodes/planner_server.hpp"
 
-srf_nav::Costmap2DROS global(context, "global_costmap", {{"plugins", std::vector<std::string>{"static_layer", "inflation_layer"}}});
-srf_nav::Costmap2DROS local(context, "local_costmap", {{"global_frame", "odom"}, {"rolling_window", true},
+srf_nav::CostmapNode global(context, "global_costmap", {{"plugins", std::vector<std::string>{"static_layer", "inflation_layer"}}});
+srf_nav::CostmapNode local(context, "local_costmap", {{"global_frame", "odom"}, {"rolling_window", true},
                                                     {"plugins", std::vector<std::string>{"obstacle_layer", "inflation_layer"}}});
 srf_nav::PlannerServer planner(context, global);       // costmaps are borrowed: create them first, keep them alive longer
 srf_nav::ControllerServer controller(context, local);

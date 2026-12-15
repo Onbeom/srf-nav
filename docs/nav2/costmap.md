@@ -1,4 +1,4 @@
-# costmap — Costmap2DROS, layers, and filters
+# costmap — CostmapNode, layers, and filters
 
 > **Summary**: Layers the map (`map`), laser (`scan`), and map marker zones (`map_markers`) in turn to build a grid with a **0~255 cost per cell**, and publishes it on `<name>/costmap`. planner_server and controller_server read this node's `costmap()` directly.
 
@@ -138,10 +138,10 @@ The robot's shape is represented **only by the radius `robot_radius`**. There is
 ## Example
 
 ```cpp
-#include "srf_nav/costmap/costmap_2d_ros.hpp"
+#include "srf_nav/nodes/costmap.hpp"
 
 // Global: map + keepout zones + inflation + speed zones
-auto global = std::make_unique<srf_nav::Costmap2DROS>(
+auto global = std::make_unique<srf_nav::CostmapNode>(
     context, "global_costmap",
     std::map<std::string, srf_engine::ParamValue>{
         {"global_frame", std::string("map")},
@@ -151,7 +151,7 @@ auto global = std::make_unique<srf_nav::Costmap2DROS>(
         {"cost_scaling_factor", 3.0}});
 
 // Local: laser obstacles + keepout zones + inflation, 3×3 m around the robot
-auto local = std::make_unique<srf_nav::Costmap2DROS>(
+auto local = std::make_unique<srf_nav::CostmapNode>(
     context, "local_costmap",
     std::map<std::string, srf_engine::ParamValue>{
         {"global_frame", std::string("odom")},
@@ -191,6 +191,6 @@ Zones come in through `map_markers`, published by the `map_marker` node. For exa
 
 ## Source locations
 
-- [`include/srf_nav/costmap/costmap_2d_ros.hpp`](../../include/srf_nav/costmap/costmap_2d_ros.hpp) · [`costmap_2d_ros.cpp`](../../src/costmap/costmap_2d_ros.cpp)
+- [`include/srf_nav/nodes/costmap.hpp`](../../include/srf_nav/nodes/costmap.hpp) · [`costmap_node.cpp`](../../src/nodes/costmap.cpp)
 - [`include/srf_nav/costmap/costmap.hpp`](../../include/srf_nav/costmap/costmap.hpp) · [`costmap.cpp`](../../src/costmap/costmap.cpp) — grid, inflation, conversion tables
 - [`tests/test_map_marker.cpp`](../../tests/test_costmap_filters.cpp) — keepout and speed filter tests

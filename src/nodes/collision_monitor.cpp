@@ -1,4 +1,4 @@
-#include "srf_nav/collision_monitor.hpp"
+#include "srf_nav/nodes/collision_monitor.hpp"
 
 #include <algorithm>
 #include <cmath>

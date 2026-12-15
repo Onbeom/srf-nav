@@ -119,7 +119,7 @@ stateDiagram-v2
 ## Example
 
 ```cpp
-#include "srf_nav/bt_navigator.hpp"
+#include "srf_nav/nodes/bt_navigator.hpp"
 
 auto bt = std::make_unique<srf_nav::BtNavigator>(
     context, "bt_navigator",
@@ -154,5 +154,5 @@ planner_server, controller_server, and behavior_server must be in the same `Cont
 
 ## Source locations
 
-- [`include/srf_nav/bt_navigator.hpp`](../../include/srf_nav/bt_navigator.hpp)
-- [`src/bt_navigator.cpp`](../../src/bt_navigator.cpp)
+- [`include/srf_nav/nodes/bt_navigator.hpp`](../../include/srf_nav/nodes/bt_navigator.hpp)
+- [`src/nodes/bt_navigator.cpp`](../../src/nodes/bt_navigator.cpp)

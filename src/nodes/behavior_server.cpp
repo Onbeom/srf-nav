@@ -1,4 +1,4 @@
-#include "srf_nav/behavior_server.hpp"
+#include "srf_nav/nodes/behavior_server.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -38,7 +38,7 @@ BehaviorServer::BehaviorServer(srf_engine::Context& context, std::string name,
       [this](WaitHandle& handle) { return execute_wait(handle); });
 }
 
-BehaviorServer::BehaviorServer(srf_engine::Context& context, Costmap2DROS& local_costmap, std::string name,
+BehaviorServer::BehaviorServer(srf_engine::Context& context, CostmapNode& local_costmap, std::string name,
                                std::map<std::string, srf_engine::ParamValue> parameters)
     : BehaviorServer(context, std::move(name), std::move(parameters)) {
   local_costmap_ = &local_costmap;

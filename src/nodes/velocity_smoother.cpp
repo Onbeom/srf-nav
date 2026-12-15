@@ -1,4 +1,4 @@
-#include "srf_nav/velocity_smoother.hpp"
+#include "srf_nav/nodes/velocity_smoother.hpp"
 
 #include <algorithm>
 #include <cmath>

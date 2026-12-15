@@ -1,4 +1,4 @@
-#include "srf_nav/navigator.hpp"
+#include "srf_nav/nodes/navigator.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -12,7 +12,7 @@
 
 #include "srf_engine/tf/math.hpp"
 #include "srf_engine/qos.hpp"
-#include "srf_engine/tf/tf_ros.hpp"
+#include "srf_engine/tf/tf_topics.hpp"
 
 namespace srf_nav {
 

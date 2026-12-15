@@ -54,7 +54,7 @@ Error codes (`ComputePathToPoseResult`): `NONE`=0, `UNKNOWN`=200, `INVALID_PLANN
 | Out | `plan` (parameter) | `nav_msgs/Path` | `QOS_LATCHED` | Successful path |
 | In | `tf`, `tf_static` | | | Frame transforms |
 
-The costmap is not a topic; it is read directly from the `Costmap2DROS&` passed to the constructor.
+The costmap is not a topic; it is read directly from the `CostmapNode&` passed to the constructor.
 
 ### Parameters
 
@@ -68,7 +68,7 @@ The costmap is not a topic; it is read directly from the `Costmap2DROS&` passed 
 ## Example
 
 ```cpp
-#include "srf_nav/planner_server.hpp"
+#include "srf_nav/nodes/planner_server.hpp"
 
 auto planner = std::make_unique<srf_nav::PlannerServer>(
     context, *global_costmap, "planner_server",
@@ -94,7 +94,7 @@ auto result = planner->compute_path(goal);
 
 - **Same**: actions and error codes, the `planner_plugins` + `<id>.plugin` structure, plugin name strings.
 - **Different**:
-  - It does not own a costmap; it takes a reference to a `Costmap2DROS` created outside.
+  - It does not own a costmap; it takes a reference to a `CostmapNode` created outside.
   - With an empty `planner_id`, it uses the **first plugin by id name (alphabetical)** (not the order listed in `planner_plugins`).
   - The server handles the path ending (last point = goal, last two points' yaw = goal yaw).
   - Planning is 2D (x, y, yaw) only.
@@ -112,5 +112,5 @@ auto result = planner->compute_path(goal);
 
 ## Source locations
 
-- [`include/srf_nav/planner_server.hpp`](../../include/srf_nav/planner_server.hpp)
-- [`src/planner_server.cpp`](../../src/planner_server.cpp)
+- [`include/srf_nav/nodes/planner_server.hpp`](../../include/srf_nav/nodes/planner_server.hpp)
+- [`src/nodes/planner_server.cpp`](../../src/nodes/planner_server.cpp)

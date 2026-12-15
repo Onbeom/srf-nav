@@ -4,7 +4,7 @@
 
 ## When to use
 
-- When you want to fill in the whole map in [cartographer](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/cartographer.md) `mapping` mode **without a human driving**.
+- When you want to fill in the whole map in [cartographer](https://github.com/dooboostore-robotics/srf-cartographer#readme) `mapping` mode **without a human driving**.
 - When higher-level logic such as an LLM or the scheduler wants to say "explore this room" with a single action.
 
 ## Flow diagram
@@ -128,7 +128,7 @@ If no map has been received yet or the `map → base_footprint` TF can't be read
 
 ```cpp
 #include "srf_engine/action.hpp"
-#include "srf_nav/explore/frontier_explorer.hpp"
+#include "srf_nav/nodes/frontier_explorer.hpp"
 
 nodes.push_back(std::make_unique<srf_nav::FrontierExplorer>(context));   // action name "explore"
 
@@ -160,13 +160,13 @@ auto result = srf_engine::Json::parse(text ? text->data : "").value_or(srf_engin
 
 ## Related docs
 
-- [cartographer](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/cartographer.md) — `mapping` mode
+- [cartographer](https://github.com/dooboostore-robotics/srf-cartographer#readme) — `mapping` mode
 - [map_catalog](map_catalog.md) — save the map after exploring
 - [nav2](https://github.com/dooboostore-robotics/srf-nav/blob/main/docs/nav2/README.md) — `navigate_to_pose`
 - [Engine guide: actions](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/README.md#actions)
 
 ## Source locations
 
-- [`include/srf_nav/explore/frontier_explorer.hpp`](../include/srf_nav/explore/frontier_explorer.hpp)
-- [`src/explore/frontier_explorer.cpp`](../src/explore/frontier_explorer.cpp)
+- [`include/srf_nav/nodes/frontier_explorer.hpp`](../include/srf_nav/nodes/frontier_explorer.hpp)
+- [`src/nodes/frontier_explorer.cpp`](../src/nodes/frontier_explorer.cpp)
 - Tests: [`tests/test_explore.cpp`](../tests/test_explore.cpp)

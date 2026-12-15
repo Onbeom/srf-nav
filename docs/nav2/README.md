@@ -18,7 +18,7 @@
 | `PlannerServer` | `compute_path_to_pose` — builds a **path (Path)** on the global costmap | [planner_server.md](planner_server.md) |
 | `ControllerServer` | `follow_path` — publishes **velocity (cmd_vel) every cycle** while watching the local costmap | [controller_server.md](controller_server.md) |
 | `BehaviorServer` | `spin` · `backup` · `wait` — rotate in place, drive backward, wait | [behavior_server.md](behavior_server.md) |
-| `Costmap2DROS` | Layers the map, laser, and map marker zones into a **per-cell cost (0~255)** (two instances: global and local) | [costmap.md](costmap.md) |
+| `CostmapNode` | Layers the map, laser, and map marker zones into a **per-cell cost (0~255)** (two instances: global and local) | [costmap.md](costmap.md) |
 | Local controller plugins | Regulated Pure Pursuit · DWB · MPPI · Rotation Shim | [controllers.md](controllers.md) |
 | Global planner plugins | Navfn · Theta\* · Smac 2D · Smac Hybrid | [planners.md](planners.md) |
 
@@ -37,8 +37,8 @@ flowchart LR
   end
 
   subgraph NAV2["nav2"]
-    GC["global_costmap<br/>Costmap2DROS<br/>frame=map"]
-    LC["local_costmap<br/>Costmap2DROS<br/>frame=odom, rolling"]
+    GC["global_costmap<br/>CostmapNode<br/>frame=map"]
+    LC["local_costmap<br/>CostmapNode<br/>frame=odom, rolling"]
     PS["planner_server"]
     CS["controller_server"]
     BS["behavior_server"]
@@ -73,7 +73,7 @@ flowchart LR
   DD -- "odom" --> ODOM
 ```
 
-- Dashed lines are not topics but **direct reads through a C++ reference**. `PlannerServer` and `ControllerServer` take a `Costmap2DROS&` in their constructors and read `costmap()` directly (the costmap is not copied over a topic).
+- Dashed lines are not topics but **direct reads through a C++ reference**. `PlannerServer` and `ControllerServer` take a `CostmapNode&` in their constructors and read `costmap()` directly (the costmap is not copied over a topic).
 - `twist_mux`, `velocity_smoother`, and `collision_monitor` are regular nodes outside nav2 ([velocity_smoother.md](../velocity_smoother.md) · [collision_monitor.md](../collision_monitor.md); `twist_mux` is in srf-engine's [node list](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/README.md)). For `diff_drive_controller`, see the [control](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/control/README.md#built-in-controllers-builtin_controllers) docs.
 - By default, `controller_server`'s `cmd_vel_topic` is `cmd_vel` and `behavior_server`'s is `cmd_vel_nav`. When using a mux as above, set both to `cmd_vel_nav`.
 
@@ -132,8 +132,8 @@ All action names are **global names without a node-name prefix** (one nav2 stack
 | `spin` · `backup` · `wait` | action | behavior_server | `nav2_msgs/Spin` · `BackUp` · `Wait` |
 | `plan` | topic (latch) | planner_server, bt_navigator | `nav_msgs/Path` |
 | `local_plan` | topic | controller_server | `nav_msgs/Path` |
-| `<costmap_name>/costmap` | topic (latch) | Costmap2DROS | `nav_msgs/OccupancyGrid` |
-| `speed_limit` | topic (latch) | Costmap2DROS (`speed_filter`) | `nav2_msgs/SpeedLimit` |
+| `<costmap_name>/costmap` | topic (latch) | CostmapNode | `nav_msgs/OccupancyGrid` |
+| `speed_limit` | topic (latch) | CostmapNode (`speed_filter`) | `nav2_msgs/SpeedLimit` |
 | `goal_status` | topic (latch) | bt_navigator | `std_msgs/String` |
 
 Internally, actions work through the `<action>/send_goal` and `<action>/cancel_goal` services and the `<action>/_action/event` topic. Each server runs **goals one at a time, in order**.
@@ -141,22 +141,22 @@ Internally, actions work through the `<action>/send_goal` and `<action>/cancel_g
 ## Example (full stack)
 
 ```cpp
-#include "srf_nav/behavior_server.hpp"
-#include "srf_nav/bt_navigator.hpp"
-#include "srf_nav/controller_server.hpp"
-#include "srf_nav/costmap/costmap_2d_ros.hpp"
-#include "srf_nav/planner_server.hpp"
+#include "srf_nav/nodes/behavior_server.hpp"
+#include "srf_nav/nodes/bt_navigator.hpp"
+#include "srf_nav/nodes/controller_server.hpp"
+#include "srf_nav/nodes/costmap.hpp"
+#include "srf_nav/nodes/planner_server.hpp"
 
 using srf_engine::ParamValue;
 
-auto global = std::make_unique<srf_nav::Costmap2DROS>(
+auto global = std::make_unique<srf_nav::CostmapNode>(
     context, "global_costmap",
     std::map<std::string, ParamValue>{
         {"global_frame", std::string("map")},
         {"plugins", std::vector<std::string>{"static_layer", "keepout_filter", "inflation_layer", "speed_filter"}},
         {"robot_radius", 0.22},
         {"inflation_radius", 0.55}});
-auto local = std::make_unique<srf_nav::Costmap2DROS>(
+auto local = std::make_unique<srf_nav::CostmapNode>(
     context, "local_costmap",
     std::map<std::string, ParamValue>{
         {"global_frame", std::string("odom")},
@@ -219,7 +219,7 @@ srf_nav::ControllerServer controller(context, *local, "controller_server",
 | Action, message, and plugin names | — | **Same** (`navigate_to_pose`, `nav2_navfn_planner::NavfnPlanner` …) |
 | Behavior tree | Reads BehaviorTree.CPP XML | The default BT's flow (`navigate_to_pose_w_replanning_and_recovery`) is **fixed in C++ code**. The `behavior_tree` field is ignored |
 | Plugin loading | pluginlib (.so) | Static registry (`builtin_*()` + `add`) |
-| Costmap sharing | Each server owns its own costmap node | `Costmap2DROS` is created separately and **passed by reference** |
+| Costmap sharing | Each server owns its own costmap node | `CostmapNode` is created separately and **passed by reference** |
 | Lifecycle | lifecycle nodes + lifecycle_manager | Construction = start, destruction = stop |
 | Footprint | Polygon or radius | **Radius (`robot_radius`) only** |
 | Costmap filters | Mask images + filter info server | Reads **map marker zones** (`map_markers`) directly |

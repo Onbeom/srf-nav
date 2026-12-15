@@ -116,7 +116,7 @@ An empty `goal_poses` (0 poses) clears the goals and stops ("no goals").
 ## Example
 
 ```cpp
-#include "srf_nav/navigator.hpp"
+#include "srf_nav/nodes/navigator.hpp"
 
 nodes.push_back(std::make_unique<srf_nav::Navigator>(
     context, "navigator",
@@ -148,10 +148,10 @@ State: `navigator.active()`, `path_size()`.
 ## Related docs
 
 - [twist_mux](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/twist_mux.md) — mixes `cmd_vel_nav` (priority 10) with human control
-- [cartographer](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/cartographer.md) · [map_server](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/map_server.md) — map and pose
+- [cartographer](https://github.com/dooboostore-robotics/srf-cartographer#readme) · [map_server](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/map_server.md) — map and pose
 - [nav2](nav2/README.md) — the full navigation stack
 
 ## Source locations
 
-- [`include/srf_nav/navigator.hpp`](../include/srf_nav/navigator.hpp)
-- [`src/navigator.cpp`](../src/navigator.cpp)
+- [`include/srf_nav/nodes/navigator.hpp`](../include/srf_nav/nodes/navigator.hpp)
+- [`src/nodes/navigator.cpp`](../src/nodes/navigator.cpp)

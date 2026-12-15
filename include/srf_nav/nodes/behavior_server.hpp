@@ -10,7 +10,7 @@
 #include "srf_engine/node.hpp"
 #include "srf_engine/tf/tf.hpp"
 
-#include "srf_nav/costmap/costmap_2d_ros.hpp"
+#include "srf_nav/nodes/costmap.hpp"
 
 namespace srf_nav {
 
@@ -22,7 +22,7 @@ class BehaviorServer final : public srf_engine::Node {
  public:
   explicit BehaviorServer(srf_engine::Context& context, std::string name = "behavior_server",
                           std::map<std::string, srf_engine::ParamValue> parameters = {});
-  BehaviorServer(srf_engine::Context& context, Costmap2DROS& local_costmap, std::string name = "behavior_server",
+  BehaviorServer(srf_engine::Context& context, CostmapNode& local_costmap, std::string name = "behavior_server",
                  std::map<std::string, srf_engine::ParamValue> parameters = {});
   ~BehaviorServer() override;
 
@@ -47,7 +47,7 @@ class BehaviorServer final : public srf_engine::Node {
   srf_engine::Parameter<double> max_ang_;
   srf_engine::Parameter<double> max_lin_;
   srf_engine::Parameter<double> simulate_ahead_time_;
-  Costmap2DROS* local_costmap_ = nullptr;
+  CostmapNode* local_costmap_ = nullptr;
 
   mutable std::mutex odom_mutex_;
   double odom_x_ = 0.0;

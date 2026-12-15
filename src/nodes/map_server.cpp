@@ -1,11 +1,11 @@
-#include "srf_nav/map_server.hpp"
+#include "srf_nav/nodes/map_server.hpp"
 
 #include "srf_nav/codecs.hpp"
 
 #include <filesystem>
 #include <utility>
 
-#include "srf_engine/nodes/map/map_io.hpp"
+#include "srf_map/map_io.hpp"
 #include "srf_engine/qos.hpp"
 
 namespace srf_nav {
@@ -52,12 +52,12 @@ srf_nav::LoadMapResponse MapServer::load(const std::string& url) {
     return response;
   }
   try {
-    srf_engine::msgs::OccupancyGrid grid = srf_engine::nodes::load_map(path, frame_id_.value(), now());
+    srf_engine::msgs::OccupancyGrid grid = srf_map::load_map(path, frame_id_.value(), now());
     publish_grid(std::move(grid));
     response.result = srf_nav::LoadMapResponse::RESULT_SUCCESS;
   } catch (const std::filesystem::filesystem_error&) {
     response.result = srf_nav::LoadMapResponse::RESULT_MAP_DOES_NOT_EXIST;
-  } catch (const srf_engine::nodes::MapIoError& error) {
+  } catch (const srf_map::MapIoError& error) {
     logger().error("지도를 읽지 못했다: %s", error.what());
     response.result = srf_nav::LoadMapResponse::RESULT_INVALID_MAP_DATA;
   } catch (const std::exception& error) {

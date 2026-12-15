@@ -1,4 +1,4 @@
-#include "srf_nav/map_saver.hpp"
+#include "srf_nav/nodes/map_saver.hpp"
 
 #include "srf_nav/codecs.hpp"
 
@@ -7,7 +7,7 @@
 #include <thread>
 #include <utility>
 
-#include "srf_engine/nodes/map/map_io.hpp"
+#include "srf_map/map_io.hpp"
 
 namespace srf_nav {
 
@@ -75,7 +75,7 @@ bool MapSaver::save(const srf_nav::SaveMapRequest& request) {
   const double occupied = request.occupied_thresh > 0.0 ? request.occupied_thresh
                                                         : occupied_thresh_default_.value();
   try {
-    const std::string path = srf_engine::nodes::save_map(*map, resolve(request.map_url), free, occupied);
+    const std::string path = srf_map::save_map(*map, resolve(request.map_url), free, occupied);
     logger().info("지도 저장: %s", path.c_str());
     return true;
   } catch (const std::exception& error) {

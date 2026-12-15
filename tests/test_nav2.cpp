@@ -13,15 +13,15 @@
 #include "srf_engine/tf/math.hpp"
 #include "srf_nav/msgs.hpp"
 #include "srf_engine/node.hpp"
-#include "srf_nav/behavior_server.hpp"
-#include "srf_nav/bt_navigator.hpp"
+#include "srf_nav/nodes/behavior_server.hpp"
+#include "srf_nav/nodes/bt_navigator.hpp"
 #include "srf_nav/controllers/controller_plugins.hpp"
 #include "srf_nav/controllers/rotation_shim_controller.hpp"
-#include "srf_nav/controller_server.hpp"
-#include "srf_nav/costmap/costmap_2d_ros.hpp"
-#include "srf_nav/planner_server.hpp"
+#include "srf_nav/nodes/controller_server.hpp"
+#include "srf_nav/nodes/costmap.hpp"
+#include "srf_nav/nodes/planner_server.hpp"
 #include "srf_engine/qos.hpp"
-#include "srf_engine/tf/tf_ros.hpp"
+#include "srf_engine/tf/tf_topics.hpp"
 
 #include "test_framework.hpp"
 
@@ -83,7 +83,7 @@ SRF_TEST(nav2_costmap_layers_and_planner_plugins) {
   srf_engine::Node map_source(context, "map_source");
   map_source.publish("map", make_map(), srf_engine::QOS_LATCHED);
 
-  srf_nav::Costmap2DROS global(
+  srf_nav::CostmapNode global(
       context, "global_costmap",
       {{"plugins", std::vector<std::string>{"static_layer", "inflation_layer"}},
        {"robot_radius", 0.1},
@@ -235,13 +235,13 @@ SRF_TEST(nav2_footprint_parses_and_checks_corners) {
   srf_engine::Context context;
   srf_engine::Node map_source(context, "map_source");
   map_source.publish("map", make_map(), srf_engine::QOS_LATCHED);
-  srf_nav::Costmap2DROS with_footprint(context, "global_costmap",
+  srf_nav::CostmapNode with_footprint(context, "global_costmap",
                                     {{"robot_radius", 0.11}, {"footprint", text}, {"inflation_radius", 0.3}});
   CHECK_NEAR(0.069, with_footprint.get_inscribed_radius(), 1e-9);
   CHECK_NEAR(std::hypot(0.197, 0.133), with_footprint.get_circumscribed_radius(), 1e-9);
   CHECK(wait_until([&] { return with_footprint.costmap() != nullptr; }));
   CHECK_EQ(std::size_t{4}, with_footprint.costmap()->footprint.size());
-  srf_nav::Costmap2DROS radius_only(context, "radius_costmap", {{"robot_radius", 0.11}});
+  srf_nav::CostmapNode radius_only(context, "radius_costmap", {{"robot_radius", 0.11}});
   CHECK(radius_only.get_robot_footprint().empty());
   CHECK_NEAR(0.11, radius_only.get_inscribed_radius(), 1e-12);
   CHECK_NEAR(0.11, radius_only.get_circumscribed_radius(), 1e-12);
@@ -276,13 +276,13 @@ SRF_TEST(nav2_footprint_parses_and_checks_corners) {
 
 SRF_TEST(nav2_bt_navigator_drives_and_cancels) {
   srf_engine::Context context;
-  srf_nav::Costmap2DROS global(
+  srf_nav::CostmapNode global(
       context, "global_costmap",
       {{"plugins", std::vector<std::string>{"static_layer", "inflation_layer"}},
        {"robot_radius", 0.1},
        {"inflation_radius", 0.3},
        {"cost_scaling_factor", 3.0}});
-  srf_nav::Costmap2DROS local(
+  srf_nav::CostmapNode local(
       context, "local_costmap",
       {{"global_frame", "odom"},
        {"robot_base_frame", "base_footprint"},

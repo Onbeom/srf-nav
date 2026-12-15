@@ -15,12 +15,11 @@
 #include "srf_nav/map_srv.hpp"
 #include "srf_engine/net/topic_codec.hpp"
 #include "srf_engine/node.hpp"
-#include "srf_nav/map_catalog.hpp"
-#include "srf_engine/nodes/map/map_io.hpp"
-#include "srf_engine/nodes/cartographer.hpp"
-#include "srf_engine/nodes/map/map_marker.hpp"
-#include "srf_nav/map_saver.hpp"
-#include "srf_nav/map_server.hpp"
+#include "srf_nav/nodes/map_catalog.hpp"
+#include "srf_map/map_io.hpp"
+#include "srf_map/nodes/map_marker.hpp"
+#include "srf_nav/nodes/map_saver.hpp"
+#include "srf_nav/nodes/map_server.hpp"
 #include "srf_engine/qos.hpp"
 #include "srf_engine/tf/math.hpp"
 
@@ -106,13 +105,15 @@ SRF_TEST(map_marker_follows_map_catalog) {
   grid.info.height = 10;
   grid.info.origin.orientation.w = 1.0;
   grid.data.assign(200, 0);
-  srf_engine::nodes::save_map(grid, (directory / "first" / "map").string());
+  srf_map::save_map(grid, (directory / "first" / "map").string());
 
   srf_engine::Context context;
   srf_nav::MapServer server(context, "map_server", {{"maps_directory", directory.string()}});
   srf_nav::MapSaver saver(context, "map_saver", {{"maps_directory", directory.string()}});
-  srf_engine::nodes::MapMarker markers(context, "map_marker");
-  srf_engine::nodes::Cartographer cartographer(context, "cartographer_node", {{"mode", std::string("idle")}});
+  srf_map::MapMarker markers(context, "map_marker");
+  // stands in for srf-cartographer: map_catalog only switches its "mode" parameter by name
+  srf_engine::Node cartographer(context, "cartographer_node");
+  (void)cartographer.declare_parameter<std::string>("mode", std::string("idle"));
   srf_nav::MapCatalog catalog(context, "map_catalog",
                                  {{"maps_directory", directory.string()}, {"list_period", 10.0}});
   srf_engine::Node client(context, "client");
@@ -157,7 +158,7 @@ SRF_TEST(map_marker_follows_map_catalog) {
   CHECK((client.call_service<srf_nav::SaveMapRequest, srf_nav::SaveMapResponse>(
             "map_catalog/save_map", save_new).result));
   CHECK(fs::exists(directory / "explored" / "markers.yaml"));
-  CHECK_EQ(1u, srf_engine::nodes::load_markers((directory / "explored" / "markers.yaml").string()).markers.size());
+  CHECK_EQ(1u, srf_map::load_markers((directory / "explored" / "markers.yaml").string()).markers.size());
   fs::remove_all(directory);
 }
 
@@ -170,7 +171,7 @@ SRF_TEST(map_catalog_announces_start_marker_as_initialpose) {
   grid.info.height = 10;
   grid.info.origin.orientation.w = 1.0;
   grid.data.assign(200, 0);
-  srf_engine::nodes::save_map(grid, (directory / "room" / "map").string());
+  srf_map::save_map(grid, (directory / "room" / "map").string());
   MapMarkers saved;
   MapMarker start;
   start.name = "start";
@@ -179,11 +180,11 @@ SRF_TEST(map_catalog_announces_start_marker_as_initialpose) {
   start.pose.orientation.w = 1.0;
   start.properties = {{"role", "start"}};
   saved.markers.push_back(start);
-  srf_engine::nodes::save_markers(saved, (directory / "room" / "markers.yaml").string());
+  srf_map::save_markers(saved, (directory / "room" / "markers.yaml").string());
 
   srf_engine::Context context;
   srf_nav::MapServer server(context, "map_server", {{"maps_directory", directory.string()}});
-  srf_engine::nodes::MapMarker markers(context, "map_marker");
+  srf_map::MapMarker markers(context, "map_marker");
   srf_nav::MapCatalog catalog(context, "map_catalog", {{"maps_directory", directory.string()}, {"list_period", 10.0}});
   srf_engine::Node client(context, "client");
   std::mutex mutex;
@@ -216,7 +217,7 @@ SRF_TEST(map_catalog_reloading_the_current_map_starts_from_the_tracked_pose) {
   grid.info.height = 10;
   grid.info.origin.orientation.w = 1.0;
   grid.data.assign(200, 0);
-  srf_engine::nodes::save_map(grid, (directory / "room" / "map").string());
+  srf_map::save_map(grid, (directory / "room" / "map").string());
   MapMarkers saved;
   MapMarker start;
   start.name = "start";
@@ -225,10 +226,10 @@ SRF_TEST(map_catalog_reloading_the_current_map_starts_from_the_tracked_pose) {
   start.pose.orientation.w = 1.0;
   start.properties = {{"role", "start"}};
   saved.markers.push_back(start);
-  srf_engine::nodes::save_markers(saved, (directory / "room" / "markers.yaml").string());
+  srf_map::save_markers(saved, (directory / "room" / "markers.yaml").string());
   srf_engine::Context context;
   srf_nav::MapServer server(context, "map_server", {{"maps_directory", directory.string()}});
-  srf_engine::nodes::MapMarker markers(context, "map_marker");
+  srf_map::MapMarker markers(context, "map_marker");
   srf_nav::MapCatalog catalog(context, "map_catalog",
                                  {{"maps_directory", directory.string()}, {"list_period", 10.0}, {"state_file", (directory / "map.json").string()},  // 상태 파일이 있어야 로봇 자세(TF)를 추적한다
                                   {"pose_settle", 0.0}, {"pose_save_period", 0.1}});
@@ -284,7 +285,7 @@ SRF_TEST(map_catalog_saved_map_reloads_from_the_pose_at_save_time) {
   srf_engine::Context context;
   srf_nav::MapServer server(context, "map_server", {{"maps_directory", directory.string()}});
   srf_nav::MapSaver saver(context, "map_saver", {{"maps_directory", directory.string()}});
-  srf_engine::nodes::MapMarker markers(context, "map_marker");
+  srf_map::MapMarker markers(context, "map_marker");
   srf_nav::MapCatalog catalog(context, "map_catalog",
                                  {{"maps_directory", directory.string()}, {"list_period", 10.0}, {"state_file", (directory / "map.json").string()},
                                   {"pose_settle", 0.0}, {"pose_save_period", 0.1}});
@@ -330,7 +331,7 @@ SRF_TEST(map_catalog_persists_last_map_and_pose) {
   grid.info.height = 10;
   grid.info.origin.orientation.w = 1.0;
   grid.data.assign(200, 0);
-  srf_engine::nodes::save_map(grid, (directory / "room" / "map").string());
+  srf_map::save_map(grid, (directory / "room" / "map").string());
   MapMarkers saved;
   MapMarker start;
   start.name = "start";
@@ -339,7 +340,7 @@ SRF_TEST(map_catalog_persists_last_map_and_pose) {
   start.pose.orientation.w = 1.0;
   start.properties = {{"role", "start"}};
   saved.markers.push_back(start);
-  srf_engine::nodes::save_markers(saved, (directory / "room" / "markers.yaml").string());
+  srf_map::save_markers(saved, (directory / "room" / "markers.yaml").string());
   const std::string state = (directory / "map.json").string();
   const auto read_state = [&] {
     std::ifstream file(state);
@@ -357,7 +358,7 @@ SRF_TEST(map_catalog_persists_last_map_and_pose) {
   {
     srf_engine::Context context;
     srf_nav::MapServer server(context, "map_server", {{"maps_directory", directory.string()}});
-    srf_engine::nodes::MapMarker markers(context, "map_marker");
+    srf_map::MapMarker markers(context, "map_marker");
     srf_nav::MapCatalog catalog(context, "map_catalog",
                                    {{"maps_directory", directory.string()}, {"list_period", 10.0}, {"state_file", state},
                                     {"pose_settle", 0.0}, {"pose_save_period", 0.1}});
@@ -391,7 +392,7 @@ SRF_TEST(map_catalog_persists_last_map_and_pose) {
   {
     srf_engine::Context context;
     srf_nav::MapServer server(context, "map_server", {{"maps_directory", directory.string()}});
-    srf_engine::nodes::MapMarker markers(context, "map_marker");
+    srf_map::MapMarker markers(context, "map_marker");
     srf_engine::Node client(context, "client");
     std::mutex mutex;
     std::vector<srf_engine::msgs::PoseWithCovarianceStamped> poses;
@@ -414,7 +415,7 @@ SRF_TEST(map_catalog_persists_last_map_and_pose) {
   {
     srf_engine::Context context;
     srf_nav::MapServer server(context, "map_server", {{"maps_directory", directory.string()}});
-    srf_engine::nodes::MapMarker markers(context, "map_marker");
+    srf_map::MapMarker markers(context, "map_marker");
     srf_engine::Node client(context, "client");
     std::mutex mutex;
     std::vector<srf_engine::msgs::PoseWithCovarianceStamped> poses;

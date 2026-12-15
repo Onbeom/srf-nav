@@ -1,4 +1,4 @@
-#include "srf_nav/controller_server.hpp"
+#include "srf_nav/nodes/controller_server.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -30,7 +30,7 @@ bool ControllerServer::ProgressChecker::check(const Pose2& pose, double now) {
   return now - baseline->second <= movement_time_allowance;
 }
 
-ControllerServer::ControllerServer(srf_engine::Context& context, Costmap2DROS& local_costmap, std::string name,
+ControllerServer::ControllerServer(srf_engine::Context& context, CostmapNode& local_costmap, std::string name,
                                    std::map<std::string, srf_engine::ParamValue> parameters,
                                    ControllerRegistry registry)
     : Node(context, std::move(name), std::move(parameters)),

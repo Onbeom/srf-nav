@@ -5,10 +5,10 @@
 #include "srf_engine/context.hpp"
 #include "srf_nav/map_srv.hpp"
 #include "srf_engine/node.hpp"
-#include "srf_nav/map_catalog.hpp"
-#include "srf_engine/nodes/map/map_io.hpp"
-#include "srf_nav/map_saver.hpp"
-#include "srf_nav/map_server.hpp"
+#include "srf_nav/nodes/map_catalog.hpp"
+#include "srf_map/map_io.hpp"
+#include "srf_nav/nodes/map_saver.hpp"
+#include "srf_nav/nodes/map_server.hpp"
 #include "srf_engine/qos.hpp"
 
 #include "test_framework.hpp"
@@ -44,7 +44,7 @@ fs::path temp_dir(const std::string& tag) {
 SRF_TEST(map_server_loads_and_unloads) {
   const fs::path directory = temp_dir("server");
   const srf_engine::msgs::OccupancyGrid grid = make_grid(20, 10);
-  srf_engine::nodes::save_map(grid, (directory / "src" / "map").string());
+  srf_map::save_map(grid, (directory / "src" / "map").string());
 
   srf_engine::Context context;
   srf_nav::MapServer server(context, "map_server",
@@ -75,7 +75,7 @@ SRF_TEST(map_server_loads_and_unloads) {
 SRF_TEST(map_catalog_loads_map_by_name) {
   const fs::path directory = temp_dir("catalog");
   const srf_engine::msgs::OccupancyGrid grid = make_grid(20, 10);
-  srf_engine::nodes::save_map(grid, (directory / "src" / "map").string());
+  srf_map::save_map(grid, (directory / "src" / "map").string());
 
   srf_engine::Context context;
   srf_nav::MapServer server(context, "map_server",
@@ -107,7 +107,7 @@ SRF_TEST(map_catalog_loads_map_by_name) {
 SRF_TEST(map_catalog_clears_map_name_on_unload) {
   const fs::path directory = temp_dir("catalog_unload");
   const srf_engine::msgs::OccupancyGrid grid = make_grid(20, 10);
-  srf_engine::nodes::save_map(grid, (directory / "src" / "map").string());
+  srf_map::save_map(grid, (directory / "src" / "map").string());
 
   srf_engine::Context context;
   srf_nav::MapServer server(context, "map_server",
@@ -154,7 +154,7 @@ SRF_TEST(map_saver_saves_latched_map) {
   CHECK(response.result);
   CHECK(fs::exists(directory / "saved" / "map.yaml"));
   CHECK(fs::exists(directory / "saved" / "map.pgm"));
-  const auto loaded = srf_engine::nodes::load_map((directory / "saved" / "map.yaml").string());
+  const auto loaded = srf_map::load_map((directory / "saved" / "map.yaml").string());
   CHECK_EQ(16u, loaded.info.width);
   CHECK_EQ(12u, loaded.info.height);
   fs::remove_all(directory);
@@ -163,7 +163,7 @@ SRF_TEST(map_saver_saves_latched_map) {
 SRF_TEST(map_catalog_mapping_clears_loaded_map) {
   const fs::path directory = temp_dir("catalog_mapping");
   const srf_engine::msgs::OccupancyGrid grid = make_grid(20, 10);
-  srf_engine::nodes::save_map(grid, (directory / "src" / "map").string());
+  srf_map::save_map(grid, (directory / "src" / "map").string());
 
   srf_engine::Context context;
   srf_engine::Node cartographer(context, "cartographer_node");

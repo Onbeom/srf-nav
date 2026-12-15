@@ -10,7 +10,7 @@
 #include "srf_engine/msgs.hpp"
 #include "srf_nav/msgs.hpp"
 #include "srf_engine/node.hpp"
-#include "srf_nav/costmap/costmap_2d_ros.hpp"
+#include "srf_nav/nodes/costmap.hpp"
 #include "srf_engine/qos.hpp"
 
 #include "test_framework.hpp"
@@ -70,7 +70,7 @@ SRF_TEST(map_marker_costmap_keepout_and_speed_filter) {
   [[maybe_unused]] auto speed_subscription = source.subscribe<srf_nav::SpeedLimit>(
       "speed_limit", [&](const srf_nav::SpeedLimit& m) { limit.store(m.speed_limit); }, srf_engine::QOS_LATCHED);
 
-  srf_nav::Costmap2DROS costmap(
+  srf_nav::CostmapNode costmap(
       context, "global_costmap",
       {{"plugins", std::vector<std::string>{"static_layer", "keepout_filter", "speed_filter"}},
        {"update_frequency", 20.0}});
@@ -97,7 +97,7 @@ SRF_TEST(costmap_set_publish_service_stops_and_resumes_publishing) {
   source.publish("map", grid, srf_engine::QOS_LATCHED);
   [[maybe_unused]] auto subscription = source.subscribe<srf_engine::msgs::OccupancyGrid>(
       "global_costmap/costmap", [&](const srf_engine::msgs::OccupancyGrid& m) { width.store(static_cast<int>(m.info.width)); }, srf_engine::QOS_LATCHED);
-  srf_nav::Costmap2DROS costmap(context, "global_costmap",
+  srf_nav::CostmapNode costmap(context, "global_costmap",
                                          {{"plugins", std::vector<std::string>{"static_layer"}}, {"update_frequency", 20.0}});
   CHECK(wait_until([&] { return width.load() == 100; }));
   // 끄면: 빈 격자를 한 번 내고, 그 뒤로는 계산이 계속 돌아도 내지 않는다 (계획이 쓰는 costmap() 은 그대로)

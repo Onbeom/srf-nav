@@ -1,8 +1,8 @@
-#include "srf_nav/map_catalog.hpp"
+#include "srf_nav/nodes/map_catalog.hpp"
 
 #include "srf_nav/codecs.hpp"
 
-#include "srf_engine/nodes/map/map_marker.hpp"
+#include "srf_map/nodes/map_marker.hpp"
 
 #include "srf_nav/map_srv.hpp"
 #include "srf_engine/msgs/rcl_interfaces.hpp"
@@ -284,8 +284,8 @@ void MapCatalog::announce_start(const std::string& name, const std::optional<srf
   if (role.empty() || !std::filesystem::exists(path)) return;
   std::optional<srf_engine::msgs::MapMarker> start;
   try {
-    for (const auto& marker : srf_engine::nodes::load_markers(path.string()).markers) {
-      if (srf_engine::nodes::marker_property(marker.properties, "role") == role) start = marker;
+    for (const auto& marker : srf_map::load_markers(path.string()).markers) {
+      if (srf_map::marker_property(marker.properties, "role") == role) start = marker;
     }
   } catch (const std::exception& error) {
     logger().warn("출발 위치 마커를 못 읽었다: %s", error.what());
@@ -545,8 +545,8 @@ srf_engine::msgs::String MapCatalog::on_get_image(const srf_engine::msgs::String
   reply["total"] = static_cast<std::int64_t>(pgm.size());
   if (offset == 0) {
     try {  // 출발 위치 (role=start 마커) — 지도 편집기가 그려 준다
-      for (const auto& marker : srf_engine::nodes::load_markers((directory() / name / "markers.yaml").string()).markers) {
-        if (srf_engine::nodes::marker_property(marker.properties, "role") != start_marker_role_.value()) continue;
+      for (const auto& marker : srf_map::load_markers((directory() / name / "markers.yaml").string()).markers) {
+        if (srf_map::marker_property(marker.properties, "role") != start_marker_role_.value()) continue;
         srf_engine::Json start = srf_engine::Json::object();
         start["x"] = marker.pose.position.x;
         start["y"] = marker.pose.position.y;
@@ -631,10 +631,10 @@ srf_engine::msgs::String MapCatalog::on_put_image(const srf_engine::msgs::String
   if (move_start) {
     try {  // role=start 마커 (없으면 robot_home 을 만든다) 를 옮긴다
       const auto path = (dir / "markers.yaml").string();
-      srf_engine::msgs::MapMarkers markers = std::filesystem::exists(path) ? srf_engine::nodes::load_markers(path) : srf_engine::msgs::MapMarkers{};
+      srf_engine::msgs::MapMarkers markers = std::filesystem::exists(path) ? srf_map::load_markers(path) : srf_engine::msgs::MapMarkers{};
       srf_engine::msgs::MapMarker* found = nullptr;
       for (auto& marker : markers.markers) {
-        if (srf_engine::nodes::marker_property(marker.properties, "role") == start_marker_role_.value()) found = &marker;
+        if (srf_map::marker_property(marker.properties, "role") == start_marker_role_.value()) found = &marker;
       }
       if (!found) {
         markers.markers.push_back({});
@@ -646,7 +646,7 @@ srf_engine::msgs::String MapCatalog::on_put_image(const srf_engine::msgs::String
       found->pose.position.x = start["x"].as_double();
       found->pose.position.y = start["y"].as_double();
       found->pose.orientation = srf_engine::tfmath::from_yaw(start["yaw"].as_double());
-      srf_engine::nodes::save_markers(markers, path);
+      srf_map::save_markers(markers, path);
     } catch (const std::exception& error) {
       return srf_engine::msgs::String{json_reply(false, std::string("출발 위치 저장 실패: ") + error.what())};
     }

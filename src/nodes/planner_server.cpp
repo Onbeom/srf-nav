@@ -1,4 +1,4 @@
-#include "srf_nav/planner_server.hpp"
+#include "srf_nav/nodes/planner_server.hpp"
 
 #include "srf_nav/codecs.hpp"
 
@@ -17,7 +17,7 @@ namespace {
 double yaw_of(const srf_engine::msgs::Quaternion& q) { return srf_engine::tfmath::yaw_of(q); }
 }  // namespace
 
-PlannerServer::PlannerServer(srf_engine::Context& context, Costmap2DROS& global_costmap, std::string name,
+PlannerServer::PlannerServer(srf_engine::Context& context, CostmapNode& global_costmap, std::string name,
                              std::map<std::string, srf_engine::ParamValue> parameters, PlannerRegistry registry)
     : Node(context, std::move(name), std::move(parameters)),
       costmap_(global_costmap),

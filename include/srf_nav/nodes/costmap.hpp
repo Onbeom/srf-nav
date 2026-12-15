@@ -15,7 +15,7 @@
 #include "srf_engine/node.hpp"
 #include "srf_engine/parameter.hpp"
 #include "srf_engine/tf/tf.hpp"
-#include "srf_engine/tf/tf_ros.hpp"
+#include "srf_engine/tf/tf_topics.hpp"
 #include "srf_engine/time/timer.hpp"
 #include "srf_engine/topic.hpp"
 
@@ -34,10 +34,10 @@ namespace srf_nav {
 //   footprint: Nav2 와 같은 로봇 몸 다각형 "[[x, y], ...]" (robot_base_frame). 주면 robot_radius 대신 쓴다 —
 //     inscribed(가장 가까운 변) 반경으로 팽창하고, costmap()->footprint 로 controller 가 자세마다 몸 충돌을 본다.
 //     비거나 "[]" 면 예전처럼 robot_radius 원.
-class Costmap2DROS final : public srf_engine::Node {
+class CostmapNode final : public srf_engine::Node {
  public:
-  ~Costmap2DROS() override;
-  explicit Costmap2DROS(srf_engine::Context& context, std::string name = "global_costmap",
+  ~CostmapNode() override;
+  explicit CostmapNode(srf_engine::Context& context, std::string name = "global_costmap",
                         std::map<std::string, srf_engine::ParamValue> parameters = {});
 
   [[nodiscard]] std::shared_ptr<const Costmap> costmap() const;

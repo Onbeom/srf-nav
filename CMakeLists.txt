@@ -25,6 +25,18 @@ if(NOT TARGET srf_engine::srf_engine)
   endif()
 endif()
 
+# srf_map::srf_map (map files, map markers): from the parent project, or a srf-map checkout next to this repo.
+if(NOT TARGET srf_map::srf_map)
+  set(SRF_MAP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../srf-map" CACHE PATH "srf-map checkout (fetched from GitHub when missing)")
+  if(EXISTS "${SRF_MAP_DIR}/CMakeLists.txt")
+    add_subdirectory(${SRF_MAP_DIR} srf_map_build)
+  else()
+    include(FetchContent)
+    FetchContent_Declare(srf_map GIT_REPOSITORY https://github.com/dooboostore-robotics/srf-map.git GIT_TAG main GIT_SHALLOW TRUE)
+    FetchContent_MakeAvailable(srf_map)
+  endif()
+endif()
+
 option(SRF_NAV_BUILD_TESTS "Build srf_nav tests" ${_srf_nav_tests_default})
 
 # Nav2-style stack (costmaps, planner / controller / behavior / BT navigator servers and their plugins),
@@ -32,38 +44,38 @@ option(SRF_NAV_BUILD_TESTS "Build srf_nav tests" ${_srf_nav_tests_default})
 # (map_server, map_saver, map_catalog), frontier exploration and the wire codecs of the nav2 messages.
 add_library(srf_nav STATIC
   src/codecs.cpp
-  src/collision_monitor.cpp
-  src/velocity_smoother.cpp
-  src/navigator.cpp
-  src/behavior_server.cpp
-  src/bt_navigator.cpp
+  src/nodes/collision_monitor.cpp
+  src/nodes/velocity_smoother.cpp
+  src/nodes/navigator.cpp
+  src/nodes/behavior_server.cpp
+  src/nodes/bt_navigator.cpp
   src/controllers/controller_plugins.cpp
-  src/controller_server.cpp
+  src/nodes/controller_server.cpp
   src/controllers/dwb_local_planner.cpp
   src/controllers/mppi_controller.cpp
   src/controllers/regulated_pure_pursuit_controller.cpp
   src/controllers/rotation_shim_controller.cpp
   src/costmap/costmap.cpp
-  src/costmap/costmap_2d_ros.cpp
+  src/nodes/costmap.cpp
   src/planners/navfn_planner.cpp
   src/planners/planner_plugins.cpp
-  src/planner_server.cpp
+  src/nodes/planner_server.cpp
   src/planners/smac_planner_2d.cpp
   src/planners/smac_planner_hybrid.cpp
   src/planners/theta_star_planner.cpp
-  src/map_server.cpp
-  src/map_saver.cpp
-  src/map_catalog.cpp
-  src/explore/frontier_explorer.cpp
+  src/nodes/map_server.cpp
+  src/nodes/map_saver.cpp
+  src/nodes/map_catalog.cpp
+  src/nodes/frontier_explorer.cpp
 )
 add_library(srf_nav::srf_nav ALIAS srf_nav)
 target_include_directories(srf_nav PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:include>)
-target_link_libraries(srf_nav PUBLIC srf_engine::srf_engine)
-# The codecs reuse srf-engine's field helpers (src/msgs/codec_util.hpp, header-only) so the bytes match the engine's.
+target_link_libraries(srf_nav PUBLIC srf_engine::srf_engine srf_map::srf_map)
+# The codecs reuse srf-engine's field helpers (src/net/codecs/codec_util.hpp, header-only) so the bytes match the engine's.
 get_target_property(_srf_nav_engine_dir srf_engine SOURCE_DIR)
-target_include_directories(srf_nav PRIVATE ${_srf_nav_engine_dir}/src/msgs)
+target_include_directories(srf_nav PRIVATE ${_srf_nav_engine_dir}/src/net/codecs)
 target_compile_options(srf_nav PRIVATE -Wall -Wextra -Wpedantic)
 
 if(SRF_NAV_BUILD_TESTS)

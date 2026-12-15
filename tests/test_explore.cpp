@@ -6,7 +6,7 @@
 #include "srf_engine/context.hpp"
 #include "srf_nav/msgs.hpp"
 #include "srf_engine/node.hpp"
-#include "srf_nav/explore/frontier_explorer.hpp"
+#include "srf_nav/nodes/frontier_explorer.hpp"
 #include "srf_engine/util/json.hpp"
 #include "test_framework.hpp"
 
