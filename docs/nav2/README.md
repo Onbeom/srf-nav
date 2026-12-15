@@ -8,16 +8,16 @@
 - When you want to **choose a path planning algorithm** (Navfn / Theta\* / Smac) or path following algorithm (Pure Pursuit / DWB / MPPI), **or swap in your own**.
 - When you want to draw **no-go zones (keepout)** and **slow zones (speed)** on the map and have driving respect them.
 
-> A simpler alternative: the `srf_nav::Navigator` node, a single A\* + Pure Pursuit node ([navigator.md](../navigator.md)). If you don't need plugins, recovery, or costmaps, it is lighter.
+> A simpler alternative: the `srf_nav::NavigatorNode` node, a single A\* + Pure Pursuit node ([navigator.md](../navigator.md)). If you don't need plugins, recovery, or costmaps, it is lighter.
 
 ## Components at a glance
 
 | Node (class) | What it does | Doc |
 |---|---|---|
-| `BtNavigator` | Receives `navigate_to_pose` / `navigate_through_poses` and conducts the **plan → follow → (on failure) recover → replan** flow | [bt_navigator.md](bt_navigator.md) |
-| `PlannerServer` | `compute_path_to_pose` — builds a **path (Path)** on the global costmap | [planner_server.md](planner_server.md) |
-| `ControllerServer` | `follow_path` — publishes **velocity (cmd_vel) every cycle** while watching the local costmap | [controller_server.md](controller_server.md) |
-| `BehaviorServer` | `spin` · `backup` · `wait` — rotate in place, drive backward, wait | [behavior_server.md](behavior_server.md) |
+| `BtNavigatorNode` | Receives `navigate_to_pose` / `navigate_through_poses` and conducts the **plan → follow → (on failure) recover → replan** flow | [bt_navigator.md](bt_navigator.md) |
+| `PlannerServerNode` | `compute_path_to_pose` — builds a **path (Path)** on the global costmap | [planner_server.md](planner_server.md) |
+| `ControllerServerNode` | `follow_path` — publishes **velocity (cmd_vel) every cycle** while watching the local costmap | [controller_server.md](controller_server.md) |
+| `BehaviorServerNode` | `spin` · `backup` · `wait` — rotate in place, drive backward, wait | [behavior_server.md](behavior_server.md) |
 | `CostmapNode` | Layers the map, laser, and map marker zones into a **per-cell cost (0~255)** (two instances: global and local) | [costmap.md](costmap.md) |
 | Local controller plugins | Regulated Pure Pursuit · DWB · MPPI · Rotation Shim | [controllers.md](controllers.md) |
 | Global planner plugins | Navfn · Theta\* · Smac 2D · Smac Hybrid | [planners.md](planners.md) |
@@ -73,7 +73,7 @@ flowchart LR
   DD -- "odom" --> ODOM
 ```
 
-- Dashed lines are not topics but **direct reads through a C++ reference**. `PlannerServer` and `ControllerServer` take a `CostmapNode&` in their constructors and read `costmap()` directly (the costmap is not copied over a topic).
+- Dashed lines are not topics but **direct reads through a C++ reference**. `PlannerServerNode` and `ControllerServerNode` take a `CostmapNode&` in their constructors and read `costmap()` directly (the costmap is not copied over a topic).
 - `twist_mux`, `velocity_smoother`, and `collision_monitor` are regular nodes outside nav2 ([velocity_smoother.md](../velocity_smoother.md) · [collision_monitor.md](../collision_monitor.md); `twist_mux` is in srf-engine's [node list](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/README.md)). For `diff_drive_controller`, see the [control](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/control/README.md#built-in-controllers-builtin_controllers) docs.
 - By default, `controller_server`'s `cmd_vel_topic` is `cmd_vel` and `behavior_server`'s is `cmd_vel_nav`. When using a mux as above, set both to `cmd_vel_nav`.
 
@@ -141,11 +141,11 @@ Internally, actions work through the `<action>/send_goal` and `<action>/cancel_g
 ## Example (full stack)
 
 ```cpp
-#include "srf_nav/nodes/behavior_server.hpp"
-#include "srf_nav/nodes/bt_navigator.hpp"
-#include "srf_nav/nodes/controller_server.hpp"
-#include "srf_nav/nodes/costmap.hpp"
-#include "srf_nav/nodes/planner_server.hpp"
+#include "srf_nav/nodes/behavior_server_node.hpp"
+#include "srf_nav/nodes/bt_navigator_node.hpp"
+#include "srf_nav/nodes/controller_server_node.hpp"
+#include "srf_nav/nodes/costmap_node.hpp"
+#include "srf_nav/nodes/planner_server_node.hpp"
 
 using srf_engine::ParamValue;
 
@@ -165,17 +165,17 @@ auto local = std::make_unique<srf_nav::CostmapNode>(
         {"robot_radius", 0.22}, {"inflation_radius", 0.35}});
 
 // Costmaps are passed by reference → create them before planner/controller, and keep them alive longer.
-auto planner = std::make_unique<srf_nav::PlannerServer>(
+auto planner = std::make_unique<srf_nav::PlannerServerNode>(
     context, *global, "planner_server",
     std::map<std::string, ParamValue>{{"planner_plugins", std::vector<std::string>{"GridBased"}}});
-auto controller = std::make_unique<srf_nav::ControllerServer>(
+auto controller = std::make_unique<srf_nav::ControllerServerNode>(
     context, *local, "controller_server",
     std::map<std::string, ParamValue>{
         {"controller_plugins", std::vector<std::string>{"FollowPath"}},
         {"FollowPath.plugin", std::string("nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController")},
         {"cmd_vel_topic", std::string("cmd_vel_nav")}});
-auto behavior = std::make_unique<srf_nav::BehaviorServer>(context);   // cmd_vel_nav is the default
-auto bt = std::make_unique<srf_nav::BtNavigator>(context);
+auto behavior = std::make_unique<srf_nav::BehaviorServerNode>(context);   // cmd_vel_nav is the default
+auto bt = std::make_unique<srf_nav::BtNavigatorNode>(context);
 ```
 
 Sending a goal:
@@ -208,7 +208,7 @@ To use your own plugin, `add` it to the registry and pass the registry as the la
 ```cpp
 srf_nav::ControllerRegistry registry = nav2::builtin_controllers();
 registry.add("my_pkg::MyController", [] { return std::make_unique<MyController>(); });
-srf_nav::ControllerServer controller(context, *local, "controller_server",
+srf_nav::ControllerServerNode controller(context, *local, "controller_server",
     {{"FollowPath.plugin", std::string("my_pkg::MyController")}}, registry);
 ```
 

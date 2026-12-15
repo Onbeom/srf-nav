@@ -22,14 +22,14 @@ namespace srf_nav {
 // nav2 기본 BT(navigate_to_pose_w_replanning_and_recovery)의 흐름을 코드로 고정했다:
 // replanning_period마다 다시 계획해 새 경로를 보내고, controller가 실패하면 number_of_recoveries번까지
 // behavior_server(spin → backup → wait)로 회복한 뒤 다시 계획한다. 새 goal이 오면 지금 goal은 물러난다.
-class BtNavigator final : public srf_engine::Node {
+class BtNavigatorNode final : public srf_engine::Node {
  public:
-  explicit BtNavigator(srf_engine::Context& context, std::string name = "bt_navigator",
+  explicit BtNavigatorNode(srf_engine::Context& context, std::string name = "bt_navigator",
                        std::map<std::string, srf_engine::ParamValue> parameters = {});
-  ~BtNavigator() override;
+  ~BtNavigatorNode() override;
 
-  BtNavigator(const BtNavigator&) = delete;
-  BtNavigator& operator=(const BtNavigator&) = delete;
+  BtNavigatorNode(const BtNavigatorNode&) = delete;
+  BtNavigatorNode& operator=(const BtNavigatorNode&) = delete;
 
  private:
   using NavigateHandle = srf_engine::ServerGoalHandle<srf_nav::NavigateToPoseGoal,

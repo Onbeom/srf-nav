@@ -13,11 +13,11 @@
 #include "srf_engine/msgs.hpp"
 #include "srf_nav/msgs.hpp"
 #include "srf_engine/node.hpp"
-#include "srf_nav/nodes/behavior_server.hpp"
-#include "srf_nav/nodes/bt_navigator.hpp"
-#include "srf_nav/nodes/controller_server.hpp"
-#include "srf_nav/nodes/costmap.hpp"
-#include "srf_nav/nodes/planner_server.hpp"
+#include "srf_nav/nodes/behavior_server_node.hpp"
+#include "srf_nav/nodes/bt_navigator_node.hpp"
+#include "srf_nav/nodes/controller_server_node.hpp"
+#include "srf_nav/nodes/costmap_node.hpp"
+#include "srf_nav/nodes/planner_server_node.hpp"
 #include "srf_engine/qos.hpp"
 #include "srf_engine/math.hpp"
 #include "srf_tf/tf_topics.hpp"
@@ -125,17 +125,17 @@ SRF_TEST(concurrency_nav2_stack_executor_10) {
        {"resolution", kMapResolution},
        {"obstacle_max_range", 2.5},
        {"raytrace_max_range", 3.0}});
-  srf_nav::PlannerServer planner(context, global, "planner_server",
+  srf_nav::PlannerServerNode planner(context, global, "planner_server",
                                             {{"planner_plugins", std::vector<std::string>{"GridBased"}}});
-  srf_nav::ControllerServer controller(
+  srf_nav::ControllerServerNode controller(
       context, local, "controller_server",
       {{"controller_plugins", std::vector<std::string>{"FollowPath"}},
        {"cmd_vel_topic", "cmd_vel_nav"},
        {"controller_frequency", 50.0},
        {"max_linear_accel", 0.0},
        {"max_angular_accel", 0.0}});
-  srf_nav::BehaviorServer behavior(context);
-  srf_nav::BtNavigator bt(
+  srf_nav::BehaviorServerNode behavior(context);
+  srf_nav::BtNavigatorNode bt(
       context, "bt_navigator",
       {{"replanning_period", 0.5}, {"number_of_recoveries", 1}});
 

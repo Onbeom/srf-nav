@@ -191,21 +191,21 @@ Saves write to a temporary file (`.tmp`) and rename it — if power is lost mid-
 ## Example
 
 ```cpp
-#include "srf_cartographer/nodes/cartographer.hpp"
-#include "srf_nav/nodes/map_catalog.hpp"
-#include "srf_map/nodes/map_marker.hpp"
-#include "srf_nav/nodes/map_saver.hpp"
-#include "srf_nav/nodes/map_server.hpp"
+#include "srf_cartographer/nodes/cartographer_node.hpp"
+#include "srf_nav/nodes/map_catalog_node.hpp"
+#include "srf_map/nodes/map_marker_node.hpp"
+#include "srf_nav/nodes/map_saver_node.hpp"
+#include "srf_nav/nodes/map_server_node.hpp"
 
 const std::string maps = "/home/robot/maps";
-nodes.push_back(std::make_unique<srf_nav::MapServer>(
+nodes.push_back(std::make_unique<srf_nav::MapServerNode>(
     context, "map_server", std::map<std::string, srf_engine::ParamValue>{{"maps_directory", maps}}));
-nodes.push_back(std::make_unique<srf_nav::MapSaver>(
+nodes.push_back(std::make_unique<srf_nav::MapSaverNode>(
     context, "map_saver", std::map<std::string, srf_engine::ParamValue>{{"maps_directory", maps}}));
-nodes.push_back(std::make_unique<srf_map::MapMarker>(context));
-nodes.push_back(std::make_unique<srf_cartographer::Cartographer>(
+nodes.push_back(std::make_unique<srf_map::MapMarkerNode>(context));
+nodes.push_back(std::make_unique<srf_cartographer::CartographerNode>(
     context, "cartographer_node", std::map<std::string, srf_engine::ParamValue>{{"mode", std::string("idle")}}));
-nodes.push_back(std::make_unique<srf_nav::MapCatalog>(
+nodes.push_back(std::make_unique<srf_nav::MapCatalogNode>(
     context, "map_catalog",
     std::map<std::string, srf_engine::ParamValue>{
         {"maps_directory", maps},
@@ -259,6 +259,6 @@ markers:
 
 ## Source locations
 
-- [`include/srf_nav/nodes/map_catalog.hpp`](../include/srf_nav/nodes/map_catalog.hpp)
-- [`src/nodes/map_catalog.cpp`](../src/nodes/map_catalog.cpp)
+- [`include/srf_nav/nodes/map_catalog_node.hpp`](../include/srf_nav/nodes/map_catalog_node.hpp)
+- [`src/nodes/map_catalog_node.cpp`](../src/nodes/map_catalog_node.cpp)
 - Tests: [`tests/test_map_catalog_markers.cpp`](../tests/test_map_catalog_markers.cpp) (persistence and restore), [`tests/test_map_nodes.cpp`](../tests/test_map_nodes.cpp)

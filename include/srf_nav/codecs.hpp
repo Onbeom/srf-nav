@@ -5,8 +5,8 @@ namespace srf_nav {
 // Registers the wire codecs of the nav2 types with the engine's peer network: the navigate_to_pose,
 // navigate_through_poses, compute_path_to_pose and compute_path_through_poses actions and the LoadMap / SaveMap /
 // DeleteMap services. Without them these goals and calls stay local to one process.
-// Idempotent and thread-safe. The nodes that serve or call these types (BtNavigator, PlannerServer, MapServer,
-// MapSaver, MapCatalog, FrontierExplorer) and the srf-nav viewer plugins call it themselves; call it too from code
+// Idempotent and thread-safe. The nodes that serve or call these types (BtNavigatorNode, PlannerServerNode, MapServerNode,
+// MapSaverNode, MapCatalogNode, FrontierExplorerNode) and the srf-nav viewer plugins call it themselves; call it too from code
 // that only sends these goals or calls to another process (e.g. a remote client with no srf-nav node).
 void register_codecs();
 

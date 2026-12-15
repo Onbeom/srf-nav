@@ -1,4 +1,4 @@
-#include "srf_nav/nodes/navigator.hpp"
+#include "srf_nav/nodes/navigator_node.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -38,7 +38,7 @@ struct QueueEntry {
 
 }  // namespace
 
-Navigator::Navigator(srf_engine::Context& context, std::string name, std::map<std::string, srf_engine::ParamValue> parameters)
+NavigatorNode::NavigatorNode(srf_engine::Context& context, std::string name, std::map<std::string, srf_engine::ParamValue> parameters)
     : Node(context, std::move(name), std::move(parameters)) {
   const auto positive = [](const double& value) { return value > 0.0; };
   map_topic_ = declare_parameter<std::string>("map_topic", std::string("map"));
@@ -78,21 +78,21 @@ Navigator::Navigator(srf_engine::Context& context, std::string name, std::map<st
                 cmd_vel_topic_.value().c_str(), map_frame_.value().c_str(), robot_frame_.value().c_str());
 }
 
-Navigator::~Navigator() {
+NavigatorNode::~NavigatorNode() {
   shutdown();  // 타이머·구독 콜백이 멤버를 만지기 전에 멈춘다
 }
 
-bool Navigator::active() const {
+bool NavigatorNode::active() const {
   std::lock_guard<std::mutex> lock(mutex_);
   return active_;
 }
 
-std::size_t Navigator::path_size() const {
+std::size_t NavigatorNode::path_size() const {
   std::lock_guard<std::mutex> lock(mutex_);
   return path_.size();
 }
 
-bool Navigator::build_grid(const srf_engine::msgs::OccupancyGrid& map) {
+bool NavigatorNode::build_grid(const srf_engine::msgs::OccupancyGrid& map) {
   if (map.info.width == 0 || map.info.height == 0 || !(map.info.resolution > 0.0) ||
       map.data.size() != static_cast<std::size_t>(map.info.width) * map.info.height) {
     return false;
@@ -149,7 +149,7 @@ bool Navigator::build_grid(const srf_engine::msgs::OccupancyGrid& map) {
   return true;
 }
 
-void Navigator::on_map(const srf_engine::msgs::OccupancyGrid& map) {
+void NavigatorNode::on_map(const srf_engine::msgs::OccupancyGrid& map) {
   std::lock_guard<std::mutex> lock(mutex_);
   path_.clear();
   waypoints_.clear();
@@ -175,7 +175,7 @@ void Navigator::on_map(const srf_engine::msgs::OccupancyGrid& map) {
   publish_status("map ready");
 }
 
-std::optional<srf_engine::msgs::Pose2D> Navigator::robot_pose() const {
+std::optional<srf_engine::msgs::Pose2D> NavigatorNode::robot_pose() const {
   try {
     const srf_engine::msgs::TransformStamped transform = buffer_.lookup_transform(map_frame_.value(), robot_frame_.value());
     return srf_engine::msgs::Pose2D{transform.transform.translation.x, transform.transform.translation.y,
@@ -185,7 +185,7 @@ std::optional<srf_engine::msgs::Pose2D> Navigator::robot_pose() const {
   }
 }
 
-std::optional<srf_engine::msgs::Pose2D> Navigator::to_map(const srf_engine::msgs::PoseStamped& pose) const {
+std::optional<srf_engine::msgs::Pose2D> NavigatorNode::to_map(const srf_engine::msgs::PoseStamped& pose) const {
   const double yaw = srf_engine::math::yaw_of(pose.pose.orientation);
   if (pose.header.frame_id.empty() || pose.header.frame_id == map_frame_.value()) {
     return srf_engine::msgs::Pose2D{pose.pose.position.x, pose.pose.position.y, yaw};
@@ -204,7 +204,7 @@ std::optional<srf_engine::msgs::Pose2D> Navigator::to_map(const srf_engine::msgs
   }
 }
 
-int Navigator::nearest_free(const Grid& grid, int cell) const {
+int NavigatorNode::nearest_free(const Grid& grid, int cell) const {
   if (cell < 0 || cell >= grid.width * grid.height) {
     return -1;
   }
@@ -234,7 +234,7 @@ int Navigator::nearest_free(const Grid& grid, int cell) const {
   return -1;
 }
 
-bool Navigator::plan(const Grid& grid, const srf_engine::msgs::Pose2D& start, const srf_engine::msgs::Pose2D& goal,
+bool NavigatorNode::plan(const Grid& grid, const srf_engine::msgs::Pose2D& start, const srf_engine::msgs::Pose2D& goal,
                      std::vector<srf_engine::msgs::Pose2D>& path) const {
   path.clear();
   if (!grid.valid()) {
@@ -346,7 +346,7 @@ bool Navigator::plan(const Grid& grid, const srf_engine::msgs::Pose2D& start, co
   return true;
 }
 
-void Navigator::publish_plan(const std::vector<srf_engine::msgs::Pose2D>& path) {
+void NavigatorNode::publish_plan(const std::vector<srf_engine::msgs::Pose2D>& path) {
   srf_engine::msgs::Path message;
   message.header.stamp = now();
   message.header.frame_id = map_frame_.value();
@@ -361,7 +361,7 @@ void Navigator::publish_plan(const std::vector<srf_engine::msgs::Pose2D>& path) 
   publish(plan_topic_.value(), std::move(message), srf_engine::QOS_LATCHED);
 }
 
-void Navigator::publish_empty_costmaps() {
+void NavigatorNode::publish_empty_costmaps() {
   srf_engine::msgs::OccupancyGrid empty;
   empty.header.stamp = now();
   empty.header.frame_id = map_frame_.value();
@@ -369,7 +369,7 @@ void Navigator::publish_empty_costmaps() {
   publish(local_costmap_topic_.value(), empty, srf_engine::QOS_LATCHED);
 }
 
-void Navigator::publish_global_costmap() {
+void NavigatorNode::publish_global_costmap() {
   if (!grid_ || !grid_->valid()) {
     publish_empty_costmaps();
     return;
@@ -389,7 +389,7 @@ void Navigator::publish_global_costmap() {
   publish(global_costmap_topic_.value(), std::move(message), srf_engine::QOS_LATCHED);
 }
 
-void Navigator::publish_local_costmap() {
+void NavigatorNode::publish_local_costmap() {
   if (!grid_ || !grid_->valid()) {
     return;
   }
@@ -433,14 +433,14 @@ void Navigator::publish_local_costmap() {
   publish(local_costmap_topic_.value(), std::move(message), srf_engine::QOS_LATCHED);
 }
 
-void Navigator::publish_command(double linear, double angular) {
+void NavigatorNode::publish_command(double linear, double angular) {
   srf_engine::msgs::Twist twist;
   twist.linear.x = linear;
   twist.angular.z = angular;
   publish(cmd_vel_topic_.value(), std::move(twist), srf_engine::QOS_COMMAND);
 }
 
-void Navigator::publish_status(const std::string& text) {
+void NavigatorNode::publish_status(const std::string& text) {
   if (text == last_status_) {
     return;
   }
@@ -449,7 +449,7 @@ void Navigator::publish_status(const std::string& text) {
   logger().info("navigator: %s", text.c_str());
 }
 
-void Navigator::stop(const std::string& status) {
+void NavigatorNode::stop(const std::string& status) {
   {
     std::lock_guard<std::mutex> lock(mutex_);
     active_ = false;
@@ -464,7 +464,7 @@ void Navigator::stop(const std::string& status) {
   publish_plan(std::vector<srf_engine::msgs::Pose2D>{});
 }
 
-void Navigator::handle_goal(const srf_engine::msgs::PoseStamped& goal_message, bool preview) {
+void NavigatorNode::handle_goal(const srf_engine::msgs::PoseStamped& goal_message, bool preview) {
   std::lock_guard<std::mutex> lock(mutex_);
   if (!grid_) {
     publish_status("no map (load a map first)");
@@ -495,7 +495,7 @@ void Navigator::handle_goal(const srf_engine::msgs::PoseStamped& goal_message, b
   publish_status(preview ? "preview" : "following");
 }
 
-void Navigator::handle_goals(const srf_engine::msgs::Path& goals, bool preview) {
+void NavigatorNode::handle_goals(const srf_engine::msgs::Path& goals, bool preview) {
   std::lock_guard<std::mutex> lock(mutex_);
   if (goals.poses.empty()) {
     path_.clear();
@@ -556,17 +556,17 @@ void Navigator::handle_goals(const srf_engine::msgs::Path& goals, bool preview) 
   publish_status(preview ? "preview" : "following");
 }
 
-void Navigator::on_goal(const srf_engine::msgs::PoseStamped& goal) { handle_goal(goal, false); }
-void Navigator::on_goals(const srf_engine::msgs::Path& goals) { handle_goals(goals, false); }
-void Navigator::on_preview_goal(const srf_engine::msgs::PoseStamped& goal) { handle_goal(goal, true); }
-void Navigator::on_preview_goals(const srf_engine::msgs::Path& goals) { handle_goals(goals, true); }
+void NavigatorNode::on_goal(const srf_engine::msgs::PoseStamped& goal) { handle_goal(goal, false); }
+void NavigatorNode::on_goals(const srf_engine::msgs::Path& goals) { handle_goals(goals, false); }
+void NavigatorNode::on_preview_goal(const srf_engine::msgs::PoseStamped& goal) { handle_goal(goal, true); }
+void NavigatorNode::on_preview_goals(const srf_engine::msgs::Path& goals) { handle_goals(goals, true); }
 
-void Navigator::on_cancel(const srf_engine::msgs::Empty& message) {
+void NavigatorNode::on_cancel(const srf_engine::msgs::Empty& message) {
   (void)message;
   stop("canceled");
 }
 
-void Navigator::tick() {
+void NavigatorNode::tick() {
   {
     std::lock_guard<std::mutex> lock(mutex_);
     if (now() - last_costmap_ >= costmap_period_.value()) {

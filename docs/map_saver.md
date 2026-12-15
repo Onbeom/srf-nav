@@ -66,9 +66,9 @@ sequenceDiagram
 
 ```cpp
 #include "srf_nav/map_srv.hpp"
-#include "srf_nav/nodes/map_saver.hpp"
+#include "srf_nav/nodes/map_saver_node.hpp"
 
-nodes.push_back(std::make_unique<srf_nav::MapSaver>(
+nodes.push_back(std::make_unique<srf_nav::MapSaverNode>(
     context, "map_saver", std::map<std::string, srf_engine::ParamValue>{{"maps_directory", std::string("maps")}}));
 
 // From another node
@@ -96,5 +96,5 @@ const auto response = call_service<srf_nav::SaveMapRequest, srf_nav::SaveMapResp
 
 ## Source locations
 
-- [`include/srf_nav/nodes/map_saver.hpp`](../include/srf_nav/nodes/map_saver.hpp)
-- [`src/nodes/map_saver.cpp`](../src/nodes/map_saver.cpp)
+- [`include/srf_nav/nodes/map_saver_node.hpp`](../include/srf_nav/nodes/map_saver_node.hpp)
+- [`src/nodes/map_saver_node.cpp`](../src/nodes/map_saver_node.cpp)

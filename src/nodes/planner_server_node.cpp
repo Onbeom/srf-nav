@@ -1,4 +1,4 @@
-#include "srf_nav/nodes/planner_server.hpp"
+#include "srf_nav/nodes/planner_server_node.hpp"
 
 #include "srf_nav/codecs.hpp"
 
@@ -17,7 +17,7 @@ namespace {
 double yaw_of(const srf_engine::msgs::Quaternion& q) { return srf_engine::math::yaw_of(q); }
 }  // namespace
 
-PlannerServer::PlannerServer(srf_engine::Context& context, CostmapNode& global_costmap, std::string name,
+PlannerServerNode::PlannerServerNode(srf_engine::Context& context, CostmapNode& global_costmap, std::string name,
                              std::map<std::string, srf_engine::ParamValue> parameters, PlannerRegistry registry)
     : Node(context, std::move(name), std::move(parameters)),
       costmap_(global_costmap),
@@ -43,7 +43,7 @@ PlannerServer::PlannerServer(srf_engine::Context& context, CostmapNode& global_c
   action_ = std::make_unique<srf_engine::ActionServer<srf_nav::ComputePathToPoseGoal,
                                           srf_nav::ComputePathToPoseFeedback,
                                           srf_nav::ComputePathToPoseResult>>(
-      context, srf_nav::COMPUTE_PATH_TO_POSE_ACTION,
+      *this, srf_nav::COMPUTE_PATH_TO_POSE_ACTION,
       [this](srf_engine::ServerGoalHandle<srf_nav::ComputePathToPoseGoal, srf_nav::ComputePathToPoseFeedback>& handle) {
         return compute_path(handle.goal());
       });
@@ -51,7 +51,7 @@ PlannerServer::PlannerServer(srf_engine::Context& context, CostmapNode& global_c
       srf_engine::ActionServer<srf_nav::ComputePathThroughPosesGoal,
                    srf_nav::ComputePathThroughPosesFeedback,
                    srf_nav::ComputePathThroughPosesResult>>(
-      context, srf_nav::COMPUTE_PATH_THROUGH_POSES_ACTION,
+      *this, srf_nav::COMPUTE_PATH_THROUGH_POSES_ACTION,
       [this](srf_engine::ServerGoalHandle<srf_nav::ComputePathThroughPosesGoal,
                               srf_nav::ComputePathThroughPosesFeedback>& handle) {
         return compute_path_through_poses(handle.goal());
@@ -59,7 +59,7 @@ PlannerServer::PlannerServer(srf_engine::Context& context, CostmapNode& global_c
   logger().info("planner_server: %zu plugins, costmap=%s", planners_.size(), costmap_.name().c_str());
 }
 
-PlannerServer::~PlannerServer() {
+PlannerServerNode::~PlannerServerNode() {
   if (action_) {
     action_->shutdown();
   }
@@ -68,7 +68,7 @@ PlannerServer::~PlannerServer() {
   }
 }
 
-std::vector<std::string> PlannerServer::planner_ids() const {
+std::vector<std::string> PlannerServerNode::planner_ids() const {
   std::vector<std::string> ids;
   for (const auto& [id, planner] : planners_) {
     (void)planner;
@@ -77,7 +77,7 @@ std::vector<std::string> PlannerServer::planner_ids() const {
   return ids;
 }
 
-std::optional<Pose2> PlannerServer::pose_in_frame(const srf_engine::msgs::PoseStamped& pose, const std::string& frame) const {
+std::optional<Pose2> PlannerServerNode::pose_in_frame(const srf_engine::msgs::PoseStamped& pose, const std::string& frame) const {
   const double yaw = yaw_of(pose.pose.orientation);
   if (pose.header.frame_id.empty() || pose.header.frame_id == frame) {
     return Pose2{pose.pose.position.x, pose.pose.position.y, yaw};
@@ -95,7 +95,7 @@ std::optional<Pose2> PlannerServer::pose_in_frame(const srf_engine::msgs::PoseSt
   }
 }
 
-srf_nav::ComputePathToPoseResult PlannerServer::plan_path(
+srf_nav::ComputePathToPoseResult PlannerServerNode::plan_path(
     const srf_nav::ComputePathToPoseGoal& goal) {
   const auto started = std::chrono::steady_clock::now();
   srf_nav::ComputePathToPoseResult result;
@@ -178,7 +178,7 @@ srf_nav::ComputePathToPoseResult PlannerServer::plan_path(
   return result;
 }
 
-srf_nav::ComputePathToPoseResult PlannerServer::compute_path(
+srf_nav::ComputePathToPoseResult PlannerServerNode::compute_path(
     const srf_nav::ComputePathToPoseGoal& goal) {
   const auto result = plan_path(goal);
   if (result.error_code == srf_nav::ComputePathToPoseResult::NONE) {
@@ -187,7 +187,7 @@ srf_nav::ComputePathToPoseResult PlannerServer::compute_path(
   return result;
 }
 
-srf_nav::ComputePathThroughPosesResult PlannerServer::compute_path_through_poses(
+srf_nav::ComputePathThroughPosesResult PlannerServerNode::compute_path_through_poses(
     const srf_nav::ComputePathThroughPosesGoal& goal) {
   const auto started = std::chrono::steady_clock::now();
   srf_nav::ComputePathThroughPosesResult result;

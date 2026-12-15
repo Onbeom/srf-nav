@@ -20,14 +20,14 @@ namespace srf_nav {
 //   goal_pose / goal_poses 를 받아 지도(map) 위에서 A*로 경로를 만들고 pure pursuit으로 따라간다.
 //   /initialpose로 위치를 잡은 뒤(즉 map -> base_footprint TF가 있을 때)만 움직인다.
 //   cmd_vel_nav로 내보내고, twist_mux가 teleop(cmd_vel_teleop)과 우선순위를 섞는다.
-class Navigator final : public srf_engine::Node {
+class NavigatorNode final : public srf_engine::Node {
  public:
-  explicit Navigator(srf_engine::Context& context, std::string name = "navigator",
+  explicit NavigatorNode(srf_engine::Context& context, std::string name = "navigator",
                      std::map<std::string, srf_engine::ParamValue> parameters = {});
-  ~Navigator() override;
+  ~NavigatorNode() override;
 
-  Navigator(const Navigator&) = delete;
-  Navigator& operator=(const Navigator&) = delete;
+  NavigatorNode(const NavigatorNode&) = delete;
+  NavigatorNode& operator=(const NavigatorNode&) = delete;
 
   [[nodiscard]] bool active() const;
   [[nodiscard]] std::size_t path_size() const;

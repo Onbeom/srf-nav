@@ -1,4 +1,4 @@
-#include "srf_nav/nodes/map_server.hpp"
+#include "srf_nav/nodes/map_server_node.hpp"
 
 #include "srf_nav/codecs.hpp"
 
@@ -10,7 +10,7 @@
 
 namespace srf_nav {
 
-MapServer::MapServer(srf_engine::Context& context, std::string name, std::map<std::string, srf_engine::ParamValue> parameters)
+MapServerNode::MapServerNode(srf_engine::Context& context, std::string name, std::map<std::string, srf_engine::ParamValue> parameters)
     : Node(context, std::move(name), std::move(parameters)),
       yaml_filename_(declare_parameter<std::string>("yaml_filename", "")),
       topic_name_(declare_parameter<std::string>("topic_name", "map")),
@@ -35,7 +35,7 @@ MapServer::MapServer(srf_engine::Context& context, std::string name, std::map<st
                 frame_id_.value().c_str(), maps_directory_.value().c_str());
 }
 
-std::string MapServer::resolve(const std::string& url) const {
+std::string MapServerNode::resolve(const std::string& url) const {
   const std::filesystem::path path(url);
   if (path.is_absolute()) {
     return path.string();
@@ -43,7 +43,7 @@ std::string MapServer::resolve(const std::string& url) const {
   return (std::filesystem::path(maps_directory_.value()) / path).string();
 }
 
-srf_nav::LoadMapResponse MapServer::load(const std::string& url) {
+srf_nav::LoadMapResponse MapServerNode::load(const std::string& url) {
   srf_nav::LoadMapResponse response;
   const std::string path = resolve(url);
   std::error_code exists_error;
@@ -67,7 +67,7 @@ srf_nav::LoadMapResponse MapServer::load(const std::string& url) {
   return response;
 }
 
-void MapServer::unload() {
+void MapServerNode::unload() {
   srf_engine::msgs::OccupancyGrid empty;
   empty.header.stamp = now();
   empty.header.frame_id = frame_id_.value();
@@ -77,7 +77,7 @@ void MapServer::unload() {
   logger().info("map_server: unloaded");
 }
 
-void MapServer::publish_grid(srf_engine::msgs::OccupancyGrid grid) {
+void MapServerNode::publish_grid(srf_engine::msgs::OccupancyGrid grid) {
   publish(topic_name_.value(), std::move(grid), srf_engine::QOS_LATCHED);
 }
 

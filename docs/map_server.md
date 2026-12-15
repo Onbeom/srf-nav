@@ -73,9 +73,9 @@ sequenceDiagram
 ## Example
 
 ```cpp
-#include "srf_nav/nodes/map_server.hpp"
+#include "srf_nav/nodes/map_server_node.hpp"
 
-nodes.push_back(std::make_unique<srf_nav::MapServer>(
+nodes.push_back(std::make_unique<srf_nav::MapServerNode>(
     context, "map_server",
     std::map<std::string, srf_engine::ParamValue>{
         {"maps_directory", std::string("/home/robot/maps")},
@@ -114,6 +114,6 @@ You can also call it directly from C++: `server.load("lab/map.yaml")`, `server.u
 
 ## Source locations
 
-- [`include/srf_nav/nodes/map_server.hpp`](../include/srf_nav/nodes/map_server.hpp)
-- [`src/nodes/map_server.cpp`](../src/nodes/map_server.cpp)
+- [`include/srf_nav/nodes/map_server_node.hpp`](../include/srf_nav/nodes/map_server_node.hpp)
+- [`src/nodes/map_server_node.cpp`](../src/nodes/map_server_node.cpp)
 - [`include/srf_nav/map_srv.hpp`](../include/srf_nav/map_srv.hpp)

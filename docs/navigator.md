@@ -116,9 +116,9 @@ An empty `goal_poses` (0 poses) clears the goals and stops ("no goals").
 ## Example
 
 ```cpp
-#include "srf_nav/nodes/navigator.hpp"
+#include "srf_nav/nodes/navigator_node.hpp"
 
-nodes.push_back(std::make_unique<srf_nav::Navigator>(
+nodes.push_back(std::make_unique<srf_nav::NavigatorNode>(
     context, "navigator",
     std::map<std::string, srf_engine::ParamValue>{{"vx_max", 0.3}, {"inflation", 0.3}}));
 
@@ -153,5 +153,5 @@ State: `navigator.active()`, `path_size()`.
 
 ## Source locations
 
-- [`include/srf_nav/nodes/navigator.hpp`](../include/srf_nav/nodes/navigator.hpp)
-- [`src/nodes/navigator.cpp`](../src/nodes/navigator.cpp)
+- [`include/srf_nav/nodes/navigator_node.hpp`](../include/srf_nav/nodes/navigator_node.hpp)
+- [`src/nodes/navigator_node.cpp`](../src/nodes/navigator_node.cpp)

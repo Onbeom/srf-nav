@@ -1,8 +1,8 @@
-#include "srf_nav/nodes/map_catalog.hpp"
+#include "srf_nav/nodes/map_catalog_node.hpp"
 
 #include "srf_nav/codecs.hpp"
 
-#include "srf_map/nodes/map_marker.hpp"
+#include "srf_map/nodes/map_marker_node.hpp"
 
 #include "srf_nav/map_srv.hpp"
 #include "srf_engine/msgs/rcl_interfaces.hpp"
@@ -40,7 +40,7 @@ std::string timestamp_name() {
 
 }  // namespace
 
-MapCatalog::MapCatalog(srf_engine::Context& context, std::string name, std::map<std::string, srf_engine::ParamValue> parameters)
+MapCatalogNode::MapCatalogNode(srf_engine::Context& context, std::string name, std::map<std::string, srf_engine::ParamValue> parameters)
     : Node(context, std::move(name), std::move(parameters)) {
   register_codecs();  // so remote peers can send these goals / calls
   const auto positive = [](const double& value) { return value > 0.0; };
@@ -109,11 +109,11 @@ MapCatalog::MapCatalog(srf_engine::Context& context, std::string name, std::map<
                 restore_.value().c_str());
 }
 
-MapCatalog::~MapCatalog() {
+MapCatalogNode::~MapCatalogNode() {
   shutdown();  // 타이머·구독 콜백이 멤버를 만지기 전에 멈춘다
 }
 
-void MapCatalog::restore() {
+void MapCatalogNode::restore() {
   std::string name = startup_map_.value();
   std::optional<srf_engine::msgs::Pose> pose;
   srf_engine::Json saved;
@@ -148,7 +148,7 @@ void MapCatalog::restore() {
   (void)load_map(name, pose);
 }
 
-std::optional<srf_engine::msgs::Pose> MapCatalog::current_pose() const {
+std::optional<srf_engine::msgs::Pose> MapCatalogNode::current_pose() const {
   if (!tf_buffer_) return std::nullopt;
   try {
     const auto t = tf_buffer_->lookup_transform(map_frame_.value(), robot_base_frame_.value());
@@ -161,7 +161,7 @@ std::optional<srf_engine::msgs::Pose> MapCatalog::current_pose() const {
   }
 }
 
-void MapCatalog::track_pose() {
+void MapCatalogNode::track_pose() {
   if (loaded_name().empty() || !tf_buffer_ || now() < settle_until_) return;
   const auto current = current_pose();
   if (!current) return;
@@ -177,7 +177,7 @@ void MapCatalog::track_pose() {
   set_state_pose(pose, "tracked");
 }
 
-void MapCatalog::set_state_map(const std::string& name) {
+void MapCatalogNode::set_state_map(const std::string& name) {
   {
     std::lock_guard<std::mutex> lock(state_mutex_);
     if (state_map_ != name) state_pose_.reset();  // 다른 지도의 위치는 버린다
@@ -186,7 +186,7 @@ void MapCatalog::set_state_map(const std::string& name) {
   save_state();
 }
 
-void MapCatalog::set_state_pose(const srf_engine::msgs::Pose& pose, const std::string& source) {
+void MapCatalogNode::set_state_pose(const srf_engine::msgs::Pose& pose, const std::string& source) {
   {
     std::lock_guard<std::mutex> lock(state_mutex_);
     state_pose_ = pose;
@@ -195,7 +195,7 @@ void MapCatalog::set_state_pose(const srf_engine::msgs::Pose& pose, const std::s
   save_state();
 }
 
-void MapCatalog::save_state() {
+void MapCatalogNode::save_state() {
   if (state_file_.value().empty()) return;
   srf_engine::Json state = srf_engine::Json::object();
   {
@@ -230,7 +230,7 @@ void MapCatalog::save_state() {
 }
 
 // 지도 마커를 지도와 같이 불러오기·저장·비우기. map_marker 노드가 없으면 한 번만 알리고 넘어간다.
-void MapCatalog::sync_markers(const std::string& action, const std::string& name) {
+void MapCatalogNode::sync_markers(const std::string& action, const std::string& name) {
   const std::string node = map_marker_.value();
   if (node.empty()) {
     return;
@@ -255,7 +255,7 @@ void MapCatalog::sync_markers(const std::string& action, const std::string& name
 
 // 지도 폴더 markers.yaml 에 role=start 마커가 있으면 그 자리를 initialpose 로 (2D Pose Estimate 와 같다).
 // 막 지도를 바꾼 직후에는 odom TF 가 늦을 수 있어 0.5초마다 몇 번 다시 보낸다 (같은 자리라 반복해도 무해).
-void MapCatalog::announce_start(const std::string& name, const std::optional<srf_engine::msgs::Pose>& restored) {
+void MapCatalogNode::announce_start(const std::string& name, const std::optional<srf_engine::msgs::Pose>& restored) {
   const auto send = [this](srf_engine::msgs::PoseWithCovarianceStamped initial) {
     initial_pose_sends_.store(0);
     // 호출마다 세대 번호를 붙인다: 옛 타이머 (옛 자세를 들고 있다) 가 안 죽고 남아 같은 횟수 카운터를 쓰면 새 자세와 번갈아 보낸다
@@ -295,7 +295,7 @@ void MapCatalog::announce_start(const std::string& name, const std::optional<srf
   srf_engine::msgs::PoseWithCovarianceStamped initial;
   initial.header.frame_id = start->frame_id.empty() ? map_frame_.value() : start->frame_id;
   initial.pose.pose = start->pose;
-  // 지도에 적어 둔 출발 위치는 정확하다: σ 5 cm · 3° (Cartographer 가 이 범위 안에서만 맞춘다 — 0 이면 넓게 찾는다)
+  // 지도에 적어 둔 출발 위치는 정확하다: σ 5 cm · 3° (CartographerNode 가 이 범위 안에서만 맞춘다 — 0 이면 넓게 찾는다)
   initial.pose.covariance[0] = initial.pose.covariance[7] = 0.05 * 0.05;
   initial.pose.covariance[35] = (3.0 * 3.14159265358979323846 / 180.0) * (3.0 * 3.14159265358979323846 / 180.0);
   logger().info("출발 위치 '%s' (%.2f, %.2f) 를 initialpose 로", start->name.c_str(), start->pose.position.x,
@@ -303,36 +303,36 @@ void MapCatalog::announce_start(const std::string& name, const std::optional<srf
   send(initial);
 }
 
-std::filesystem::path MapCatalog::directory() const {
+std::filesystem::path MapCatalogNode::directory() const {
   const std::string value = maps_directory_.value();
   return value.empty() ? std::filesystem::current_path() : std::filesystem::path(value);
 }
 
-std::filesystem::path MapCatalog::map_path(const std::string& name) const {
+std::filesystem::path MapCatalogNode::map_path(const std::string& name) const {
   return directory() / name / "map";
 }
 
-bool MapCatalog::safe_name(const std::string& name) {
+bool MapCatalogNode::safe_name(const std::string& name) {
   return !name.empty() && name != "." && name != ".." && name.find('/') == std::string::npos &&
          name.find('\\') == std::string::npos;
 }
 
-std::string MapCatalog::loaded_name() const {
+std::string MapCatalogNode::loaded_name() const {
   std::lock_guard<std::mutex> lock(mutex_);
   return loaded_name_;
 }
 
-std::vector<std::string> MapCatalog::names() const {
+std::vector<std::string> MapCatalogNode::names() const {
   std::lock_guard<std::mutex> lock(mutex_);
   return names_;
 }
 
-std::string MapCatalog::status() const {
+std::string MapCatalogNode::status() const {
   std::lock_guard<std::mutex> lock(mutex_);
   return status_;
 }
 
-void MapCatalog::refresh() {
+void MapCatalogNode::refresh() {
   std::vector<std::string> found;
   std::error_code error;
   const auto base = directory();
@@ -364,7 +364,7 @@ void MapCatalog::refresh() {
   }
 }
 
-void MapCatalog::publish_list() {
+void MapCatalogNode::publish_list() {
   std::vector<std::string> names;
   {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -380,11 +380,11 @@ void MapCatalog::publish_list() {
   publish(map_list_topic_.value(), srf_engine::msgs::String{text.str()}, srf_engine::QOS_LATCHED);
 }
 
-void MapCatalog::publish_map_name() {
+void MapCatalogNode::publish_map_name() {
   publish(map_name_topic_.value(), srf_engine::msgs::String{loaded_name()}, srf_engine::QOS_LATCHED);
 }
 
-void MapCatalog::publish_status(const std::string& text) {
+void MapCatalogNode::publish_status(const std::string& text) {
   {
     std::lock_guard<std::mutex> lock(mutex_);
     status_ = text;
@@ -392,7 +392,7 @@ void MapCatalog::publish_status(const std::string& text) {
   publish(map_status_topic_.value(), srf_engine::msgs::String{text}, srf_engine::QOS_LATCHED);
 }
 
-bool MapCatalog::set_slam_mode(const std::string& mode) {
+bool MapCatalogNode::set_slam_mode(const std::string& mode) {
   srf_engine::msgs::rcl_interfaces::SetParametersRequest request;
   srf_engine::msgs::rcl_interfaces::Parameter parameter;
   parameter.name = "mode";
@@ -417,7 +417,7 @@ bool MapCatalog::set_slam_mode(const std::string& mode) {
 }
 
 
-srf_nav::LoadMapResponse MapCatalog::on_load(const srf_nav::LoadMapRequest& request) {
+srf_nav::LoadMapResponse MapCatalogNode::on_load(const srf_nav::LoadMapRequest& request) {
   std::string name = request.map_url;
   const std::string suffix = "/map.yaml";
   if (name.size() > suffix.size() && name.compare(name.size() - suffix.size(), suffix.size(), suffix) == 0) {
@@ -435,7 +435,7 @@ srf_nav::LoadMapResponse MapCatalog::on_load(const srf_nav::LoadMapRequest& requ
   return load_map(name, current);
 }
 
-srf_nav::LoadMapResponse MapCatalog::load_map(const std::string& name, const std::optional<srf_engine::msgs::Pose>& restored) {
+srf_nav::LoadMapResponse MapCatalogNode::load_map(const std::string& name, const std::optional<srf_engine::msgs::Pose>& restored) {
   srf_nav::LoadMapResponse response;
   if (!safe_name(name)) {
     publish_status("invalid map name: " + name);
@@ -477,7 +477,7 @@ srf_nav::LoadMapResponse MapCatalog::load_map(const std::string& name, const std
   return response;
 }
 
-srf_nav::SaveMapResponse MapCatalog::on_save(const srf_nav::SaveMapRequest& request) {
+srf_nav::SaveMapResponse MapCatalogNode::on_save(const srf_nav::SaveMapRequest& request) {
   srf_nav::SaveMapResponse response;
   std::string name = request.map_url;
   const std::string suffix = "/map";
@@ -531,7 +531,7 @@ std::string json_reply(bool ok, const std::string& message) {
 }
 }  // namespace
 
-srf_engine::msgs::String MapCatalog::on_get_image(const srf_engine::msgs::String& request) {
+srf_engine::msgs::String MapCatalogNode::on_get_image(const srf_engine::msgs::String& request) {
   const srf_engine::Json params = srf_engine::Json::parse(request.data).value_or(srf_engine::Json::object());
   const std::string name = params["name"].as_string();
   if (!safe_name(name) || !std::filesystem::exists(directory() / name / "map.pgm")) {
@@ -562,7 +562,7 @@ srf_engine::msgs::String MapCatalog::on_get_image(const srf_engine::msgs::String
   return srf_engine::msgs::String{reply.dump()};
 }
 
-srf_engine::msgs::String MapCatalog::on_put_image(const srf_engine::msgs::String& request) {
+srf_engine::msgs::String MapCatalogNode::on_put_image(const srf_engine::msgs::String& request) {
   const srf_engine::Json params = srf_engine::Json::parse(request.data).value_or(srf_engine::Json::object());
   const std::string name = params["name"].as_string();
   const std::string from = params["from"].as_string();
@@ -661,7 +661,7 @@ srf_engine::msgs::String MapCatalog::on_put_image(const srf_engine::msgs::String
   return srf_engine::msgs::String{json_reply(true, reload ? "저장하고 다시 불러왔다" : "저장했다")};
 }
 
-srf_nav::DeleteMapResponse MapCatalog::on_delete(const srf_nav::DeleteMapRequest& request) {
+srf_nav::DeleteMapResponse MapCatalogNode::on_delete(const srf_nav::DeleteMapRequest& request) {
   srf_nav::DeleteMapResponse response;
   std::string name = request.map_url;
   const std::string suffix = "/map.yaml";
@@ -711,7 +711,7 @@ srf_nav::DeleteMapResponse MapCatalog::on_delete(const srf_nav::DeleteMapRequest
   return response;
 }
 
-srf_engine::msgs::Empty MapCatalog::on_unload(const srf_engine::msgs::Empty&) {
+srf_engine::msgs::Empty MapCatalogNode::on_unload(const srf_engine::msgs::Empty&) {
   {
     std::lock_guard<std::mutex> lock(mutex_);
     loaded_name_.clear();
@@ -730,7 +730,7 @@ srf_engine::msgs::Empty MapCatalog::on_unload(const srf_engine::msgs::Empty&) {
   return srf_engine::msgs::Empty{};
 }
 
-srf_engine::msgs::Bool MapCatalog::on_set_slam_mode(const srf_engine::msgs::String& request) {
+srf_engine::msgs::Bool MapCatalogNode::on_set_slam_mode(const srf_engine::msgs::String& request) {
   const std::string& mode = request.data;
   if (mode != "mapping" && mode != "localization" && mode != "idle") {
     publish_status("invalid slam mode: " + mode);

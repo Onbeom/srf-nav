@@ -1,4 +1,4 @@
-#include "srf_nav/nodes/collision_monitor.hpp"
+#include "srf_nav/nodes/collision_monitor_node.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -26,22 +26,22 @@ bool valid_polygon_points(const std::vector<double>& points) {
   return points.size() >= 6 && points.size() % 2 == 0;
 }
 
-CollisionMonitor::Action parse_action(const std::string& action) {
+CollisionMonitorNode::Action parse_action(const std::string& action) {
   if (action == "slowdown") {
-    return CollisionMonitor::Action::Slowdown;
+    return CollisionMonitorNode::Action::Slowdown;
   }
   if (action == "limit") {
-    return CollisionMonitor::Action::Limit;
+    return CollisionMonitorNode::Action::Limit;
   }
   if (action == "approach") {
-    return CollisionMonitor::Action::Approach;
+    return CollisionMonitorNode::Action::Approach;
   }
-  return CollisionMonitor::Action::Stop;
+  return CollisionMonitorNode::Action::Stop;
 }
 
 }  // namespace
 
-bool CollisionMonitor::Polygon::contains(double x, double y) const {
+bool CollisionMonitorNode::Polygon::contains(double x, double y) const {
   if (type == "circle") {
     return std::hypot(x, y) <= radius;
   }
@@ -59,7 +59,7 @@ bool CollisionMonitor::Polygon::contains(double x, double y) const {
   return hit;
 }
 
-bool CollisionMonitor::Polygon::hits(const std::vector<std::pair<double, double>>& points) const {
+bool CollisionMonitorNode::Polygon::hits(const std::vector<std::pair<double, double>>& points) const {
   std::int64_t count = 0;
   for (const auto& [x, y] : points) {
     if (contains(x, y)) {
@@ -69,7 +69,7 @@ bool CollisionMonitor::Polygon::hits(const std::vector<std::pair<double, double>
   return count >= min_points;
 }
 
-std::pair<double, double> CollisionMonitor::Polygon::apply(
+std::pair<double, double> CollisionMonitorNode::Polygon::apply(
     double linear, double angular, const std::vector<std::pair<double, double>>& points) const {
   if (!hits(points)) {
     return {linear, angular};
@@ -87,7 +87,7 @@ std::pair<double, double> CollisionMonitor::Polygon::apply(
   return {linear * slowdown_ratio, angular * slowdown_ratio};  // approach: 최소 감속으로 처리
 }
 
-CollisionMonitor::CollisionMonitor(srf_engine::Context& context, std::string name, std::map<std::string, srf_engine::ParamValue> parameters)
+CollisionMonitorNode::CollisionMonitorNode(srf_engine::Context& context, std::string name, std::map<std::string, srf_engine::ParamValue> parameters)
     : Node(context, std::move(name), std::move(parameters)),
       base_frame_id_(declare_parameter<std::string>("base_frame_id", "base_footprint")),
       cmd_vel_in_topic_(declare_parameter<std::string>("cmd_vel_in_topic", "cmd_vel_mux")),
@@ -174,7 +174,7 @@ CollisionMonitor::CollisionMonitor(srf_engine::Context& context, std::string nam
                 base_frame_id_.value().c_str(), polygons_.size(), enabled_.value() ? "true" : "false");
 }
 
-void CollisionMonitor::on_scan(const std::string& source, const srf_engine::msgs::LaserScan& scan) {
+void CollisionMonitorNode::on_scan(const std::string& source, const srf_engine::msgs::LaserScan& scan) {
   if (!enabled_.value()) {
     return;
   }
@@ -207,7 +207,7 @@ void CollisionMonitor::on_scan(const std::string& source, const srf_engine::msgs
   observations_[source] = Observation{stamp, std::move(points)};
 }
 
-std::pair<double, double> CollisionMonitor::check(double linear, double angular) {
+std::pair<double, double> CollisionMonitorNode::check(double linear, double angular) {
   const double current = now();
   std::map<std::string, Observation> observations;
   {
@@ -270,7 +270,7 @@ std::pair<double, double> CollisionMonitor::check(double linear, double angular)
   return best;
 }
 
-void CollisionMonitor::on_cmd_vel(const srf_engine::msgs::Twist& twist) {
+void CollisionMonitorNode::on_cmd_vel(const srf_engine::msgs::Twist& twist) {
   if (!enabled_.value()) {
     state_ = "disabled";
     publish(cmd_vel_out_topic_.value(), twist, srf_engine::QOS_COMMAND);
@@ -291,18 +291,18 @@ void CollisionMonitor::on_cmd_vel(const srf_engine::msgs::Twist& twist) {
   publish_status();
 }
 
-void CollisionMonitor::on_teleop(const srf_engine::msgs::Twist& twist) {
+void CollisionMonitorNode::on_teleop(const srf_engine::msgs::Twist& twist) {
   (void)twist;
   last_teleop_ = now();
 }
 
-void CollisionMonitor::on_enabled(bool enabled) {
+void CollisionMonitorNode::on_enabled(bool enabled) {
   state_ = enabled ? "" : "disabled";
   publish_status();
   logger().info("collision monitor: %s", enabled ? "enabled" : "disabled");
 }
 
-void CollisionMonitor::publish_status() {
+void CollisionMonitorNode::publish_status() {
   std::string text = enabled_.value() ? "enabled" : "disabled";
   if (enabled_.value() && !state_.empty()) {
     text += " | " + state_;

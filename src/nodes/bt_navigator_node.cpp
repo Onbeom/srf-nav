@@ -1,4 +1,4 @@
-#include "srf_nav/nodes/bt_navigator.hpp"
+#include "srf_nav/nodes/bt_navigator_node.hpp"
 
 #include "srf_nav/codecs.hpp"
 
@@ -35,7 +35,7 @@ std::string status_name(srf_engine::GoalStatus status) {
 }
 }  // namespace
 
-BtNavigator::BtNavigator(srf_engine::Context& context, std::string name,
+BtNavigatorNode::BtNavigatorNode(srf_engine::Context& context, std::string name,
                          std::map<std::string, srf_engine::ParamValue> parameters)
     : Node(context, std::move(name), std::move(parameters)),
       replanning_period_(declare_parameter<double>("replanning_period", 1.0,
@@ -56,7 +56,7 @@ BtNavigator::BtNavigator(srf_engine::Context& context, std::string name,
   action_ = std::make_unique<srf_engine::ActionServer<srf_nav::NavigateToPoseGoal,
                                           srf_nav::NavigateToPoseFeedback,
                                           srf_nav::NavigateToPoseResult>>(
-      context, srf_nav::NAVIGATE_TO_POSE_ACTION,
+      *this, srf_nav::NAVIGATE_TO_POSE_ACTION,
       [this](NavigateHandle& handle) { return execute(handle); },
       [this](const srf_nav::NavigateToPoseGoal& goal) {
         (void)goal;
@@ -67,7 +67,7 @@ BtNavigator::BtNavigator(srf_engine::Context& context, std::string name,
       srf_engine::ActionServer<srf_nav::NavigateThroughPosesGoal,
                    srf_nav::NavigateThroughPosesFeedback,
                    srf_nav::NavigateThroughPosesResult>>(
-      context, srf_nav::NAVIGATE_THROUGH_POSES_ACTION,
+      *this, srf_nav::NAVIGATE_THROUGH_POSES_ACTION,
       [this](ThroughHandle& handle) { return execute_through(handle); },
       [this](const srf_nav::NavigateThroughPosesGoal& goal) {
         (void)goal;
@@ -78,7 +78,7 @@ BtNavigator::BtNavigator(srf_engine::Context& context, std::string name,
                 robot_base_frame_.value().c_str());
 }
 
-BtNavigator::~BtNavigator() {
+BtNavigatorNode::~BtNavigatorNode() {
   cancel_requested_.store(true);
   preempt_.store(true);
   if (const auto follow = current_follow()) {
@@ -92,17 +92,17 @@ BtNavigator::~BtNavigator() {
   }
 }
 
-std::shared_ptr<BtNavigator::FollowHandle> BtNavigator::current_follow() const {
+std::shared_ptr<BtNavigatorNode::FollowHandle> BtNavigatorNode::current_follow() const {
   std::lock_guard<std::mutex> lock(follow_mutex_);
   return follow_handle_;
 }
 
-void BtNavigator::set_follow(std::shared_ptr<FollowHandle> follow) {
+void BtNavigatorNode::set_follow(std::shared_ptr<FollowHandle> follow) {
   std::lock_guard<std::mutex> lock(follow_mutex_);
   follow_handle_ = std::move(follow);
 }
 
-std::optional<srf_engine::msgs::PoseStamped> BtNavigator::robot_pose() const {
+std::optional<srf_engine::msgs::PoseStamped> BtNavigatorNode::robot_pose() const {
   try {
     const srf_engine::msgs::TransformStamped transform =
         buffer_.lookup_transform(global_frame_.value(), robot_base_frame_.value());
@@ -116,7 +116,7 @@ std::optional<srf_engine::msgs::PoseStamped> BtNavigator::robot_pose() const {
   }
 }
 
-void BtNavigator::publish_status(const std::string& text) {
+void BtNavigatorNode::publish_status(const std::string& text) {
   {
     std::lock_guard<std::mutex> lock(status_mutex_);
     if (text == last_status_) {
@@ -128,13 +128,13 @@ void BtNavigator::publish_status(const std::string& text) {
   logger().info("bt_navigator: %s", text.c_str());
 }
 
-void BtNavigator::publish_empty_plan() {
+void BtNavigatorNode::publish_empty_plan() {
   srf_engine::msgs::Path path;
   path.header = srf_engine::msgs::Header{now(), global_frame_.value()};
   publish("plan", std::move(path), srf_engine::QOS_LATCHED);
 }
 
-srf_nav::ComputePathToPoseResult BtNavigator::plan_segment(
+srf_nav::ComputePathToPoseResult BtNavigatorNode::plan_segment(
     const srf_engine::msgs::PoseStamped& start, const srf_engine::msgs::PoseStamped& goal) {
   srf_nav::ComputePathToPoseResult result;
   try {
@@ -157,7 +157,7 @@ srf_nav::ComputePathToPoseResult BtNavigator::plan_segment(
   }
 }
 
-srf_nav::ComputePathToPoseResult BtNavigator::plan_goal(const srf_engine::msgs::PoseStamped& goal) {
+srf_nav::ComputePathToPoseResult BtNavigatorNode::plan_goal(const srf_engine::msgs::PoseStamped& goal) {
   srf_nav::ComputePathToPoseResult result;
   try {
     srf_nav::ComputePathToPoseGoal request;
@@ -177,7 +177,7 @@ srf_nav::ComputePathToPoseResult BtNavigator::plan_goal(const srf_engine::msgs::
   }
 }
 
-std::optional<srf_engine::msgs::Path> BtNavigator::plan_through(
+std::optional<srf_engine::msgs::Path> BtNavigatorNode::plan_through(
     const std::vector<srf_engine::msgs::PoseStamped>& goals) {
   const auto start = robot_pose();
   if (!start) {
@@ -215,7 +215,7 @@ std::optional<srf_engine::msgs::Path> BtNavigator::plan_through(
   return path;
 }
 
-srf_nav::NavigateThroughPosesResult BtNavigator::execute_through(ThroughHandle& handle) {
+srf_nav::NavigateThroughPosesResult BtNavigatorNode::execute_through(ThroughHandle& handle) {
   std::lock_guard<std::mutex> execution(execute_mutex_);
   srf_nav::NavigateThroughPosesResult result;
   preempt_.store(false);
@@ -306,7 +306,7 @@ srf_nav::NavigateThroughPosesResult BtNavigator::execute_through(ThroughHandle& 
   }
 }
 
-void BtNavigator::recover() {
+void BtNavigatorNode::recover() {
   publish_status("recovering");
   logger().info("recovery: spin");
   if (cancel_requested_.load()) {
@@ -350,7 +350,7 @@ void BtNavigator::recover() {
   }
 }
 
-srf_nav::NavigateToPoseFeedback BtNavigator::feedback(const srf_engine::msgs::PoseStamped& goal,
+srf_nav::NavigateToPoseFeedback BtNavigatorNode::feedback(const srf_engine::msgs::PoseStamped& goal,
                                                          double began, int recoveries) const {
   srf_nav::NavigateToPoseFeedback message;
   message.navigation_time = now() - began;
@@ -364,7 +364,7 @@ srf_nav::NavigateToPoseFeedback BtNavigator::feedback(const srf_engine::msgs::Po
   return message;
 }
 
-srf_nav::NavigateThroughPosesFeedback BtNavigator::through_feedback(
+srf_nav::NavigateThroughPosesFeedback BtNavigatorNode::through_feedback(
     const srf_engine::msgs::PoseStamped& goal, double began, int recoveries, std::uint32_t waypoint,
     const srf_engine::msgs::PoseStamped& current, const std::optional<srf_engine::msgs::PoseStamped>& robot) const {
   srf_nav::NavigateThroughPosesFeedback message;
@@ -380,7 +380,7 @@ srf_nav::NavigateThroughPosesFeedback BtNavigator::through_feedback(
   return message;
 }
 
-srf_nav::NavigateToPoseResult BtNavigator::execute(NavigateHandle& handle) {
+srf_nav::NavigateToPoseResult BtNavigatorNode::execute(NavigateHandle& handle) {
   std::lock_guard<std::mutex> execution(execute_mutex_);
   srf_nav::NavigateToPoseResult result;
   preempt_.store(false);

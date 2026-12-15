@@ -56,30 +56,30 @@ option(SRF_NAV_BUILD_TESTS "Build srf_nav tests" ${_srf_nav_tests_default})
 # (map_server, map_saver, map_catalog), frontier exploration and the wire codecs of the nav2 messages.
 add_library(srf_nav STATIC
   src/codecs.cpp
-  src/nodes/collision_monitor.cpp
-  src/nodes/velocity_smoother.cpp
-  src/nodes/navigator.cpp
-  src/nodes/behavior_server.cpp
-  src/nodes/bt_navigator.cpp
+  src/nodes/collision_monitor_node.cpp
+  src/nodes/velocity_smoother_node.cpp
+  src/nodes/navigator_node.cpp
+  src/nodes/behavior_server_node.cpp
+  src/nodes/bt_navigator_node.cpp
   src/controllers/controller_plugins.cpp
-  src/nodes/controller_server.cpp
+  src/nodes/controller_server_node.cpp
   src/controllers/dwb_local_planner.cpp
   src/controllers/mppi_controller.cpp
   src/controllers/regulated_pure_pursuit_controller.cpp
   src/controllers/rotation_shim_controller.cpp
   src/costmap/costmap.cpp
-  src/nodes/costmap.cpp
+  src/nodes/costmap_node.cpp
   src/planners/global_planner.cpp
   src/planners/navfn_planner.cpp
   src/planners/planner_plugins.cpp
-  src/nodes/planner_server.cpp
+  src/nodes/planner_server_node.cpp
   src/planners/smac_planner_2d.cpp
   src/planners/smac_planner_hybrid.cpp
   src/planners/theta_star_planner.cpp
-  src/nodes/map_server.cpp
-  src/nodes/map_saver.cpp
-  src/nodes/map_catalog.cpp
-  src/nodes/frontier_explorer.cpp
+  src/nodes/map_server_node.cpp
+  src/nodes/map_saver_node.cpp
+  src/nodes/map_catalog_node.cpp
+  src/nodes/frontier_explorer_node.cpp
 )
 add_library(srf_nav::srf_nav ALIAS srf_nav)
 target_include_directories(srf_nav PUBLIC

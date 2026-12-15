@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Node classes and their files end in `Node`: `BtNavigator`, `Navigator`, `PlannerServer`, `ControllerServer`, `BehaviorServer`, `VelocitySmoother`, `CollisionMonitor`, `MapServer`, `MapSaver`, `MapCatalog`, `FrontierExplorer` → `…Node` (`nodes/map_server.hpp` → `nodes/map_server_node.hpp`, …); `nodes/costmap.hpp` → `nodes/costmap_node.hpp`. Node names, topics, services and parameters are unchanged.
+- Web `navigation` plugin now draws the costmaps, plan, local plan, goal and waypoints and handles goal / 2D Pose / waypoint map clicks (moved from the srf-viz core); the web plugins relay the nav and map topics they read.
+
 ### Added
 
 - Navigation split out of [srf-engine](https://github.com/dooboostore-robotics/srf-engine) as its own repository (`srf_nav`, CMake target `srf::nav`), with its history. Header paths are unchanged (`srf/nav/...`, `srf/nav/navigator.hpp`, `srf/nav/velocity_smoother.hpp`, `srf/nav/collision_monitor.hpp`).

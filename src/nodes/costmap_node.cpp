@@ -1,4 +1,4 @@
-#include "srf_nav/nodes/costmap.hpp"
+#include "srf_nav/nodes/costmap_node.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -7,7 +7,7 @@
 
 #include "srf_engine/math.hpp"
 #include "srf_nav/msgs.hpp"
-#include "srf_map/nodes/map_marker.hpp"
+#include "srf_map/nodes/map_marker_node.hpp"
 #include "srf_engine/qos.hpp"
 
 namespace srf_nav {

@@ -19,14 +19,14 @@ namespace srf_nav {
 // nav2 collision_monitor의 C++ 최소 버전.
 //   cmd_vel_in을 라이다 점 + 로봇 주변 polygon/circle로 검사해 cmd_vel_out으로 낸다.
 //   지도에 없는 장애물에도 반응하는 마지막 안전장치다.
-class CollisionMonitor final : public srf_engine::Node {
+class CollisionMonitorNode final : public srf_engine::Node {
  public:
-  explicit CollisionMonitor(srf_engine::Context& context, std::string name = "collision_monitor",
+  explicit CollisionMonitorNode(srf_engine::Context& context, std::string name = "collision_monitor",
                             std::map<std::string, srf_engine::ParamValue> parameters = {});
-  ~CollisionMonitor() override = default;
+  ~CollisionMonitorNode() override = default;
 
-  CollisionMonitor(const CollisionMonitor&) = delete;
-  CollisionMonitor& operator=(const CollisionMonitor&) = delete;
+  CollisionMonitorNode(const CollisionMonitorNode&) = delete;
+  CollisionMonitorNode& operator=(const CollisionMonitorNode&) = delete;
 
  public:
   enum class Action { Stop, Slowdown, Limit, Approach };

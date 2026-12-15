@@ -138,7 +138,7 @@ The robot's shape is represented **only by the radius `robot_radius`**. There is
 ## Example
 
 ```cpp
-#include "srf_nav/nodes/costmap.hpp"
+#include "srf_nav/nodes/costmap_node.hpp"
 
 // Global: map + keepout zones + inflation + speed zones
 auto global = std::make_unique<srf_nav::CostmapNode>(
@@ -191,6 +191,6 @@ Zones come in through `map_markers`, published by the `map_marker` node. For exa
 
 ## Source locations
 
-- [`include/srf_nav/nodes/costmap.hpp`](../../include/srf_nav/nodes/costmap.hpp) · [`costmap_node.cpp`](../../src/nodes/costmap.cpp)
+- [`include/srf_nav/nodes/costmap_node.hpp`](../../include/srf_nav/nodes/costmap_node.hpp) · [`costmap_node.cpp`](../../src/nodes/costmap_node.cpp)
 - [`include/srf_nav/costmap/costmap.hpp`](../../include/srf_nav/costmap/costmap.hpp) · [`costmap.cpp`](../../src/costmap/costmap.cpp) — grid, inflation, conversion tables
 - [`tests/test_map_marker.cpp`](../../tests/test_costmap_filters.cpp) — keepout and speed filter tests

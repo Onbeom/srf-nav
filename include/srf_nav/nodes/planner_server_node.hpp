@@ -14,7 +14,7 @@
 #include "srf_tf/buffer.hpp"
 #include "srf_tf/tf_topics.hpp"
 
-#include "srf_nav/nodes/costmap.hpp"
+#include "srf_nav/nodes/costmap_node.hpp"
 #include "srf_nav/planners/global_planner.hpp"
 #include "srf_nav/planners/planner_plugins.hpp"
 
@@ -22,16 +22,16 @@ namespace srf_nav {
 
 // nav2 planner_server 흉내: compute_path_to_pose 액션을 받아 NavPlannerPlugin 플러그인으로 계획하고
 // plan(nav_msgs/Path)을 latch로 낸다. costmap은 별도 CostmapNode 노드에서 읽는다.
-class PlannerServer final : public srf_engine::Node {
+class PlannerServerNode final : public srf_engine::Node {
  public:
-  explicit PlannerServer(srf_engine::Context& context, CostmapNode& global_costmap,
+  explicit PlannerServerNode(srf_engine::Context& context, CostmapNode& global_costmap,
                          std::string name = "planner_server",
                          std::map<std::string, srf_engine::ParamValue> parameters = {},
                          PlannerRegistry registry = builtin_planners());
-  ~PlannerServer() override;
+  ~PlannerServerNode() override;
 
-  PlannerServer(const PlannerServer&) = delete;
-  PlannerServer& operator=(const PlannerServer&) = delete;
+  PlannerServerNode(const PlannerServerNode&) = delete;
+  PlannerServerNode& operator=(const PlannerServerNode&) = delete;
 
   [[nodiscard]] srf_nav::ComputePathToPoseResult compute_path(
       const srf_nav::ComputePathToPoseGoal& goal);

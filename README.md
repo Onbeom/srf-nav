@@ -10,18 +10,18 @@ It uses the same action names, messages and plugin names as ROS 2 Nav2. Everythi
 
 | Node (class) | Default name | What it does | Doc |
 |---|---|---|---|
-| `srf_nav::BtNavigator` | `bt_navigator` | Takes `navigate_to_pose` / `navigate_through_poses` and runs plan → follow → recover → replan | [bt_navigator.md](docs/nav2/bt_navigator.md) |
-| `srf_nav::PlannerServer` | `planner_server` | `compute_path_to_pose` / `compute_path_through_poses`: a path on the global costmap (Navfn, Theta\*, Smac 2D, Smac Hybrid) | [planner_server.md](docs/nav2/planner_server.md) · [planners.md](docs/nav2/planners.md) |
-| `srf_nav::ControllerServer` | `controller_server` | `follow_path`: velocity every cycle from the local costmap (Regulated Pure Pursuit, DWB, MPPI, Rotation Shim) | [controller_server.md](docs/nav2/controller_server.md) · [controllers.md](docs/nav2/controllers.md) |
-| `srf_nav::BehaviorServer` | `behavior_server` | `spin` · `backup` · `wait` recovery behaviors | [behavior_server.md](docs/nav2/behavior_server.md) |
+| `srf_nav::BtNavigatorNode` | `bt_navigator` | Takes `navigate_to_pose` / `navigate_through_poses` and runs plan → follow → recover → replan | [bt_navigator.md](docs/nav2/bt_navigator.md) |
+| `srf_nav::PlannerServerNode` | `planner_server` | `compute_path_to_pose` / `compute_path_through_poses`: a path on the global costmap (Navfn, Theta\*, Smac 2D, Smac Hybrid) | [planner_server.md](docs/nav2/planner_server.md) · [planners.md](docs/nav2/planners.md) |
+| `srf_nav::ControllerServerNode` | `controller_server` | `follow_path`: velocity every cycle from the local costmap (Regulated Pure Pursuit, DWB, MPPI, Rotation Shim) | [controller_server.md](docs/nav2/controller_server.md) · [controllers.md](docs/nav2/controllers.md) |
+| `srf_nav::BehaviorServerNode` | `behavior_server` | `spin` · `backup` · `wait` recovery behaviors | [behavior_server.md](docs/nav2/behavior_server.md) |
 | `srf_nav::CostmapNode` | (given) | Layers the map, lidar and map-marker zones (keepout, speed) into a per-cell cost; global and local instances | [costmap.md](docs/nav2/costmap.md) |
-| `srf_nav::Navigator` | `navigator` | Lightweight navigation in one node: A\* on `map` to `goal_pose` / `goal_poses`, then path following | [navigator.md](docs/navigator.md) |
-| `srf_nav::VelocitySmoother` | `velocity_smoother` | Limits velocity commands to max speed and acceleration; ramps to zero when input stops | [velocity_smoother.md](docs/velocity_smoother.md) |
-| `srf_nav::CollisionMonitor` | `collision_monitor` | Last safety stage: stops, slows or limits the command when lidar points enter zones around the robot | [collision_monitor.md](docs/collision_monitor.md) |
-| `srf_nav::MapServer` | `map_server` | Serves a yaml + PGM map on the latched `map` topic; `load_map` / `unload_map` services (nav2_map_server) | [map_server.md](docs/map_server.md) |
-| `srf_nav::MapSaver` | `map_saver` | Saves the `map` topic as yaml + PGM via `save_map` | [map_saver.md](docs/map_saver.md) |
-| `srf_nav::MapCatalog` | `map_catalog` | Maps by name: load / save / delete / unload, SLAM mode switch, start marker, persists and restores the last map and pose | [map_catalog.md](docs/map_catalog.md) |
-| `srf_nav::FrontierExplorer` | `explore` | `explore` action: sends `navigate_to_pose` goals to frontiers until the map is complete | [frontier_explorer.md](docs/frontier_explorer.md) |
+| `srf_nav::NavigatorNode` | `navigator` | Lightweight navigation in one node: A\* on `map` to `goal_pose` / `goal_poses`, then path following | [navigator.md](docs/navigator.md) |
+| `srf_nav::VelocitySmootherNode` | `velocity_smoother` | Limits velocity commands to max speed and acceleration; ramps to zero when input stops | [velocity_smoother.md](docs/velocity_smoother.md) |
+| `srf_nav::CollisionMonitorNode` | `collision_monitor` | Last safety stage: stops, slows or limits the command when lidar points enter zones around the robot | [collision_monitor.md](docs/collision_monitor.md) |
+| `srf_nav::MapServerNode` | `map_server` | Serves a yaml + PGM map on the latched `map` topic; `load_map` / `unload_map` services (nav2_map_server) | [map_server.md](docs/map_server.md) |
+| `srf_nav::MapSaverNode` | `map_saver` | Saves the `map` topic as yaml + PGM via `save_map` | [map_saver.md](docs/map_saver.md) |
+| `srf_nav::MapCatalogNode` | `map_catalog` | Maps by name: load / save / delete / unload, SLAM mode switch, start marker, persists and restores the last map and pose | [map_catalog.md](docs/map_catalog.md) |
+| `srf_nav::FrontierExplorerNode` | `explore` | `explore` action: sends `navigate_to_pose` goals to frontiers until the map is complete | [frontier_explorer.md](docs/frontier_explorer.md) |
 
 Planners and controllers are plugins (`NavPlannerPlugin`, `NavControllerPlugin`) registered by name; you can add your own ([planners.md › Writing your own](docs/nav2/planners.md#writing-your-own), [controllers.md](docs/nav2/controllers.md)).
 
@@ -48,7 +48,7 @@ All names are global (no node-name prefix; one nav2 stack per `Context`).
 
 ### Across processes: the wire codecs
 
-`srf_nav::register_codecs()` (`srf_nav/codecs.hpp`) registers the codecs of the four navigate / compute-path actions and the LoadMap / SaveMap / DeleteMap services with srf-engine's peer network (`net::register_action_codec`, `net::register_rpc_codec`). Names and byte layout are those the engine used before the split, so older peers still talk to newer ones (`tests/test_nav_codecs.cpp` pins the bytes). It is idempotent; `BtNavigator`, `PlannerServer`, the map nodes, `FrontierExplorer` and the viewer plugins call it themselves. Call it yourself in a process that only sends these goals or calls to another process.
+`srf_nav::register_codecs()` (`srf_nav/codecs.hpp`) registers the codecs of the four navigate / compute-path actions and the LoadMap / SaveMap / DeleteMap services with srf-engine's peer network (`net::register_action_codec`, `net::register_rpc_codec`). Names and byte layout are those the engine used before the split, so older peers still talk to newer ones (`tests/test_nav_codecs.cpp` pins the bytes). It is idempotent; `BtNavigatorNode`, `PlannerServerNode`, the map nodes, `FrontierExplorerNode` and the viewer plugins call it themselves. Call it yourself in a process that only sends these goals or calls to another process.
 
 A typical velocity chain: nav2 / navigator → `cmd_vel_nav` → `twist_mux` (srf-engine) → `velocity_smoother` → `collision_monitor` → `cmd_vel` → wheel controller. See [docs/nav2/README.md](docs/nav2/README.md) for the full data flow.
 
@@ -157,17 +157,17 @@ target_link_libraries(my_robot PRIVATE srf_nav::srf_nav)
 Add the library to your build as in [Getting started › 7](#7-use-it-in-your-project), then create the nodes:
 
 ```cpp
-#include "srf_nav/nodes/bt_navigator.hpp"
-#include "srf_nav/nodes/controller_server.hpp"
-#include "srf_nav/nodes/costmap.hpp"
-#include "srf_nav/nodes/planner_server.hpp"
+#include "srf_nav/nodes/bt_navigator_node.hpp"
+#include "srf_nav/nodes/controller_server_node.hpp"
+#include "srf_nav/nodes/costmap_node.hpp"
+#include "srf_nav/nodes/planner_server_node.hpp"
 
 srf_nav::CostmapNode global(context, "global_costmap", {{"plugins", std::vector<std::string>{"static_layer", "inflation_layer"}}});
 srf_nav::CostmapNode local(context, "local_costmap", {{"global_frame", "odom"}, {"rolling_window", true},
                                                     {"plugins", std::vector<std::string>{"obstacle_layer", "inflation_layer"}}});
-srf_nav::PlannerServer planner(context, global);       // costmaps are borrowed: create them first, keep them alive longer
-srf_nav::ControllerServer controller(context, local);
-srf_nav::BtNavigator navigator(context);               // now send a navigate_to_pose goal
+srf_nav::PlannerServerNode planner(context, global);       // costmaps are borrowed: create them first, keep them alive longer
+srf_nav::ControllerServerNode controller(context, local);
+srf_nav::BtNavigatorNode navigator(context);               // now send a navigate_to_pose goal
 ```
 
 A complete example (parameters, behaviors, sending a goal) is in [docs/nav2/README.md › Example](docs/nav2/README.md#example-full-stack).
@@ -180,6 +180,8 @@ Panels for the [srf-viz](https://github.com/dooboostore-robotics/srf-viz) viewer
 |---|---|---|---|
 | Qt | `srf_nav::viz_qt` (`viz/qt/srf_nav_qt_plugins.hpp`) | `srf_nav::viz::register_qt_plugins(registry, options.plugins);` | `slam` (dock "SLAM / Map"), `navigation` (dock "Navigation") |
 | Web | `srf_nav::viz_web` (`viz/web/srf_nav_web_plugins.hpp`) | `srf_nav::viz::register_web_plugins(registry, {"slam", "navigation", "mapeditor"});` | `slam`, `navigation`, `mapeditor` |
+
+In the web viewer `navigation` also draws the global / local costmap, plan, local plan, the sent goal and the waypoints on the 2D and 3D views, and owns map clicks (goal, 2D Pose, waypoints: `host.addMapTool`). The plugins relay what they read (costmaps, `plan`, `local_plan`, `goal_status`, `slam_status`, `map`, `map_list`, `map_name`, `map_status`, `collision_status`).
 
 The web plugins are `srf_viz::web::VizWebPlugin`s: `configure()` adds this repo's `viz/web/www` (`plugins/slam.js`, `navigation.js`, `mapeditor.js`) to the gateway's static folders and attaches the gateway RPCs their panels call — `nav/navigate_to_pose`, `nav/compute_path_to_pose`, `nav/navigate_through_poses`, `nav/compute_path_through_poses`, `nav/cancel` (navigation) and `map/load`, `map/save`, `map/delete`, `map/unload`, `map/slam_mode`, `map/image`, `map/image_put` (slam, mapeditor). The names and parameters are the ones srf-viz's core used to serve, so the core viewer's click-to-go and cancel (`www/app.js`) keep working once `navigation` is registered.
 

@@ -18,22 +18,22 @@
 #include "srf_engine/time/timer.hpp"
 
 #include "srf_nav/controllers/controller.hpp"
-#include "srf_nav/nodes/costmap.hpp"
+#include "srf_nav/nodes/costmap_node.hpp"
 
 namespace srf_nav {
 
 // nav2 controller_server 흉내: follow_path 액션으로 경로를 받아 controller_frequency마다 cmd_vel을 낸다.
 // local_costmap(CostmapNode)은 별도 노드에서 받는다. 경로가 새로 오면 진행 중인 goal은 물러난다.
-class ControllerServer final : public srf_engine::Node {
+class ControllerServerNode final : public srf_engine::Node {
  public:
-  explicit ControllerServer(srf_engine::Context& context, CostmapNode& local_costmap,
+  explicit ControllerServerNode(srf_engine::Context& context, CostmapNode& local_costmap,
                             std::string name = "controller_server",
                             std::map<std::string, srf_engine::ParamValue> parameters = {},
                             ControllerRegistry registry = builtin_controllers());
-  ~ControllerServer() override;
+  ~ControllerServerNode() override;
 
-  ControllerServer(const ControllerServer&) = delete;
-  ControllerServer& operator=(const ControllerServer&) = delete;
+  ControllerServerNode(const ControllerServerNode&) = delete;
+  ControllerServerNode& operator=(const ControllerServerNode&) = delete;
 
   [[nodiscard]] srf_nav::FollowPathResult follow_path(const srf_nav::FollowPathGoal& goal);
 

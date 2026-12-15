@@ -1,4 +1,4 @@
-#include "srf_nav/nodes/controller_server.hpp"
+#include "srf_nav/nodes/controller_server_node.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -15,7 +15,7 @@ namespace {
 double yaw_of(const srf_engine::msgs::Quaternion& q) { return srf_engine::math::yaw_of(q); }
 }  // namespace
 
-bool ControllerServer::ProgressChecker::check(const Pose2& pose, double now) {
+bool ControllerServerNode::ProgressChecker::check(const Pose2& pose, double now) {
   if (!baseline) {
     baseline = std::make_pair(pose, now);
     return true;
@@ -30,7 +30,7 @@ bool ControllerServer::ProgressChecker::check(const Pose2& pose, double now) {
   return now - baseline->second <= movement_time_allowance;
 }
 
-ControllerServer::ControllerServer(srf_engine::Context& context, CostmapNode& local_costmap, std::string name,
+ControllerServerNode::ControllerServerNode(srf_engine::Context& context, CostmapNode& local_costmap, std::string name,
                                    std::map<std::string, srf_engine::ParamValue> parameters,
                                    ControllerRegistry registry)
     : Node(context, std::move(name), std::move(parameters)),
@@ -80,7 +80,7 @@ ControllerServer::ControllerServer(srf_engine::Context& context, CostmapNode& lo
     }
     controller->set_registry(&registry_);
     // nav2의 configure(parent, ...)와 같이 서버가 아니라 parent Node로 넘긴다.
-    // *this는 ControllerServer지만 플러그인 계약은 Node&다 (슬라이싱 없음).
+    // *this는 ControllerServerNode지만 플러그인 계약은 Node&다 (슬라이싱 없음).
     controller->configure(*this, id);
     controllers_[id] = std::move(controller);
     logger().info("controller %s: %s", id.c_str(), kind.c_str());
@@ -104,7 +104,7 @@ ControllerServer::ControllerServer(srf_engine::Context& context, CostmapNode& lo
   });
   action_ = std::make_unique<srf_engine::ActionServer<srf_nav::FollowPathGoal, srf_nav::FollowPathFeedback,
                                           srf_nav::FollowPathResult>>(
-      context, srf_nav::FOLLOW_PATH_ACTION,
+      *this, srf_nav::FOLLOW_PATH_ACTION,
       [this](srf_engine::ServerGoalHandle<srf_nav::FollowPathGoal, srf_nav::FollowPathFeedback>& handle) {
         return run(handle.goal(), &handle);
       },
@@ -115,24 +115,24 @@ ControllerServer::ControllerServer(srf_engine::Context& context, CostmapNode& lo
       });
 }
 
-ControllerServer::~ControllerServer() {
+ControllerServerNode::~ControllerServerNode() {
   shutdown();  // 타이머 콜백이 멤버를 만지기 전에 멈춘다
   if (action_) {
     action_->shutdown();
   }
 }
 
-void ControllerServer::on_odom(const srf_engine::msgs::Odometry& odom) {
+void ControllerServerNode::on_odom(const srf_engine::msgs::Odometry& odom) {
   std::lock_guard<std::mutex> lock(velocity_mutex_);
   velocity_ = Velocity{odom.twist.twist.linear.x, odom.twist.twist.angular.z};
 }
 
-void ControllerServer::stop() {
+void ControllerServerNode::stop() {
   last_command_ = Velocity{};
   publish(cmd_vel_topic_.value(), srf_engine::msgs::Twist{}, srf_engine::QOS_COMMAND);
 }
 
-srf_nav::FollowPathResult ControllerServer::fail(int code, const std::string& message) {
+srf_nav::FollowPathResult ControllerServerNode::fail(int code, const std::string& message) {
   stop();
   logger().warn("경로 따라가기 실패 (%d): %s", code, message.c_str());
   srf_nav::FollowPathResult result;
@@ -141,7 +141,7 @@ srf_nav::FollowPathResult ControllerServer::fail(int code, const std::string& me
   return result;
 }
 
-std::vector<Pose2> ControllerServer::transform_path(const std::vector<Pose2>& path,
+std::vector<Pose2> ControllerServerNode::transform_path(const std::vector<Pose2>& path,
                                                     const std::string& source,
                                                     const std::string& target) const {
   if (source == target) {
@@ -161,12 +161,12 @@ std::vector<Pose2> ControllerServer::transform_path(const std::vector<Pose2>& pa
   return result;
 }
 
-srf_nav::FollowPathResult ControllerServer::follow_path(
+srf_nav::FollowPathResult ControllerServerNode::follow_path(
     const srf_nav::FollowPathGoal& goal) {
   return run(goal, nullptr);
 }
 
-srf_nav::FollowPathResult ControllerServer::run(
+srf_nav::FollowPathResult ControllerServerNode::run(
     const srf_nav::FollowPathGoal& goal,
     srf_engine::ServerGoalHandle<srf_nav::FollowPathGoal, srf_nav::FollowPathFeedback>* handle) {
   srf_nav::FollowPathResult result;
@@ -315,7 +315,7 @@ srf_nav::FollowPathResult ControllerServer::run(
   }
 }
 
-void ControllerServer::publish_command(
+void ControllerServerNode::publish_command(
     double linear, double angular, const std::vector<Pose2>& local_plan, double distance,
     const std::string& frame,
     srf_engine::ServerGoalHandle<srf_nav::FollowPathGoal, srf_nav::FollowPathFeedback>* handle,

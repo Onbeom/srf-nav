@@ -10,7 +10,7 @@
 #include "srf_engine/node.hpp"
 #include "srf_tf/buffer.hpp"
 
-#include "srf_nav/nodes/costmap.hpp"
+#include "srf_nav/nodes/costmap_node.hpp"
 
 namespace srf_nav {
 
@@ -18,16 +18,16 @@ namespace srf_nav {
 // cmd_vel 토픽에 직접 속도를 내고 odom으로 진행을 확인한다. bt_navigator가 controller 실패 시 부른다.
 // local_costmap 을 주고 거기 footprint 가 있으면 (nav2 처럼) simulate_ahead_time 앞까지 돌/물러날 자세의 몸이
 // 벽에 닿는지 보고, 닿으면 멈추고 실패한다 (spin COLLISION_AHEAD, backup COLLISION).
-class BehaviorServer final : public srf_engine::Node {
+class BehaviorServerNode final : public srf_engine::Node {
  public:
-  explicit BehaviorServer(srf_engine::Context& context, std::string name = "behavior_server",
+  explicit BehaviorServerNode(srf_engine::Context& context, std::string name = "behavior_server",
                           std::map<std::string, srf_engine::ParamValue> parameters = {});
-  BehaviorServer(srf_engine::Context& context, CostmapNode& local_costmap, std::string name = "behavior_server",
+  BehaviorServerNode(srf_engine::Context& context, CostmapNode& local_costmap, std::string name = "behavior_server",
                  std::map<std::string, srf_engine::ParamValue> parameters = {});
-  ~BehaviorServer() override;
+  ~BehaviorServerNode() override;
 
-  BehaviorServer(const BehaviorServer&) = delete;
-  BehaviorServer& operator=(const BehaviorServer&) = delete;
+  BehaviorServerNode(const BehaviorServerNode&) = delete;
+  BehaviorServerNode& operator=(const BehaviorServerNode&) = delete;
 
  private:
   using SpinHandle = srf_engine::ServerGoalHandle<srf_nav::SpinGoal, srf_nav::SpinFeedback>;

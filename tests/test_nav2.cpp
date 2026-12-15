@@ -13,13 +13,13 @@
 #include "srf_engine/math.hpp"
 #include "srf_nav/msgs.hpp"
 #include "srf_engine/node.hpp"
-#include "srf_nav/nodes/behavior_server.hpp"
-#include "srf_nav/nodes/bt_navigator.hpp"
+#include "srf_nav/nodes/behavior_server_node.hpp"
+#include "srf_nav/nodes/bt_navigator_node.hpp"
 #include "srf_nav/controllers/controller_plugins.hpp"
 #include "srf_nav/controllers/rotation_shim_controller.hpp"
-#include "srf_nav/nodes/controller_server.hpp"
-#include "srf_nav/nodes/costmap.hpp"
-#include "srf_nav/nodes/planner_server.hpp"
+#include "srf_nav/nodes/controller_server_node.hpp"
+#include "srf_nav/nodes/costmap_node.hpp"
+#include "srf_nav/nodes/planner_server_node.hpp"
 #include "srf_engine/qos.hpp"
 #include "srf_tf/tf_topics.hpp"
 
@@ -106,7 +106,7 @@ SRF_TEST(nav2_costmap_layers_and_planner_plugins) {
   CHECK_EQ(std::int8_t{100}, srf_nav::translate_cost(srf_nav::LETHAL_OBSTACLE));
   CHECK_EQ(std::int8_t{-1}, srf_nav::translate_cost(srf_nav::NO_INFORMATION));
 
-  srf_nav::PlannerServer planner(
+  srf_nav::PlannerServerNode planner(
       context, global, "planner_server",
       {{"planner_plugins", std::vector<std::string>{"GridBased", "Theta", "Smac2D", "SmacHybrid"}},
        {"GridBased.plugin", "nav2_navfn_planner::NavfnPlanner"},
@@ -293,17 +293,17 @@ SRF_TEST(nav2_bt_navigator_drives_and_cancels) {
        {"resolution", kMapResolution},
        {"obstacle_max_range", 2.5},
        {"raytrace_max_range", 3.0}});
-  srf_nav::PlannerServer planner(context, global, "planner_server",
+  srf_nav::PlannerServerNode planner(context, global, "planner_server",
                                             {{"planner_plugins", std::vector<std::string>{"GridBased"}}});
-  srf_nav::ControllerServer controller(
+  srf_nav::ControllerServerNode controller(
       context, local, "controller_server",
       {{"controller_plugins", std::vector<std::string>{"FollowPath"}},
        {"cmd_vel_topic", "cmd_vel_nav"},
        {"controller_frequency", 20.0},
        {"max_linear_accel", 0.0},
        {"max_angular_accel", 0.0}});
-  srf_nav::BehaviorServer behavior(context);
-  srf_nav::BtNavigator bt(
+  srf_nav::BehaviorServerNode behavior(context);
+  srf_nav::BtNavigatorNode bt(
       context, "bt_navigator",
       {{"replanning_period", 10.0}, {"number_of_recoveries", 1}});
 

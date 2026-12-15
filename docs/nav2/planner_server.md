@@ -68,9 +68,9 @@ The costmap is not a topic; it is read directly from the `CostmapNode&` passed t
 ## Example
 
 ```cpp
-#include "srf_nav/nodes/planner_server.hpp"
+#include "srf_nav/nodes/planner_server_node.hpp"
 
-auto planner = std::make_unique<srf_nav::PlannerServer>(
+auto planner = std::make_unique<srf_nav::PlannerServerNode>(
     context, *global_costmap, "planner_server",
     std::map<std::string, srf_engine::ParamValue>{
         {"planner_plugins", std::vector<std::string>{"GridBased", "Theta", "Smac2D", "SmacHybrid"}},
@@ -112,5 +112,5 @@ auto result = planner->compute_path(goal);
 
 ## Source locations
 
-- [`include/srf_nav/nodes/planner_server.hpp`](../../include/srf_nav/nodes/planner_server.hpp)
-- [`src/nodes/planner_server.cpp`](../../src/nodes/planner_server.cpp)
+- [`include/srf_nav/nodes/planner_server_node.hpp`](../../include/srf_nav/nodes/planner_server_node.hpp)
+- [`src/nodes/planner_server_node.cpp`](../../src/nodes/planner_server_node.cpp)

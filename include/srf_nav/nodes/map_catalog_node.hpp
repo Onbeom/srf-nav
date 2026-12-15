@@ -29,7 +29,7 @@ namespace srf_nav {
 //   지금 불러온 지도를 고쳤으면 바로 다시 불러온다 (자세는 이어서).
 // - <name>/unload_map (Empty): 지도만 내리고 폴더는 남긴다.
 // - <name>/set_slam_mode (String -> Bool): mapping/localization/idle 전환.
-//   Cartographer의 mode 파라미터를 표준 set_parameters 서비스로 바꾼다.
+//   CartographerNode의 mode 파라미터를 표준 set_parameters 서비스로 바꾼다.
 // - map_list (String, latch): maps_directory 아래 지도 이름들 (한 줄에 하나)
 // - map_name (String, latch): 지금 불러온 지도 이름. 없으면 빈 문자열
 // - map_status (String, latch): 마지막 결과
@@ -42,14 +42,14 @@ namespace srf_nav {
 //   켤 때 (restore): startup_map(강제) > 파일의 map > default_map 을 불러오고,
 //     restore=map_and_pose 면 파일의 위치를 initialpose 로 (σ 10 cm · 5°, 꺼진 동안 밀렸을 수 있다),
 //     restore=map 이면 지도의 출발 마커로 (시뮬레이터: 켤 때마다 로봇이 출발점에 다시 놓인다), off 면 안 불러온다.
-class MapCatalog final : public srf_engine::Node {
+class MapCatalogNode final : public srf_engine::Node {
  public:
-  explicit MapCatalog(srf_engine::Context& context, std::string name = "map_catalog",
+  explicit MapCatalogNode(srf_engine::Context& context, std::string name = "map_catalog",
                       std::map<std::string, srf_engine::ParamValue> parameters = {});
-  ~MapCatalog() override;
+  ~MapCatalogNode() override;
 
-  MapCatalog(const MapCatalog&) = delete;
-  MapCatalog& operator=(const MapCatalog&) = delete;
+  MapCatalogNode(const MapCatalogNode&) = delete;
+  MapCatalogNode& operator=(const MapCatalogNode&) = delete;
 
   [[nodiscard]] std::string loaded_name() const;
   [[nodiscard]] std::vector<std::string> names() const;

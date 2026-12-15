@@ -1,4 +1,4 @@
-#include "srf_nav/nodes/map_saver.hpp"
+#include "srf_nav/nodes/map_saver_node.hpp"
 
 #include "srf_nav/codecs.hpp"
 
@@ -11,7 +11,7 @@
 
 namespace srf_nav {
 
-MapSaver::MapSaver(srf_engine::Context& context, std::string name, std::map<std::string, srf_engine::ParamValue> parameters)
+MapSaverNode::MapSaverNode(srf_engine::Context& context, std::string name, std::map<std::string, srf_engine::ParamValue> parameters)
     : Node(context, std::move(name), std::move(parameters)),
       save_map_timeout_(declare_parameter<double>("save_map_timeout", 2.0,
                                                   [](double value) { return value > 0.0; })),
@@ -31,7 +31,7 @@ MapSaver::MapSaver(srf_engine::Context& context, std::string name, std::map<std:
   logger().info("map_saver: maps=%s", maps_directory_.value().c_str());
 }
 
-std::string MapSaver::resolve(const std::string& url) const {
+std::string MapSaverNode::resolve(const std::string& url) const {
   std::filesystem::path path(url.empty() ? "map" : url);
   if (path.extension() == ".yaml") {
     path.replace_extension();
@@ -42,7 +42,7 @@ std::string MapSaver::resolve(const std::string& url) const {
   return (std::filesystem::path(maps_directory_.value()) / path).string();
 }
 
-bool MapSaver::save(const srf_nav::SaveMapRequest& request) {
+bool MapSaverNode::save(const srf_nav::SaveMapRequest& request) {
   if (request.image_format != "pgm" || request.map_mode != "trinary") {
     logger().error("pgm/trinary만 저장한다: %s/%s", request.image_format.c_str(),
                    request.map_mode.c_str());

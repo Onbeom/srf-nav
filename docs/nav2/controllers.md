@@ -189,7 +189,7 @@ std::map<std::string, srf_engine::ParamValue> params{
     {"FollowPath.angular_dist_threshold", 0.6},
     {"FollowPath.primary_controller.plugin", std::string("dwb_core::DWBLocalPlanner")},
     {"FollowPath.primary_controller.max_vel_x", 0.25}};
-srf_nav::ControllerServer controller(context, *local, "controller_server", params);
+srf_nav::ControllerServerNode controller(context, *local, "controller_server", params);
 ```
 
 Testing a plugin alone, without the server (the same approach as the test `nav2_controller_plugins_choose_motion`):
@@ -224,7 +224,7 @@ class MyController final : public srf_nav::NavControllerPlugin {
 
 auto registry = srf_nav::builtin_controllers();
 registry.add("my_pkg::MyController", [] { return std::make_unique<MyController>(); });
-// ControllerServer(context, local, name, params, registry)
+// ControllerServerNode(context, local, name, params, registry)
 ```
 
 `controller.hpp` provides the helpers `closest_index`, `to_robot`, `blocked`, `distance_to_path`, `simulate`, and `wrap_angle`.

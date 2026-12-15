@@ -1,4 +1,4 @@
-// MapCatalog with the map_marker node: markers follow the loaded map, and the start marker / tracked pose seed the
+// MapCatalogNode with the map_marker node: markers follow the loaded map, and the start marker / tracked pose seed the
 // initial pose. Moved from srf-engine's test_map_marker.cpp along with the map nodes.
 #include <chrono>
 #include <cmath>
@@ -15,11 +15,11 @@
 #include "srf_nav/map_srv.hpp"
 #include "srf_engine/net/topic_codec.hpp"
 #include "srf_engine/node.hpp"
-#include "srf_nav/nodes/map_catalog.hpp"
+#include "srf_nav/nodes/map_catalog_node.hpp"
 #include "srf_map/map_io.hpp"
-#include "srf_map/nodes/map_marker.hpp"
-#include "srf_nav/nodes/map_saver.hpp"
-#include "srf_nav/nodes/map_server.hpp"
+#include "srf_map/nodes/map_marker_node.hpp"
+#include "srf_nav/nodes/map_saver_node.hpp"
+#include "srf_nav/nodes/map_server_node.hpp"
 #include "srf_engine/qos.hpp"
 #include "srf_engine/math.hpp"
 
@@ -108,13 +108,13 @@ SRF_TEST(map_marker_follows_map_catalog) {
   srf_map::save_map(grid, (directory / "first" / "map").string());
 
   srf_engine::Context context;
-  srf_nav::MapServer server(context, "map_server", {{"maps_directory", directory.string()}});
-  srf_nav::MapSaver saver(context, "map_saver", {{"maps_directory", directory.string()}});
-  srf_map::MapMarker markers(context, "map_marker");
+  srf_nav::MapServerNode server(context, "map_server", {{"maps_directory", directory.string()}});
+  srf_nav::MapSaverNode saver(context, "map_saver", {{"maps_directory", directory.string()}});
+  srf_map::MapMarkerNode markers(context, "map_marker");
   // stands in for srf-cartographer: map_catalog only switches its "mode" parameter by name
   srf_engine::Node cartographer(context, "cartographer_node");
   (void)cartographer.declare_parameter<std::string>("mode", std::string("idle"));
-  srf_nav::MapCatalog catalog(context, "map_catalog",
+  srf_nav::MapCatalogNode catalog(context, "map_catalog",
                                  {{"maps_directory", directory.string()}, {"list_period", 10.0}});
   srf_engine::Node client(context, "client");
   // 1) 지도를 불러온 뒤 마커를 찍고 그 지도로 저장하면 지도 폴더에 markers.yaml이 생긴다
@@ -183,9 +183,9 @@ SRF_TEST(map_catalog_announces_start_marker_as_initialpose) {
   srf_map::save_markers(saved, (directory / "room" / "markers.yaml").string());
 
   srf_engine::Context context;
-  srf_nav::MapServer server(context, "map_server", {{"maps_directory", directory.string()}});
-  srf_map::MapMarker markers(context, "map_marker");
-  srf_nav::MapCatalog catalog(context, "map_catalog", {{"maps_directory", directory.string()}, {"list_period", 10.0}});
+  srf_nav::MapServerNode server(context, "map_server", {{"maps_directory", directory.string()}});
+  srf_map::MapMarkerNode markers(context, "map_marker");
+  srf_nav::MapCatalogNode catalog(context, "map_catalog", {{"maps_directory", directory.string()}, {"list_period", 10.0}});
   srf_engine::Node client(context, "client");
   std::mutex mutex;
   std::vector<srf_engine::msgs::PoseWithCovarianceStamped> poses;
@@ -228,9 +228,9 @@ SRF_TEST(map_catalog_reloading_the_current_map_starts_from_the_tracked_pose) {
   saved.markers.push_back(start);
   srf_map::save_markers(saved, (directory / "room" / "markers.yaml").string());
   srf_engine::Context context;
-  srf_nav::MapServer server(context, "map_server", {{"maps_directory", directory.string()}});
-  srf_map::MapMarker markers(context, "map_marker");
-  srf_nav::MapCatalog catalog(context, "map_catalog",
+  srf_nav::MapServerNode server(context, "map_server", {{"maps_directory", directory.string()}});
+  srf_map::MapMarkerNode markers(context, "map_marker");
+  srf_nav::MapCatalogNode catalog(context, "map_catalog",
                                  {{"maps_directory", directory.string()}, {"list_period", 10.0}, {"state_file", (directory / "map.json").string()},  // 상태 파일이 있어야 로봇 자세(TF)를 추적한다
                                   {"pose_settle", 0.0}, {"pose_save_period", 0.1}});
   srf_engine::Node client(context, "client");
@@ -283,10 +283,10 @@ SRF_TEST(map_catalog_saved_map_reloads_from_the_pose_at_save_time) {
   grid.info.origin.orientation.w = 1.0;
   grid.data.assign(200, 0);
   srf_engine::Context context;
-  srf_nav::MapServer server(context, "map_server", {{"maps_directory", directory.string()}});
-  srf_nav::MapSaver saver(context, "map_saver", {{"maps_directory", directory.string()}});
-  srf_map::MapMarker markers(context, "map_marker");
-  srf_nav::MapCatalog catalog(context, "map_catalog",
+  srf_nav::MapServerNode server(context, "map_server", {{"maps_directory", directory.string()}});
+  srf_nav::MapSaverNode saver(context, "map_saver", {{"maps_directory", directory.string()}});
+  srf_map::MapMarkerNode markers(context, "map_marker");
+  srf_nav::MapCatalogNode catalog(context, "map_catalog",
                                  {{"maps_directory", directory.string()}, {"list_period", 10.0}, {"state_file", (directory / "map.json").string()},
                                   {"pose_settle", 0.0}, {"pose_save_period", 0.1}});
   srf_engine::Node client(context, "client");
@@ -357,9 +357,9 @@ SRF_TEST(map_catalog_persists_last_map_and_pose) {
   };
   {
     srf_engine::Context context;
-    srf_nav::MapServer server(context, "map_server", {{"maps_directory", directory.string()}});
-    srf_map::MapMarker markers(context, "map_marker");
-    srf_nav::MapCatalog catalog(context, "map_catalog",
+    srf_nav::MapServerNode server(context, "map_server", {{"maps_directory", directory.string()}});
+    srf_map::MapMarkerNode markers(context, "map_marker");
+    srf_nav::MapCatalogNode catalog(context, "map_catalog",
                                    {{"maps_directory", directory.string()}, {"list_period", 10.0}, {"state_file", state},
                                     {"pose_settle", 0.0}, {"pose_save_period", 0.1}});
     srf_engine::Node client(context, "client");
@@ -391,8 +391,8 @@ SRF_TEST(map_catalog_persists_last_map_and_pose) {
   // 다시 켬: 마지막 지도 + 마지막 위치 (σ 10 cm)
   {
     srf_engine::Context context;
-    srf_nav::MapServer server(context, "map_server", {{"maps_directory", directory.string()}});
-    srf_map::MapMarker markers(context, "map_marker");
+    srf_nav::MapServerNode server(context, "map_server", {{"maps_directory", directory.string()}});
+    srf_map::MapMarkerNode markers(context, "map_marker");
     srf_engine::Node client(context, "client");
     std::mutex mutex;
     std::vector<srf_engine::msgs::PoseWithCovarianceStamped> poses;
@@ -400,7 +400,7 @@ SRF_TEST(map_catalog_persists_last_map_and_pose) {
       std::lock_guard<std::mutex> lock(mutex);
       poses.push_back(m);
     });
-    srf_nav::MapCatalog catalog(context, "map_catalog",
+    srf_nav::MapCatalogNode catalog(context, "map_catalog",
                                    {{"maps_directory", directory.string()}, {"list_period", 10.0}, {"state_file", state}});
     std::this_thread::sleep_for(std::chrono::milliseconds(2200));
     CHECK_EQ(std::string("room"), catalog.loaded_name());
@@ -414,8 +414,8 @@ SRF_TEST(map_catalog_persists_last_map_and_pose) {
   // restore=map: 지도만 이어 받고 위치는 출발 마커 (시뮬레이터처럼 켤 때마다 출발점에 놓이는 로봇)
   {
     srf_engine::Context context;
-    srf_nav::MapServer server(context, "map_server", {{"maps_directory", directory.string()}});
-    srf_map::MapMarker markers(context, "map_marker");
+    srf_nav::MapServerNode server(context, "map_server", {{"maps_directory", directory.string()}});
+    srf_map::MapMarkerNode markers(context, "map_marker");
     srf_engine::Node client(context, "client");
     std::mutex mutex;
     std::vector<srf_engine::msgs::PoseWithCovarianceStamped> poses;
@@ -423,7 +423,7 @@ SRF_TEST(map_catalog_persists_last_map_and_pose) {
       std::lock_guard<std::mutex> lock(mutex);
       poses.push_back(m);
     });
-    srf_nav::MapCatalog catalog(context, "map_catalog",
+    srf_nav::MapCatalogNode catalog(context, "map_catalog",
                                    {{"maps_directory", directory.string()}, {"list_period", 10.0}, {"state_file", state},
                                     {"restore", std::string("map")}});
     std::this_thread::sleep_for(std::chrono::milliseconds(2200));

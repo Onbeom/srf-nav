@@ -10,7 +10,7 @@
 #include "srf_engine/msgs.hpp"
 #include "srf_nav/msgs.hpp"
 #include "srf_engine/node.hpp"
-#include "srf_nav/nodes/costmap.hpp"
+#include "srf_nav/nodes/costmap_node.hpp"
 #include "srf_engine/qos.hpp"
 
 #include "test_framework.hpp"

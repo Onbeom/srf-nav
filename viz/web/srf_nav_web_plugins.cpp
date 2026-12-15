@@ -11,6 +11,8 @@
 #include "srf_engine/action.hpp"
 #include "srf_engine/context.hpp"
 #include "srf_engine/msgs.hpp"
+#include "srf_engine/net/net_protocol.hpp"
+#include "srf_engine/qos.hpp"
 #include "srf_nav/codecs.hpp"
 #include "srf_nav/map_srv.hpp"
 #include "srf_nav/msgs.hpp"
@@ -236,6 +238,27 @@ void add_map_rpc(WebRpc& rpc, srf_engine::Context& context) {
   });
 }
 
+// 패널 · 표시가 읽는 토픽 (srf-viz 코어의 기본 중계 목록에서 옮겨 왔다)
+void add_navigation_topics(srf_viz::web::VizWebHost& host) {
+  using srf_engine::net::Kind;
+  host.add_topic({"global_costmap/costmap", Kind::Grid, srf_engine::QOS_LATCHED});
+  host.add_topic({"local_costmap/costmap", Kind::Grid, srf_engine::QOS_LATCHED});
+  host.add_topic({"plan", Kind::Path, srf_engine::QOS_LATCHED});
+  host.add_topic({"local_plan", Kind::Path, srf_engine::QOS_SENSOR_DATA});
+  host.add_topic({"goal_status", Kind::String, srf_engine::QOS_LATCHED});
+  host.add_topic({"slam_status", Kind::String, srf_engine::QOS_LATCHED});
+}
+
+void add_map_topics(srf_viz::web::VizWebHost& host) {
+  using srf_engine::net::Kind;
+  host.add_topic({"map", Kind::Grid, srf_engine::QOS_LATCHED});
+  host.add_topic({"map_list", Kind::String, srf_engine::QOS_LATCHED});
+  host.add_topic({"map_name", Kind::String, srf_engine::QOS_LATCHED});
+  host.add_topic({"map_status", Kind::String, srf_engine::QOS_LATCHED});
+  host.add_topic({"slam_status", Kind::String, srf_engine::QOS_LATCHED});
+  host.add_topic({"collision_status", Kind::String, srf_engine::QOS_LATCHED});
+}
+
 }  // namespace
 
 NavigationWebPlugin::NavigationWebPlugin() : VizWebPlugin({"navigation", "Navigation", "/plugins/navigation.js"}) {}
@@ -243,6 +266,7 @@ NavigationWebPlugin::NavigationWebPlugin() : VizWebPlugin({"navigation", "Naviga
 void NavigationWebPlugin::configure(srf_viz::web::VizWebHost& host) {
   register_codecs();
   host.add_www(SRF_NAV_VIZ_WEB_WWW);
+  add_navigation_topics(host);
   add_navigation_rpc(host.rpc(), host.context());
 }
 
@@ -251,6 +275,7 @@ SlamWebPlugin::SlamWebPlugin() : VizWebPlugin({"slam", "SLAM / Map", "/plugins/s
 void SlamWebPlugin::configure(srf_viz::web::VizWebHost& host) {
   register_codecs();
   host.add_www(SRF_NAV_VIZ_WEB_WWW);
+  add_map_topics(host);
   add_map_rpc(host.rpc(), host.context());
 }
 
@@ -259,6 +284,7 @@ MapEditorWebPlugin::MapEditorWebPlugin() : VizWebPlugin({"mapeditor", "Map Edito
 void MapEditorWebPlugin::configure(srf_viz::web::VizWebHost& host) {
   register_codecs();
   host.add_www(SRF_NAV_VIZ_WEB_WWW);
+  add_map_topics(host);
   add_map_rpc(host.rpc(), host.context());  // same handlers as "slam"; adding them twice just replaces them
 }
 

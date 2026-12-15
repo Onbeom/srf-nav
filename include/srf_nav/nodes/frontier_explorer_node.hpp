@@ -33,14 +33,14 @@ std::vector<Frontier> find_frontiers(const srf_engine::msgs::OccupancyGrid& grid
 // 프론티어가 없어질 때까지(또는 시간이 다 될 때까지) 반복한다. 못 간 목표는 블랙리스트에 넣는다.
 // action: explore (goal String JSON {"max_seconds":300,"min_frontier":5} → feedback {"goal":[x,y],"frontiers":n,
 //         "goals":k,"elapsed":s} → result {"ok":true,"reason":"complete|time|no_map","goals":k,"failed":f})
-class FrontierExplorer final : public srf_engine::Node {
+class FrontierExplorerNode final : public srf_engine::Node {
  public:
-  explicit FrontierExplorer(srf_engine::Context& context, std::string name = "explore",
+  explicit FrontierExplorerNode(srf_engine::Context& context, std::string name = "explore",
                             std::map<std::string, srf_engine::ParamValue> parameters = {});
-  ~FrontierExplorer() override;
+  ~FrontierExplorerNode() override;
 
-  FrontierExplorer(const FrontierExplorer&) = delete;
-  FrontierExplorer& operator=(const FrontierExplorer&) = delete;
+  FrontierExplorerNode(const FrontierExplorerNode&) = delete;
+  FrontierExplorerNode& operator=(const FrontierExplorerNode&) = delete;
 
  private:
   using Server = srf_engine::ActionServer<srf_engine::msgs::String, srf_engine::msgs::String, srf_engine::msgs::String>;

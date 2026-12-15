@@ -1,4 +1,4 @@
-#include "srf_nav/nodes/velocity_smoother.hpp"
+#include "srf_nav/nodes/velocity_smoother_node.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -18,7 +18,7 @@ double approach(double current, double target, double max_delta) {
 }
 }  // namespace
 
-VelocitySmoother::VelocitySmoother(srf_engine::Context& context, std::string name, std::map<std::string, srf_engine::ParamValue> parameters)
+VelocitySmootherNode::VelocitySmootherNode(srf_engine::Context& context, std::string name, std::map<std::string, srf_engine::ParamValue> parameters)
     : Node(context, std::move(name), std::move(parameters)),
       cmd_vel_in_topic_(declare_parameter<std::string>("cmd_vel_in_topic", "cmd_vel_mux")),
       cmd_vel_out_topic_(declare_parameter<std::string>("cmd_vel_out_topic", "cmd_vel_smoothed")),
@@ -41,18 +41,18 @@ VelocitySmoother::VelocitySmoother(srf_engine::Context& context, std::string nam
                 max_angular_speed_.value());
 }
 
-VelocitySmoother::~VelocitySmoother() {
+VelocitySmootherNode::~VelocitySmootherNode() {
   shutdown();  // 타이머·구독 콜백이 멤버를 만지기 전에 멈춘다
 }
 
-void VelocitySmoother::on_cmd_vel(const srf_engine::msgs::Twist& message) {
+void VelocitySmootherNode::on_cmd_vel(const srf_engine::msgs::Twist& message) {
   std::lock_guard<std::mutex> lock(mutex_);
   target_linear_ = std::clamp(message.linear.x, -max_linear_speed_.value(), max_linear_speed_.value());
   target_angular_ = std::clamp(message.angular.z, -max_angular_speed_.value(), max_angular_speed_.value());
   last_input_ = now();
 }
 
-void VelocitySmoother::tick() {
+void VelocitySmootherNode::tick() {
   const double current = now();
   double dt = last_tick_ < 0.0 ? 1.0 / frequency_.value() : current - last_tick_;
   last_tick_ = current;

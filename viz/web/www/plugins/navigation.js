@@ -1,6 +1,350 @@
 import { button, buttonRow, row, setLevel, numberDialog } from './util.js';
 
+// ---- 지도 표시 · 지도 도구 (srf-viz 코어에서 옮겨 왔다) ----
+// costmap (global · local) · plan · local_plan, 보낸 목표 · 웨이포인트, 지도 누르기 도구 (목표 · 2D Pose · 웨이포인트)
+const PLAN_COLOR = '#ff3d00';  // 진한 주황빨강 — odom 분홍 · costmap 자홍 · 지도 파랑과 겹치지 않게
+const COSTMAP_LEGEND = 'linear-gradient(90deg, rgb(0,0,255), rgb(255,0,0) 70%, rgb(0,255,255) 70%, rgb(0,255,255) 85%, rgb(255,0,255) 85%)';  // 낮음→높음 · 몸 안 · 벽
+// 목표 상태: 패널이 mode 를 고르고, 지도 도구가 waypoints · lastGoal 을 채운다
+const nav = {
+  mode: '',          // '', 'pose', 'preview', 'move', 'waypoint'
+  lastGoal: null,    // {x, y, yaw, preview}
+  waypoints: [],     // [{x, y, yaw}]
+  onSent: () => {},  // 목표 · 위치를 보냈다 (패널이 모드를 끈다)
+};
+let waypointDraft = null;  // 누른 지점 + 끌고 있는 지점 {x, y, cx, cy}
+// ---- srf-viz 코어 app.js 에서 옮긴 그리기 함수가 그대로 돌게, 코어의 전역 이름을 host 로 잇는다 ----
+let host = null;
+let context = null, context3d = null, view = null, worldToScreen = null, project3d = null;
+const frameTransform = (...args) => host.frameTransform(...args);
+const transformPoint = (...args) => host.transformPoint(...args);
+function bindHost(viewerHost) {
+  host = viewerHost;
+}
+const in2d = (draw) => (ctx, info) => {
+  context = ctx;
+  worldToScreen = info.worldToScreen;
+  view = info.view;
+  draw();
+};
+const in3d = (draw) => (ctx, info) => {
+  context3d = ctx;
+  project3d = info.project3d;
+  draw();
+};
+
+function costmapCanvas(grid) {
+  if (grid._costCanvas) return grid._costCanvas;
+  if (!grid.width || !grid.height) return null;
+  const image = document.createElement('canvas');
+  image.width = grid.width;
+  image.height = grid.height;
+  const imageContext = image.getContext('2d');
+  const imageData = imageContext.createImageData(grid.width, grid.height);
+  const pixels = imageData.data;
+  // Qt Viz의 costmap_color()와 같은 팔레트:
+  //   -1 unknown(회청록) / 0 free(투명) / 1..98 blue→red / 99 inscribed(cyan) / 100 lethal(magenta)
+  for (let index = 0; index < grid.data.length; ++index) {
+    const value = grid.data[index];
+    const offset = index * 4;
+    let r = 0, g = 0, b = 0, a = 0;
+    if (value < 0) {
+      r = 90; g = 120; b = 120; a = 80;
+    } else if (value === 0) {
+      a = 0;
+    } else if (value >= 100) {
+      r = 255; b = 255; a = 225;
+    } else if (value === 99) {
+      g = 255; b = 255; a = 220;
+    } else {
+      const t = value / 99;
+      r = Math.round(255 * t);
+      b = Math.round(255 * (1 - t));
+      a = 190;
+    }
+    pixels[offset] = r; pixels[offset + 1] = g; pixels[offset + 2] = b; pixels[offset + 3] = a;
+  }
+  imageContext.putImageData(imageData, 0, 0);
+  grid._costCanvas = image;
+  return image;
+}
+
+function drawPath(message, color, width, marks = false) {
+  if (!message || message.poses.length === 0) return;
+  const transform = frameTransform(message.header.frame);
+  if (!transform) return;
+  context.beginPath();
+  let started = false;
+  for (const pose of message.poses) {
+    const point = transformPoint(transform, pose.pose.position.x, pose.pose.position.y);
+    const screen = worldToScreen(point.x, point.y);
+    if (!started) { context.moveTo(screen.x, screen.y); started = true; }
+    else context.lineTo(screen.x, screen.y);
+  }
+  context.strokeStyle = color;
+  context.lineWidth = width;
+  context.stroke();
+  if (!marks) return;
+  // 어디서 어디로: 시작 = 초록 점, 목적지 = 빨간 고리, 길을 따라 화면 40 px 마다 진행 방향 화살표
+  const screens = message.poses.map((pose) => {
+    const point = transformPoint(transform, pose.pose.position.x, pose.pose.position.y);
+    return worldToScreen(point.x, point.y);
+  });
+  context.fillStyle = color;
+  let travelled = 0;
+  for (let i = 1; i < screens.length; ++i) {
+    const dx = screens[i].x - screens[i - 1].x, dy = screens[i].y - screens[i - 1].y;
+    travelled += Math.hypot(dx, dy);
+    if (travelled < 40 || Math.hypot(dx, dy) < 0.5) continue;
+    travelled = 0;
+    const angle = Math.atan2(dy, dx);
+    context.beginPath();
+    context.moveTo(screens[i].x + 7 * Math.cos(angle), screens[i].y + 7 * Math.sin(angle));
+    context.lineTo(screens[i].x + 6 * Math.cos(angle + 2.5), screens[i].y + 6 * Math.sin(angle + 2.5));
+    context.lineTo(screens[i].x + 6 * Math.cos(angle - 2.5), screens[i].y + 6 * Math.sin(angle - 2.5));
+    context.closePath();
+    context.fill();
+  }
+  const first = screens[0], last = screens[screens.length - 1];
+  context.fillStyle = '#2ecc71';
+  context.beginPath();
+  context.arc(first.x, first.y, 5, 0, Math.PI * 2);
+  context.fill();
+  context.strokeStyle = '#ff3b30';
+  context.lineWidth = 2.5;
+  context.beginPath();
+  context.arc(last.x, last.y, 7, 0, Math.PI * 2);
+  context.stroke();
+}
+
+function drawWaypointArrow(screen, yaw, color) {
+  const length = Math.max(0.45 * view.scale, 18);
+  const tip = { x: screen.x + Math.cos(yaw) * length, y: screen.y - Math.sin(yaw) * length };
+  context.strokeStyle = color;
+  context.lineWidth = 2;
+  context.beginPath();
+  context.moveTo(screen.x, screen.y);
+  context.lineTo(tip.x, tip.y);
+  context.stroke();
+  const angle = Math.atan2(tip.y - screen.y, tip.x - screen.x);
+  context.beginPath();
+  context.moveTo(tip.x, tip.y);
+  context.lineTo(tip.x - Math.cos(angle - 0.45) * 8, tip.y - Math.sin(angle - 0.45) * 8);
+  context.lineTo(tip.x - Math.cos(angle + 0.45) * 8, tip.y - Math.sin(angle + 0.45) * 8);
+  context.closePath();
+  context.fillStyle = color;
+  context.fill();
+}
+
+function drawWaypoints2d() {
+  if (nav.waypoints.length === 0 && !waypointDraft) return;
+  const screens = nav.waypoints.map((point) => worldToScreen(point.x, point.y));
+  context.strokeStyle = 'rgba(255, 179, 107, 0.9)';
+  context.lineWidth = 1.5;
+  context.setLineDash([5, 4]);
+  context.beginPath();
+  screens.forEach((screen, index) => {
+    if (index === 0) context.moveTo(screen.x, screen.y);
+    else context.lineTo(screen.x, screen.y);
+  });
+  context.stroke();
+  context.setLineDash([]);
+  context.font = '11px system-ui';
+  screens.forEach((screen, index) => {
+    const point = nav.waypoints[index];
+    drawWaypointArrow(screen, point.yaw || 0, 'rgba(255, 179, 107, 0.95)');
+    context.fillStyle = index === screens.length - 1 ? '#ffb36b' : 'rgba(255, 179, 107, 0.75)';
+    context.beginPath();
+    context.arc(screen.x, screen.y, 7, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = '#1b2230';
+    context.fillText(String(index + 1), screen.x - (index + 1 >= 10 ? 6 : 3), screen.y + 4);
+  });
+  if (waypointDraft) {
+    const start = worldToScreen(waypointDraft.x, waypointDraft.y);
+    const dx = waypointDraft.cx - waypointDraft.x;
+    const dy = waypointDraft.cy - waypointDraft.y;
+    const yaw = (dx * dx + dy * dy > 1e-4) ? Math.atan2(dy, dx) : 0;
+    drawWaypointArrow(start, yaw, 'rgba(120, 200, 255, 0.95)');
+    context.strokeStyle = 'rgba(120, 200, 255, 0.9)';
+    context.lineWidth = 1.5;
+    context.beginPath();
+    context.arc(start.x, start.y, 7, 0, Math.PI * 2);
+    context.stroke();
+  }
+}
+
+// Map 뷰에서도 3D와 같은 URDF 형상을 위에서 본 footprint/링크로 그린다.
+// 기존에는 초록 화살표만 있어서 Qt Viz의 로봇 모델과 달라 보였다.
+
+function drawGoal() {
+  const goal = nav.lastGoal;
+  if (!goal) return;
+  const transform = frameTransform('map');
+  if (!transform) return;
+  const point = transformPoint(transform, goal.x, goal.y);
+  const screen = worldToScreen(point.x, point.y);
+  context.strokeStyle = goal.preview ? '#ffb36b' : '#54d18c';
+  context.lineWidth = 2;
+  context.beginPath();
+  context.moveTo(screen.x - 7, screen.y); context.lineTo(screen.x + 7, screen.y);
+  context.moveTo(screen.x, screen.y - 7); context.lineTo(screen.x, screen.y + 7);
+  context.stroke();
+}
+
+function draw3dWaypoints() {
+  if (nav.waypoints.length === 0) return;
+  context3d.font = '11px system-ui';
+  nav.waypoints.forEach((waypoint, index) => {
+    const point = project3d(waypoint.x, waypoint.y, 0.05);
+    if (!point) return;
+    const tip = project3d(waypoint.x + Math.cos(waypoint.yaw || 0) * 0.45,
+                          waypoint.y + Math.sin(waypoint.yaw || 0) * 0.45, 0.05);
+    if (tip) {
+      context3d.strokeStyle = 'rgba(255, 179, 107, 0.9)';
+      context3d.lineWidth = 1.5;
+      context3d.beginPath();
+      context3d.moveTo(point.x, point.y);
+      context3d.lineTo(tip.x, tip.y);
+      context3d.stroke();
+    }
+    context3d.fillStyle = 'rgba(255, 179, 107, 0.9)';
+    context3d.beginPath();
+    context3d.arc(point.x, point.y, index === nav.waypoints.length - 1 ? 5 : 3.5, 0, Math.PI * 2);
+    context3d.fill();
+    context3d.fillStyle = '#1b2230';
+    context3d.fillText(String(index + 1), point.x - 3, point.y + 4);
+  });
+}
+
+function draw3dGoal() {
+  const goal = nav.lastGoal;
+  if (!goal) return;
+  const transform = frameTransform('map');
+  if (!transform) return;
+  const x = transform.x + Math.cos(transform.yaw) * goal.x -
+            Math.sin(transform.yaw) * goal.y;
+  const y = transform.y + Math.sin(transform.yaw) * goal.x +
+            Math.cos(transform.yaw) * goal.y;
+  const bottom = project3d(x, y, 0);
+  const top = project3d(x, y, 0.5);
+  if (bottom && top) {
+    context3d.strokeStyle = '#54d18c';
+    context3d.lineWidth = 2;
+    context3d.beginPath();
+    context3d.moveTo(bottom.x, bottom.y);
+    context3d.lineTo(top.x, top.y);
+    context3d.stroke();
+    context3d.fillStyle = '#54d18c';
+    context3d.beginPath();
+    context3d.arc(top.x, top.y, 4, 0, Math.PI * 2);
+    context3d.fill();
+  }
+}
+
+function sendGoal(x, y, yaw = 0, preview = false) {
+  nav.lastGoal = { x, y, yaw, preview };
+  return host.rpc(preview ? 'nav/compute_path_to_pose' : 'nav/navigate_to_pose', { x, y, yaw })
+    .then((response) => {
+      if (!response.accepted) throw new Error(response.error || 'goal rejected');
+      return response;
+    })
+    .catch((error) => {
+      host.toast(`navigation: ${error.message}`);
+      return null;
+    });
+}
+
+// geometry_msgs/PoseWithCovarianceStamped (kind 13) → initialpose
+function sendInitialPose(x, y, yaw = 0) {
+  const writer = new host.Writer();
+  writer.f64(Date.now() / 1000);
+  writer.str('map');
+  writer.f64(x); writer.f64(y); writer.f64(0);
+  writer.f64(0); writer.f64(0); writer.f64(Math.sin(yaw / 2)); writer.f64(Math.cos(yaw / 2));
+  for (let index = 0; index < 36; ++index) {
+    writer.f64(index === 0 ? 0.25 : index === 7 ? 0.25 : index === 35 ? 0.0685 : 0.0);
+  }
+  return host.sendBinary('initialpose', 13, writer.data);
+}
+
+nav.sendWaypoints = (preview) => host.rpc(preview ? 'nav/compute_path_through_poses' : 'nav/navigate_through_poses', {
+  poses: nav.waypoints.map(({ x, y, yaw }) => ({ x, y, yaw })),
+}).then((response) => {
+  if (!response.accepted) throw new Error(response.error || 'goal rejected');
+  return response;
+});
+nav.cancel = () => host.rpc('nav/cancel').catch((error) => {
+  host.toast(`cancel: ${error.message}`);
+  return { ok: false };
+});
+
+function addNavigationDisplays(viewerHost) {
+  bindHost(viewerHost);
+  // 지도 누르기: 누른 곳 = 위치, 끌면 방향
+  host.addMapTool({
+    active: () => nav.mode !== '',
+    down(world) { waypointDraft = { x: world.x, y: world.y, cx: world.x, cy: world.y }; },
+    move(world) { if (waypointDraft) { waypointDraft.cx = world.x; waypointDraft.cy = world.y; } },
+    cancel() { waypointDraft = null; },
+    up() {
+      const draft = waypointDraft;
+      waypointDraft = null;
+      if (!draft) return;
+      const dx = draft.cx - draft.x;
+      const dy = draft.cy - draft.y;
+      const yaw = (dx * dx + dy * dy > 1e-4) ? Math.atan2(dy, dx) : 0;
+      if (nav.mode === 'waypoint') {
+        nav.waypoints.push({ x: draft.x, y: draft.y, yaw });
+      } else if (nav.mode === 'pose') {
+        sendInitialPose(draft.x, draft.y, yaw);
+        nav.onSent();
+      } else {
+        sendGoal(draft.x, draft.y, yaw, nav.mode === 'preview');
+        nav.onSent();
+      }
+    },
+  });
+  window.addEventListener('keydown', (event) => {  // 웨이포인트 모드: Backspace = 마지막 취소
+    if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement ||
+        event.target instanceof HTMLTextAreaElement) return;
+    if (event.key === 'Backspace' && nav.mode === 'waypoint' && nav.waypoints.length > 0) {
+      event.preventDefault();
+      nav.waypoints.pop();
+    }
+  });
+
+  host.addOverlay({
+    key: 'global_costmap', label: 'Global costmap', color: COSTMAP_LEGEND, visible: false, order: 20,
+    draw2d() { host.draw.grid2d('global_costmap/costmap', costmapCanvas, 0.55); },
+    draw3d() { host.draw.grid3d('global_costmap/costmap', costmapCanvas, 0.6); },
+  });
+  host.addOverlay({
+    key: 'local_costmap', label: 'Local costmap', color: COSTMAP_LEGEND, visible: false, order: 21,
+    draw2d() { host.draw.grid2d('local_costmap/costmap', costmapCanvas, 0.6); },
+    draw3d() { host.draw.grid3d('local_costmap/costmap', costmapCanvas, 0.7); },
+  });
+  // 밝은 지도 위에서도 보이게 굵게 (파랑은 지도 · 셀 선과 묻혔다)
+  host.addOverlay({ key: 'path', label: 'Plan', color: PLAN_COLOR, order: 30, draw2d: in2d(() => drawPath(host.latest('plan'), PLAN_COLOR, 3, true)) });
+  host.addOverlay({ key: 'local_plan', label: 'Local plan', color: '#54d18c', order: 31, draw2d: in2d(() => drawPath(host.latest('local_plan'), '#54d18c', 1.5)) });
+  host.addOverlay({ order: 50, order3d: 50, draw2d: in2d(() => { drawGoal(); drawWaypoints2d(); }), draw3d: in3d(draw3dWaypoints) });
+  host.addOverlay({ order3d: 70, draw3d: in3d(draw3dGoal) });
+  // localization 인데 아직 map→odom 이 없다: 위에 안내
+  host.addOverlay({
+    order: 99,
+    draw2d(ctx) {
+      const slam = host.latest('slam_status');
+      const mode = slam && typeof slam.data === 'string' ? slam.data : '';
+      if (mode === 'localization' && !host.lookup('map', 'odom')) {
+        ctx.fillStyle = 'rgba(255, 179, 107, 0.95)';
+        ctx.font = '13px system-ui';
+        ctx.fillText('위치 잡는 중… 2D Pose로 즉시 지정할 수 있습니다', 14, 24);
+      }
+    },
+  });
+}
+
 export function init(host) {
+  addNavigationDisplays(host);
   const body = host.addPanel('Navigation');
   const status = row(body, 'goal');
   // 지금 쓰는 경로 계획기 · 주행 제어기 (planner_server · controller_server 파라미터에서 읽는다)
@@ -21,8 +365,8 @@ export function init(host) {
   const poseRow = buttonRow(body);
   const poseButton = button(poseRow, '2D Pose Estimate', () => toggle('pose'));
   const cancelButton = button(poseRow, '취소 / 정지', async () => {
-    host.clearWaypoints();
-    await host.cancelNavigation();
+    nav.waypoints = [];
+    await nav.cancel();
     setLevel(status, 'cancel requested', 'warn');
   }, 'danger');
 
@@ -45,8 +389,8 @@ export function init(host) {
   const multiPreview = button(multiRow, '경로 미리보기', () => sendMulti(true));
   const multiGo = button(multiRow, '이동 시작', () => sendMulti(false), 'primary');
   const clearButton = button(multiRow, '비우기', async () => {
-    host.clearWaypoints();
-    await host.cancelNavigation();
+    nav.waypoints = [];
+    await nav.cancel();
     setLevel(status, 'waypoints cleared', 'warn');
     updateUi();
   });
@@ -55,9 +399,7 @@ export function init(host) {
   body.append(countLabel);
 
   function disarm() {
-    host.setPoseArmed(false);
-    host.setGoalArmed(false);
-    host.setMultiGoal(false);
+    nav.mode = '';
   }
 
   function toggle(next) {
@@ -72,19 +414,12 @@ export function init(host) {
     const same = mode === next;
     disarm();
     mode = same ? '' : next;
-    if (mode === 'pose') {
-      host.setPoseArmed(true);
-    } else if (mode === 'preview' || mode === 'move') {
-      host.setGoalMode(mode);
-      host.setGoalArmed(true);
-    } else if (mode === 'waypoint') {
-      host.setMultiGoal(true);
-    }
+    nav.mode = mode;  // 지도 누르기 도구가 이 모드로 받는다
     updateUi();
   }
 
   async function sendMulti(preview) {
-    const count = host.waypointCount();
+    const count = nav.waypoints.length;
     if (count === 0) {
       setLevel(status, '웨이포인트가 없다 — [웨이포인트 추가] 후 맵을 클릭', 'warn');
       return;
@@ -94,7 +429,7 @@ export function init(host) {
       return;
     }
     try {
-      await host.sendWaypoints(preview);
+      await nav.sendWaypoints(preview);
       setLevel(status, preview ? `미리보기 ${count}개 (주행 안 함)` : `이동 시작: ${count}개`,
                preview ? 'warn' : 'ok');
     } catch (error) {
@@ -107,7 +442,7 @@ export function init(host) {
     previewButton.className = mode === 'preview' ? 'primary' : '';
     moveButton.className = mode === 'move' ? 'primary' : '';
     waypointButton.className = mode === 'waypoint' ? 'primary' : '';
-    const count = host.waypointCount();
+    const count = nav.waypoints.length;
     multiPreview.disabled = count === 0;
     multiGo.disabled = count === 0;
     clearButton.disabled = count === 0;
@@ -127,16 +462,11 @@ export function init(host) {
       (slamMode === 'localization' ? '' : ` · SLAM: ${slamMode}`);
   }
 
-  host.onGoalSent(() => {
+  nav.onSent = () => {  // 목표 · 위치는 한 번 보내면 모드를 끈다 (웨이포인트는 계속)
     mode = '';
     disarm();
     updateUi();
-  });
-  host.onPoseSent(() => {
-    mode = '';
-    disarm();
-    updateUi();
-  });
+  };
 
   setInterval(updateUi, 300);
 

@@ -117,7 +117,7 @@ flowchart LR
 ## Example
 
 ```cpp
-srf_nav::PlannerServer planner(
+srf_nav::PlannerServerNode planner(
     context, *global, "planner_server",
     {{"planner_plugins", std::vector<std::string>{"GridBased", "Hybrid"}},
      {"GridBased.plugin", std::string("nav2_navfn_planner::NavfnPlanner")},
@@ -144,7 +144,7 @@ class StraightLine final : public srf_nav::NavPlannerPlugin {
 
 auto registry = srf_nav::builtin_planners();
 registry.add("my_pkg::StraightLine", [] { return std::make_unique<StraightLine>(); });
-// PlannerServer(context, global, name, params, registry)
+// PlannerServerNode(context, global, name, params, registry)
 ```
 
 If you need parameters, override `configure(Node& node, const std::string& name)` and call `node.declare_parameter(name + ".x", …)`. `global_planner.hpp` provides the helpers `endpoints`, `make_passable`, `walk_back`, `to_world`, `densify`, and `line_cells_bresenham`.

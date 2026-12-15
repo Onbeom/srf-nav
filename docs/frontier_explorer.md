@@ -128,9 +128,9 @@ If no map has been received yet or the `map → base_footprint` TF can't be read
 
 ```cpp
 #include "srf_engine/action.hpp"
-#include "srf_nav/nodes/frontier_explorer.hpp"
+#include "srf_nav/nodes/frontier_explorer_node.hpp"
 
-nodes.push_back(std::make_unique<srf_nav::FrontierExplorer>(context));   // action name "explore"
+nodes.push_back(std::make_unique<srf_nav::FrontierExplorerNode>(context));   // action name "explore"
 
 // Elsewhere (requires cartographer mode=mapping and nav2 running)
 srf_engine::ActionClient<srf_engine::msgs::String, srf_engine::msgs::String, srf_engine::msgs::String> explore(context, "explore");
@@ -167,6 +167,6 @@ auto result = srf_engine::Json::parse(text ? text->data : "").value_or(srf_engin
 
 ## Source locations
 
-- [`include/srf_nav/nodes/frontier_explorer.hpp`](../include/srf_nav/nodes/frontier_explorer.hpp)
-- [`src/nodes/frontier_explorer.cpp`](../src/nodes/frontier_explorer.cpp)
+- [`include/srf_nav/nodes/frontier_explorer_node.hpp`](../include/srf_nav/nodes/frontier_explorer_node.hpp)
+- [`src/nodes/frontier_explorer_node.cpp`](../src/nodes/frontier_explorer_node.cpp)
 - Tests: [`tests/test_explore.cpp`](../tests/test_explore.cpp)

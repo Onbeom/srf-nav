@@ -5,10 +5,10 @@
 #include "srf_engine/context.hpp"
 #include "srf_nav/map_srv.hpp"
 #include "srf_engine/node.hpp"
-#include "srf_nav/nodes/map_catalog.hpp"
+#include "srf_nav/nodes/map_catalog_node.hpp"
 #include "srf_map/map_io.hpp"
-#include "srf_nav/nodes/map_saver.hpp"
-#include "srf_nav/nodes/map_server.hpp"
+#include "srf_nav/nodes/map_saver_node.hpp"
+#include "srf_nav/nodes/map_server_node.hpp"
 #include "srf_engine/qos.hpp"
 
 #include "test_framework.hpp"
@@ -47,7 +47,7 @@ SRF_TEST(map_server_loads_and_unloads) {
   srf_map::save_map(grid, (directory / "src" / "map").string());
 
   srf_engine::Context context;
-  srf_nav::MapServer server(context, "map_server",
+  srf_nav::MapServerNode server(context, "map_server",
                                  {{"maps_directory", directory.string()},
                                   {"topic_name", std::string("map")},
                                   {"frame_id", std::string("map")}});
@@ -78,11 +78,11 @@ SRF_TEST(map_catalog_loads_map_by_name) {
   srf_map::save_map(grid, (directory / "src" / "map").string());
 
   srf_engine::Context context;
-  srf_nav::MapServer server(context, "map_server",
+  srf_nav::MapServerNode server(context, "map_server",
                                  {{"maps_directory", directory.string()},
                                   {"topic_name", std::string("map")},
                                   {"frame_id", std::string("map")}});
-  srf_nav::MapCatalog catalog(context, "map_catalog",
+  srf_nav::MapCatalogNode catalog(context, "map_catalog",
                                    {{"maps_directory", directory.string()},
                                     {"map_frame", std::string("map")},
                                     {"map_server", std::string("map_server")},
@@ -94,7 +94,7 @@ SRF_TEST(map_catalog_loads_map_by_name) {
       "map", [&](const srf_engine::msgs::OccupancyGrid& message) { latest = message; },
       srf_engine::QOS_LATCHED);
 
-  // MapCatalog는 서비스로 이름을 받고, map_server에는 <이름>/map.yaml로 넘겨야 한다.
+  // MapCatalogNode는 서비스로 이름을 받고, map_server에는 <이름>/map.yaml로 넘겨야 한다.
   const auto loaded = monitor.call_service<srf_nav::LoadMapRequest,
                                            srf_nav::LoadMapResponse>(
       "map_catalog/load_map", srf_nav::LoadMapRequest{"src"});
@@ -110,11 +110,11 @@ SRF_TEST(map_catalog_clears_map_name_on_unload) {
   srf_map::save_map(grid, (directory / "src" / "map").string());
 
   srf_engine::Context context;
-  srf_nav::MapServer server(context, "map_server",
+  srf_nav::MapServerNode server(context, "map_server",
                                  {{"maps_directory", directory.string()},
                                   {"topic_name", std::string("map")},
                                   {"frame_id", std::string("map")}});
-  srf_nav::MapCatalog catalog(context, "map_catalog",
+  srf_nav::MapCatalogNode catalog(context, "map_catalog",
                                    {{"maps_directory", directory.string()},
                                     {"map_frame", std::string("map")},
                                     {"map_server", std::string("map_server")},
@@ -141,7 +141,7 @@ SRF_TEST(map_catalog_clears_map_name_on_unload) {
 SRF_TEST(map_saver_saves_latched_map) {
   const fs::path directory = temp_dir("saver");
   srf_engine::Context context;
-  srf_nav::MapSaver saver(context, "map_saver", {{"maps_directory", directory.string()}});
+  srf_nav::MapSaverNode saver(context, "map_saver", {{"maps_directory", directory.string()}});
   srf_engine::Node source(context, "source");
   source.publish("map", make_grid(16, 12), srf_engine::QOS_LATCHED);
 
@@ -168,11 +168,11 @@ SRF_TEST(map_catalog_mapping_clears_loaded_map) {
   srf_engine::Context context;
   srf_engine::Node cartographer(context, "cartographer_node");
   (void)cartographer.declare_parameter<std::string>("mode", std::string("idle"));
-  srf_nav::MapServer server(context, "map_server",
+  srf_nav::MapServerNode server(context, "map_server",
                                  {{"maps_directory", directory.string()},
                                   {"topic_name", std::string("map")},
                                   {"frame_id", std::string("map")}});
-  srf_nav::MapCatalog catalog(context, "map_catalog",
+  srf_nav::MapCatalogNode catalog(context, "map_catalog",
                                    {{"maps_directory", directory.string()},
                                     {"map_frame", std::string("map")},
                                     {"map_server", std::string("map_server")},
@@ -215,7 +215,7 @@ SRF_TEST(map_catalog_switches_cartographer_mode_parameter) {
         return value == "idle" || value == "mapping" || value == "localization";
       });
   srf_engine::Node monitor(context, "monitor");
-  srf_nav::MapCatalog catalog(context, "map_catalog",
+  srf_nav::MapCatalogNode catalog(context, "map_catalog",
                                    {{"maps_directory", directory.string()}});
   const auto response =
       monitor.call_service<srf_engine::msgs::String, srf_engine::msgs::Bool>(

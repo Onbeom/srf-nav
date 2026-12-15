@@ -14,9 +14,9 @@ namespace srf_nav {
 
 // nav2 map_server 흉내: yaml+pgm을 읽어 map 토픽(latch)으로 내고,
 // map_server/load_map, map_server/unload_map 서비스를 제공한다.
-class MapServer final : public srf_engine::Node {
+class MapServerNode final : public srf_engine::Node {
  public:
-  explicit MapServer(srf_engine::Context& context, std::string name = "map_server",
+  explicit MapServerNode(srf_engine::Context& context, std::string name = "map_server",
                      std::map<std::string, srf_engine::ParamValue> parameters = {});
 
   [[nodiscard]] srf_nav::LoadMapResponse load(const std::string& url);

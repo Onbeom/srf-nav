@@ -1,4 +1,4 @@
-#include "srf_nav/nodes/frontier_explorer.hpp"
+#include "srf_nav/nodes/frontier_explorer_node.hpp"
 
 #include "srf_nav/codecs.hpp"
 
@@ -89,7 +89,7 @@ std::vector<Frontier> find_frontiers(const srf_engine::msgs::OccupancyGrid& grid
   return out;
 }
 
-FrontierExplorer::FrontierExplorer(srf_engine::Context& context, std::string name, std::map<std::string, srf_engine::ParamValue> parameters)
+FrontierExplorerNode::FrontierExplorerNode(srf_engine::Context& context, std::string name, std::map<std::string, srf_engine::ParamValue> parameters)
     : Node(context, std::move(name), std::move(parameters)),
       map_topic_(declare_parameter<std::string>("map_topic", "map")),
       global_frame_(declare_parameter<std::string>("global_frame", "map")),
@@ -112,12 +112,12 @@ FrontierExplorer::FrontierExplorer(srf_engine::Context& context, std::string nam
   logger().info("FrontierExplorer: action=%s map=%s", this->name().c_str(), map_topic_.value().c_str());
 }
 
-FrontierExplorer::~FrontierExplorer() {
+FrontierExplorerNode::~FrontierExplorerNode() {
   server_.reset();
   shutdown();
 }
 
-std::optional<std::pair<double, double>> FrontierExplorer::robot_xy() {
+std::optional<std::pair<double, double>> FrontierExplorerNode::robot_xy() {
   try {
     const auto t = tf_buffer_.lookup_transform(global_frame_.value(), robot_frame_.value(), now() - 0.05);
     return std::pair<double, double>{t.transform.translation.x, t.transform.translation.y};
@@ -126,13 +126,13 @@ std::optional<std::pair<double, double>> FrontierExplorer::robot_xy() {
   }
 }
 
-bool FrontierExplorer::blacklisted(double x, double y) const {
+bool FrontierExplorerNode::blacklisted(double x, double y) const {
   return std::any_of(blacklist_.begin(), blacklist_.end(), [&](const auto& p) {
     return std::hypot(p.first - x, p.second - y) < blacklist_radius_.value();
   });
 }
 
-srf_engine::msgs::String FrontierExplorer::execute(Handle& handle) {
+srf_engine::msgs::String FrontierExplorerNode::execute(Handle& handle) {
   const srf_engine::Json goal = srf_engine::Json::parse(handle.goal().data).value_or(srf_engine::Json::object());
   const double max_seconds = goal["max_seconds"].as_double(300.0);
   const auto min_frontier = static_cast<std::size_t>(goal["min_frontier"].as_int(5));

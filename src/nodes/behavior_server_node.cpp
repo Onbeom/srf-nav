@@ -1,4 +1,4 @@
-#include "srf_nav/nodes/behavior_server.hpp"
+#include "srf_nav/nodes/behavior_server_node.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -13,7 +13,7 @@
 
 namespace srf_nav {
 
-BehaviorServer::BehaviorServer(srf_engine::Context& context, std::string name,
+BehaviorServerNode::BehaviorServerNode(srf_engine::Context& context, std::string name,
                                std::map<std::string, srf_engine::ParamValue> parameters)
     : Node(context, std::move(name), std::move(parameters)),
       cmd_vel_topic_(declare_parameter<std::string>("cmd_vel_topic", "cmd_vel_nav")),
@@ -38,13 +38,13 @@ BehaviorServer::BehaviorServer(srf_engine::Context& context, std::string name,
       [this](WaitHandle& handle) { return execute_wait(handle); });
 }
 
-BehaviorServer::BehaviorServer(srf_engine::Context& context, CostmapNode& local_costmap, std::string name,
+BehaviorServerNode::BehaviorServerNode(srf_engine::Context& context, CostmapNode& local_costmap, std::string name,
                                std::map<std::string, srf_engine::ParamValue> parameters)
-    : BehaviorServer(context, std::move(name), std::move(parameters)) {
+    : BehaviorServerNode(context, std::move(name), std::move(parameters)) {
   local_costmap_ = &local_costmap;
 }
 
-BehaviorServer::~BehaviorServer() {
+BehaviorServerNode::~BehaviorServerNode() {
   if (spin_action_) {
     spin_action_->shutdown();
   }
@@ -56,7 +56,7 @@ BehaviorServer::~BehaviorServer() {
   }
 }
 
-void BehaviorServer::on_odom(const srf_engine::msgs::Odometry& odom) {
+void BehaviorServerNode::on_odom(const srf_engine::msgs::Odometry& odom) {
   std::lock_guard<std::mutex> lock(odom_mutex_);
   odom_x_ = odom.pose.pose.position.x;
   odom_y_ = odom.pose.pose.position.y;
@@ -64,18 +64,18 @@ void BehaviorServer::on_odom(const srf_engine::msgs::Odometry& odom) {
   has_odom_ = true;
 }
 
-void BehaviorServer::publish_velocity(double linear, double angular) {
+void BehaviorServerNode::publish_velocity(double linear, double angular) {
   srf_engine::msgs::Twist twist;
   twist.linear.x = linear;
   twist.angular.z = angular;
   publish(cmd_vel_topic_.value(), std::move(twist), srf_engine::QOS_COMMAND);
 }
 
-void BehaviorServer::stop() { publish_velocity(0.0, 0.0); }
+void BehaviorServerNode::stop() { publish_velocity(0.0, 0.0); }
 
 // nav2 Spin / DriveOnHeading::isCollisionFree 흉내: 이 속도로 simulate_ahead_time 동안 (남은 각도·거리까지) 갈 자세마다
 // footprint 테두리가 LETHAL 에 닿는지 본다. local_costmap·footprint 가 없으면 보지 않는다 (예전 그대로).
-bool BehaviorServer::collision_ahead(double linear, double angular, double remaining) const {
+bool BehaviorServerNode::collision_ahead(double linear, double angular, double remaining) const {
   if (local_costmap_ == nullptr) {
     return false;
   }
@@ -99,7 +99,7 @@ bool BehaviorServer::collision_ahead(double linear, double angular, double remai
   return false;
 }
 
-srf_nav::SpinResult BehaviorServer::execute_spin(SpinHandle& handle) {
+srf_nav::SpinResult BehaviorServerNode::execute_spin(SpinHandle& handle) {
   srf_nav::SpinResult result;
   const double target = std::abs(handle.goal().target_yaw);
   const double began = now();
@@ -150,7 +150,7 @@ srf_nav::SpinResult BehaviorServer::execute_spin(SpinHandle& handle) {
   }
 }
 
-srf_nav::BackUpResult BehaviorServer::execute_backup(BackUpHandle& handle) {
+srf_nav::BackUpResult BehaviorServerNode::execute_backup(BackUpHandle& handle) {
   srf_nav::BackUpResult result;
   const double target = std::abs(handle.goal().backup_dist);
   const double began = now();
@@ -200,7 +200,7 @@ srf_nav::BackUpResult BehaviorServer::execute_backup(BackUpHandle& handle) {
   }
 }
 
-srf_nav::WaitResult BehaviorServer::execute_wait(WaitHandle& handle) {
+srf_nav::WaitResult BehaviorServerNode::execute_wait(WaitHandle& handle) {
   srf_nav::WaitResult result;
   const double began = now();
   const double duration = handle.goal().wait_duration;

@@ -15,10 +15,10 @@ namespace srf_nav {
 // nav2 velocity_smoother의 최소 버전.
 // cmd_vel 입력을 가속도 한계로 부드럽게 만들고 cmd_vel_out으로 낸다.
 // twist_mux와 collision_monitor 사이에 둔다.
-class VelocitySmoother final : public srf_engine::Node {
+class VelocitySmootherNode final : public srf_engine::Node {
  public:
-  ~VelocitySmoother() override;
-  explicit VelocitySmoother(srf_engine::Context& context, std::string name = "velocity_smoother",
+  ~VelocitySmootherNode() override;
+  explicit VelocitySmootherNode(srf_engine::Context& context, std::string name = "velocity_smoother",
                             std::map<std::string, srf_engine::ParamValue> parameters = {});
 
  private:

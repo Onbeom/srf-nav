@@ -17,9 +17,9 @@
 namespace srf_nav {
 
 // nav2 map_saver_server 흉내: map_saver/save_map 서비스로 map 토픽의 지도를 yaml+pgm으로 저장한다.
-class MapSaver final : public srf_engine::Node {
+class MapSaverNode final : public srf_engine::Node {
  public:
-  explicit MapSaver(srf_engine::Context& context, std::string name = "map_saver",
+  explicit MapSaverNode(srf_engine::Context& context, std::string name = "map_saver",
                     std::map<std::string, srf_engine::ParamValue> parameters = {});
 
   [[nodiscard]] bool save(const srf_nav::SaveMapRequest& request);

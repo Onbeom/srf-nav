@@ -6,7 +6,7 @@
 #include "srf_engine/context.hpp"
 #include "srf_nav/msgs.hpp"
 #include "srf_engine/node.hpp"
-#include "srf_nav/nodes/frontier_explorer.hpp"
+#include "srf_nav/nodes/frontier_explorer_node.hpp"
 #include "srf_engine/util/json.hpp"
 #include "test_framework.hpp"
 
@@ -65,7 +65,7 @@ SRF_TEST(explore_drives_to_frontiers_until_complete) {
         world.publish("map", room(known), srf_engine::QOS_LATCHED);
         return srf_nav::NavigateToPoseResult{};
       });
-  srf_nav::FrontierExplorer explorer(context, "explore", {{"replan_period", 0.2}});
+  srf_nav::FrontierExplorerNode explorer(context, "explore", {{"replan_period", 0.2}});
   srf_engine::ActionClient<srf_engine::msgs::String, srf_engine::msgs::String, srf_engine::msgs::String> client(context, "explore");
   std::this_thread::sleep_for(std::chrono::milliseconds(200));
   const auto handle = client.send_goal(srf_engine::msgs::String{R"({"max_seconds":20})"});
