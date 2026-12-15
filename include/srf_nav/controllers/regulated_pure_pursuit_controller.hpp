@@ -6,6 +6,8 @@ namespace srf_nav {
 
 // nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController 흉내:
 // 경로 위 lookahead 거리의 점(carrot)으로 가는 원호의 곡률로 회전 속도를 정하고, 급커브/목표 근처에서 앞 속도를 줄인다.
+// allow_reversing (nav2 와 같다): carrot 이 몸 뒤 (x < 0) 면 그 원호를 후진으로 따라간다. carrot 은 경로가 방향을 바꾸는 첫 꺾임 (cusp) 까지만 본다.
+//   use_rotate_to_heading 과 같이 켤 수 없다 — 둘 다 켜면 nav2 처럼 후진을 끈다 (제자리 회전이 이긴다).
 class RegulatedPurePursuitController final : public NavControllerPlugin {
  public:
   void configure(srf_engine::Node& node, const std::string& name) override;
@@ -26,6 +28,7 @@ class RegulatedPurePursuitController final : public NavControllerPlugin {
   srf_engine::Parameter<double> lookahead_time_;
   srf_engine::Parameter<bool> use_velocity_scaled_lookahead_dist_;
   srf_engine::Parameter<bool> use_rotate_to_heading_;
+  srf_engine::Parameter<bool> allow_reversing_;
   srf_engine::Parameter<double> rotate_to_heading_angular_vel_;
   srf_engine::Parameter<double> rotate_to_heading_min_angle_;
   srf_engine::Parameter<double> max_angular_accel_;

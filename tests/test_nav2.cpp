@@ -187,6 +187,33 @@ SRF_TEST(nav2_controller_plugins_choose_motion) {
   CHECK(!mppi.local_plan().empty());
 }
 
+SRF_TEST(nav2_rpp_allow_reversing_drives_backward_to_a_carrot_behind) {
+  srf_engine::Context context;
+  srf_engine::Node node(context, "rpp_reverse_host",
+                        {{"FollowPath.allow_reversing", true}, {"FollowPath.use_rotate_to_heading", false}});
+  srf_nav::Costmap costmap(0.05, 100, 100, 0.0, 0.0);
+  std::vector<srf_nav::Pose2> path;  // the path goes straight back behind the robot (robot at x = 2.5 facing +x)
+  for (int index = 0; index <= 20; ++index) path.push_back(srf_nav::Pose2{2.5 - 0.05 * index, 2.5, 0.0});
+  srf_nav::RegulatedPurePursuitController rpp;
+  rpp.configure(node, "FollowPath");
+  const auto back = rpp.compute_velocity_commands(srf_nav::Pose2{2.5, 2.5, 0.0}, srf_nav::Velocity{}, path, costmap, 0.05);
+  CHECK(back.linear < 0.0);  // backs up instead of turning around
+  CHECK_NEAR(0.0, back.angular, 1e-6);
+
+  srf_engine::Node plain(context, "rpp_plain_host");  // defaults: no reversing, rotate to heading
+  srf_nav::RegulatedPurePursuitController turner;
+  turner.configure(plain, "FollowPath");
+  const auto turn = turner.compute_velocity_commands(srf_nav::Pose2{2.5, 2.5, 0.0}, srf_nav::Velocity{}, path, costmap, 0.05);
+  CHECK_NEAR(0.0, turn.linear, 1e-9);  // rotates in place first
+  CHECK(std::abs(turn.angular) > 0.0);
+
+  // both on: like nav2, rotate to heading wins and reversing is off
+  srf_engine::Node both(context, "rpp_both_host", {{"FollowPath.allow_reversing", true}, {"FollowPath.use_rotate_to_heading", true}});
+  srf_nav::RegulatedPurePursuitController mixed;
+  mixed.configure(both, "FollowPath");
+  CHECK_NEAR(0.0, mixed.compute_velocity_commands(srf_nav::Pose2{2.5, 2.5, 0.0}, srf_nav::Velocity{}, path, costmap, 0.05).linear, 1e-9);
+}
+
 SRF_TEST(nav2_rotation_shim_rotates_then_delegates) {
   srf_engine::Context context;
   srf_engine::Node node(context, "shim_host");

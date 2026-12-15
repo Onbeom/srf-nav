@@ -16,6 +16,9 @@ void RegulatedPurePursuitController::configure(srf_engine::Node& node, const std
   use_velocity_scaled_lookahead_dist_ =
       node.declare_parameter<bool>(name + ".use_velocity_scaled_lookahead_dist", false);
   use_rotate_to_heading_ = node.declare_parameter<bool>(name + ".use_rotate_to_heading", true);
+  allow_reversing_ = node.declare_parameter<bool>(name + ".allow_reversing", false);
+  if (allow_reversing_.value() && use_rotate_to_heading_.value())  // nav2: "Disabling reversing. Both use_rotate_to_heading and allow_reversing cannot be true"
+    node.logger().warn("%s: use_rotate_to_heading 과 allow_reversing 은 같이 켤 수 없다 — 후진을 끈다 (nav2 와 같다)", name.c_str());
   rotate_to_heading_angular_vel_ =
       node.declare_parameter<double>(name + ".rotate_to_heading_angular_vel", 1.8, positive);
   rotate_to_heading_min_angle_ =
@@ -81,8 +84,21 @@ Velocity RegulatedPurePursuitController::compute_velocity_commands(const Pose2& 
                          std::max(min_lookahead_dist_.value(),
                                   std::abs(velocity.linear) * lookahead_time_.value()));
   }
-  Pose2 carrot = path.back();
-  for (std::size_t index = start; index < path.size(); ++index) {
+  // 후진은 use_rotate_to_heading 이 꺼졌을 때만 (nav2 와 같다)
+  const bool reversing = allow_reversing_.value() && !use_rotate_to_heading_.value();
+  // 경로의 첫 꺾임 (cusp — 이웃한 두 선분의 방향이 반대) 까지만 carrot 을 고른다 (nav2 findVelocitySignChange): 앞 · 뒤가 바뀌는 곳을 넘어 보지 않는다
+  std::size_t end = path.size();
+  if (reversing)
+    for (std::size_t index = start + 1; index + 1 < path.size(); ++index) {
+      const double ax = path[index].x - path[index - 1].x, ay = path[index].y - path[index - 1].y;
+      const double bx = path[index + 1].x - path[index].x, by = path[index + 1].y - path[index].y;
+      if (ax * bx + ay * by < 0.0) {
+        end = index + 1;
+        break;
+      }
+    }
+  Pose2 carrot = path[end - 1];
+  for (std::size_t index = start; index < end; ++index) {
     if (std::hypot(path[index].x - pose.x, path[index].y - pose.y) >= lookahead) {
       carrot = path[index];
       break;
@@ -112,15 +128,16 @@ Velocity RegulatedPurePursuitController::compute_velocity_commands(const Pose2& 
     v = std::max(v * remaining / approach_velocity_scaling_dist_.value(),
                  min_approach_linear_velocity_.value());
   }
+  if (reversing && cx < 0.0) v = -v;  // carrot 이 몸 뒤: 그 원호를 후진으로 (nav2: x_vel_sign = carrot_x >= 0 ? 1 : -1)
   const double w = v * curvature;
-  const double seconds = std::min(max_allowed_time_to_collision_up_to_carrot_.value(),
-                                  std::sqrt(distance2) / std::max(v, 1e-6));
-  local_plan_ = simulate(pose, v, w, seconds, costmap.resolution / std::max(v, 1e-6));
+  const double speed = std::max(std::abs(v), 1e-6);
+  const double seconds = std::min(max_allowed_time_to_collision_up_to_carrot_.value(), std::sqrt(distance2) / speed);
+  local_plan_ = simulate(pose, v, w, seconds, costmap.resolution / speed);
   if (use_collision_detection_.value()) {
     for (const auto& point : local_plan_) {
       if (in_collision(costmap, point, pose)) {
         throw ControllerError(srf_nav::FollowPathResult::NO_VALID_CONTROL,
-                              "앞 경로가 벽에 닿는다");
+                              v < 0.0 ? "뒤 경로가 벽에 닿는다" : "앞 경로가 벽에 닿는다");
       }
     }
   }
