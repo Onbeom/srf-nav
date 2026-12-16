@@ -17,7 +17,7 @@ BehaviorServerNode::BehaviorServerNode(srf_engine::Context& context, std::string
                                std::map<std::string, srf_engine::ParamValue> parameters)
     : Node(context, std::move(name), std::move(parameters)),
       cmd_vel_topic_(declare_parameter<std::string>("cmd_vel_topic", "cmd_vel_nav")),
-      odom_topic_(declare_parameter<std::string>("odom_topic", "odom")),
+      odom_topic_(declare_parameter<std::string>("odom_topic", "odom", srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true})),
       max_ang_(declare_parameter<double>("max_ang", 1.0, [](double value) { return value > 0.0; })),
       max_lin_(declare_parameter<double>("max_lin", 0.1, [](double value) { return value > 0.0; })),
       simulate_ahead_time_(declare_parameter<double>("simulate_ahead_time", 2.0,

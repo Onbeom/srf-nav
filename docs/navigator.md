@@ -100,14 +100,14 @@ An empty `goal_poses` (0 poses) clears the goals and stops ("no goals").
 
 | Name | Type | Default | Validation | Description |
 |---|---|---|---|---|
-| `map_topic` and the other 11 topic names | string | see table above | | Read at construction only |
+| `map_topic` and the other 11 topic names | string | see table above | | The six subscribed ones (`map_topic`, `goal_topic`, `goals_topic`, `preview_goal_topic`, `preview_goals_topic`, `cancel_topic`) are read-only; the published ones are read on each publish |
 | `map_frame` | string | `"map"` | | |
 | `robot_frame` | string | `"base_footprint"` | | |
-| `controller_frequency` | double | `20.0` | > 0 | Control rate (Hz, at construction) |
+| `controller_frequency` | double | `20.0` | > 0 | Control rate (Hz; a change rebuilds the timer) |
 | `vx_max` | double | `0.20` | > 0 | Max linear velocity (m/s) |
 | `wz_max` | double | `1.0` | > 0 | Max angular velocity (rad/s) |
 | `lookahead` | double | `0.35` | > 0 | Target point distance (m) |
-| `inflation` | double | `0.24` | > 0 | Wall inflation radius (m, applied when a map arrives) |
+| `inflation` | double | `0.24` | > 0 | Wall inflation radius (m; a change rebuilds the grid from the last map) |
 | `xy_tolerance` | double | `0.20` | > 0 | Arrival distance (m) |
 | `yaw_tolerance` | double | `0.35` | > 0 | Arrival heading (rad) |
 | `local_costmap_size` | double | `4.0` | > 0 | Local costmap side length (m) |

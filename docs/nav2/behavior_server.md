@@ -54,7 +54,7 @@ Cancellation ends with action status `Canceled` and `error_msg="취소"` ("cance
 | Name | Type | Default | Validation | Description |
 |---|---|---|---|---|
 | `cmd_vel_topic` | string | `"cmd_vel_nav"` | | Topic to publish velocity on |
-| `odom_topic` | string | `"odom"` | | |
+| `odom_topic` | string | `"odom"` | | Read-only |
 | `max_ang` | double | `1.0` | > 0 | spin angular velocity (rad/s) |
 | `max_lin` | double | `0.1` | > 0 | Declared but **unused** (backup uses the goal's `backup_speed`) |
 

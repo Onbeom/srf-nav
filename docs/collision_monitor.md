@@ -79,9 +79,9 @@ flowchart TD
 | Name | Type | Default | Validation | Description |
 |---|---|---|---|---|
 | `base_frame_id` | string | `"base_footprint"` | | Zone frame |
-| `cmd_vel_in_topic` | string | `"cmd_vel_mux"` | | |
+| `cmd_vel_in_topic` | string | `"cmd_vel_mux"` | | Read-only |
 | `cmd_vel_out_topic` | string | `"cmd_vel"` | | |
-| `teleop_topic` | string | `"cmd_vel_teleop"` | | |
+| `teleop_topic` | string | `"cmd_vel_teleop"` | | Read-only |
 | `status_topic` | string | `"collision_status"` | | |
 | `source_timeout` | double | `2.0` | > 0 | Stop if observations are older than this (s) |
 | `teleop_timeout` | double | `0.5` | > 0 | How long human control is considered active (s) |
@@ -91,8 +91,8 @@ flowchart TD
 | `rotation_escape_ratio` | double | `0.5` | 0~1 | In-place rotation ratio allowed |
 | `enabled` | bool | `true` | | When off, commands pass through as is (changeable at runtime) |
 | `ignore_collision_during_teleop` | bool | `false` | | Disable checking during human control |
-| `polygons` | string[] | `["PolygonStop", "PolygonSlow"]` | | List of zone names |
-| `observation_sources` | string[] | `["scan"]` | | List of source names |
+| `polygons` | string[] | `["PolygonStop", "PolygonSlow"]` | | List of zone names (read-only) |
+| `observation_sources` | string[] | `["scan"]` | | List of source names (read-only) |
 
 Per zone (`<zone>.` prefix):
 
@@ -106,9 +106,11 @@ Per zone (`<zone>.` prefix):
 | `slowdown_ratio` | double | `0.3` | 0~1 | |
 | `linear_limit` | double | `0.1` | ≥ 0 | For `limit` (m/s) |
 | `angular_limit` | double | `0.5` | ≥ 0 | For `limit` (rad/s) |
-| `enabled` | bool | `true` | | Turn the zone on/off (read at construction) |
+| `enabled` | bool | `true` | | Turn the zone on/off |
 
-Per source: `<source>.topic` (string, default: the source name).
+Per source: `<source>.topic` (string, default: the source name, read-only).
+
+Every per-zone value above is read on each command, so a change through `collision_monitor/set_parameters` applies to the next command.
 
 ## Example
 
@@ -140,7 +142,7 @@ To turn it off/on at runtime, change `enabled` via `collision_monitor/set_parame
 
 ## Caveats and limitations
 
-- Zone configuration, sources, and topic names are read **at construction only**. What you can change at runtime is `enabled` and the values read on every command (`source_timeout`, `*_escape_ratio`, etc.).
+- The zone list (`polygons`), sources, and the subscribed topic names (`cmd_vel_in_topic`, `teleop_topic`, `ignore_topics`, `<source>.topic`) are read-only: they are fixed at construction. Everything else, including each zone's shape, radius, action and limits, can be changed at runtime.
 - In the status string, `limit` and `approach` are also shown as `"slowdown"`.
 - Without a TF between the scan and the body (`base_footprint → base_scan`), no observations are produced and the robot **stays stopped**. Check [robot_state_publisher](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/robot_state_publisher.md) first.
 - Scans received while `enabled=false` are dropped, so right after re-enabling it may briefly stop with "no fresh observation".

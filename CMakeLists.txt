@@ -102,6 +102,7 @@ if(SRF_NAV_BUILD_TESTS)
     tests/test_map_nodes.cpp
     tests/test_map_catalog_markers.cpp
     tests/test_explore.cpp
+    tests/test_nav_parameters.cpp
     ${SRF_ENGINE_SOURCE_DIR}/tests/test_main.cpp)
   target_include_directories(srf_nav_tests PRIVATE ${SRF_ENGINE_SOURCE_DIR}/tests)
   target_link_libraries(srf_nav_tests PRIVATE srf_nav::srf_nav)

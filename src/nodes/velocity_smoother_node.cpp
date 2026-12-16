@@ -20,7 +20,7 @@ double approach(double current, double target, double max_delta) {
 
 VelocitySmootherNode::VelocitySmootherNode(srf_engine::Context& context, std::string name, std::map<std::string, srf_engine::ParamValue> parameters)
     : Node(context, std::move(name), std::move(parameters)),
-      cmd_vel_in_topic_(declare_parameter<std::string>("cmd_vel_in_topic", "cmd_vel_mux")),
+      cmd_vel_in_topic_(declare_parameter<std::string>("cmd_vel_in_topic", "cmd_vel_mux", srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true})),
       cmd_vel_out_topic_(declare_parameter<std::string>("cmd_vel_out_topic", "cmd_vel_smoothed")),
       max_linear_accel_(declare_parameter<double>("max_linear_accel", 0.5,
                                                  [](double value) { return value > 0.0; })),
@@ -30,7 +30,12 @@ VelocitySmootherNode::VelocitySmootherNode(srf_engine::Context& context, std::st
                                                   [](double value) { return value > 0.0; })),
       max_angular_speed_(declare_parameter<double>("max_angular_speed", 1.82,
                                                    [](double value) { return value > 0.0; })),
-      frequency_(declare_parameter<double>("frequency", 50.0, [](double value) { return value > 0.0; })),
+      // 서비스로 바꾸면 타이머를 새 주기로 다시 만든다 (dt 는 실제 박자 사이 시간이라 따라간다)
+      frequency_(declare_parameter<double>("frequency", 50.0, [](double value) { return value > 0.0; },
+                                           [this](double rate) {
+                                             timer_.cancel();
+                                             timer_ = create_timer(1.0 / rate, [this] { tick(); });
+                                           })),
       input_timeout_(declare_parameter<double>("input_timeout", 0.5, [](double value) { return value > 0.0; })) {
   subscription_ = subscribe<srf_engine::msgs::Twist>(
       cmd_vel_in_topic_.value(), [this](const srf_engine::msgs::Twist& message) { on_cmd_vel(message); }, srf_engine::QOS_COMMAND);

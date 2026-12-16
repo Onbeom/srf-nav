@@ -87,12 +87,30 @@ std::pair<double, double> CollisionMonitorNode::Polygon::apply(
   return {linear * slowdown_ratio, angular * slowdown_ratio};  // approach: 최소 감속으로 처리
 }
 
+CollisionMonitorNode::Polygon CollisionMonitorNode::PolygonParams::snapshot() const {
+  Polygon polygon;
+  polygon.name = name;
+  polygon.type = type.value();
+  const auto values = points.value();
+  for (std::size_t i = 0; i + 1 < values.size(); i += 2) {
+    polygon.points.emplace_back(values[i], values[i + 1]);
+  }
+  polygon.radius = radius.value();
+  polygon.action = parse_action(action_type.value());
+  polygon.min_points = min_points.value();
+  polygon.slowdown_ratio = slowdown_ratio.value();
+  polygon.linear_limit = linear_limit.value();
+  polygon.angular_limit = angular_limit.value();
+  polygon.enabled = enabled.value();
+  return polygon;
+}
+
 CollisionMonitorNode::CollisionMonitorNode(srf_engine::Context& context, std::string name, std::map<std::string, srf_engine::ParamValue> parameters)
     : Node(context, std::move(name), std::move(parameters)),
       base_frame_id_(declare_parameter<std::string>("base_frame_id", "base_footprint")),
-      cmd_vel_in_topic_(declare_parameter<std::string>("cmd_vel_in_topic", "cmd_vel_mux")),
+      cmd_vel_in_topic_(declare_parameter<std::string>("cmd_vel_in_topic", "cmd_vel_mux", srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true})),
       cmd_vel_out_topic_(declare_parameter<std::string>("cmd_vel_out_topic", "cmd_vel")),
-      teleop_topic_(declare_parameter<std::string>("teleop_topic", "cmd_vel_teleop")),
+      teleop_topic_(declare_parameter<std::string>("teleop_topic", "cmd_vel_teleop", srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true})),
       status_topic_(declare_parameter<std::string>("status_topic", "collision_status")),
       source_timeout_(declare_parameter<double>("source_timeout", 2.0, [](double value) { return value > 0.0; })),
       teleop_timeout_(declare_parameter<double>("teleop_timeout", 0.5, [](double value) { return value > 0.0; })),
@@ -106,40 +124,36 @@ CollisionMonitorNode::CollisionMonitorNode(srf_engine::Context& context, std::st
                                                       [](double value) { return value >= 0.0 && value <= 1.0; })),
       slowdown_rotation_(declare_parameter<bool>("slowdown_rotation", true)),
       enabled_(declare_parameter<bool>(
-          "enabled", true, {},
+          "enabled", true, nullptr,
           [this](const bool& value) { on_enabled(value); })),
       ignore_collision_during_teleop_(declare_parameter<bool>("ignore_collision_during_teleop", false)),
-      ignore_topics_(declare_parameter<std::vector<std::string>>("ignore_topics", std::vector<std::string>{})),
+      ignore_topics_(declare_parameter<std::vector<std::string>>("ignore_topics", std::vector<std::string>{}, srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true})),
       polygon_names_(declare_parameter<std::vector<std::string>>("polygons",
-                                                                 std::vector<std::string>{"PolygonStop", "PolygonSlow"})),
+                                                                 std::vector<std::string>{"PolygonStop", "PolygonSlow"}, srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true})),
       observation_sources_(declare_parameter<std::vector<std::string>>("observation_sources",
-                                                                       std::vector<std::string>{"scan"})) {
+                                                                       std::vector<std::string>{"scan"}, srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true})) {
   for (const auto& polygon_name : polygon_names_.value()) {
     const auto [default_points, unused] = default_polygon(polygon_name);
     (void)unused;
     const bool polygon_type = polygon_name == "PolygonStop" || polygon_name == "PolygonSlow";
-    Polygon polygon;
+    PolygonParams polygon;
     polygon.name = polygon_name;
     polygon.type = declare_parameter<std::string>(
         polygon_name + ".type", polygon_type ? "polygon" : "circle",
         [](const std::string& value) { return value == "polygon" || value == "circle"; });
     const std::vector<double> fallback = polygon_type ? default_points : std::vector<double>{};
-    const auto points = declare_parameter<std::vector<double>>(
+    polygon.points = declare_parameter<std::vector<double>>(
         polygon_name + ".points", fallback,
         [](const std::vector<double>& value) { return value.empty() || valid_polygon_points(value); });
-    for (std::size_t i = 0; i + 1 < points.value().size(); i += 2) {
-      polygon.points.emplace_back(points.value()[i], points.value()[i + 1]);
-    }
     polygon.radius = declare_parameter<double>(polygon_name + ".radius", 0.3,
                                                [](double value) { return value > 0.0; });
     const std::string default_action = polygon_type ? (polygon_name == "PolygonStop" ? "stop" : "slowdown")
                                                     : "stop";
-    const auto action = declare_parameter<std::string>(
+    polygon.action_type = declare_parameter<std::string>(
         polygon_name + ".action_type", default_action,
         [](const std::string& value) {
           return value == "stop" || value == "slowdown" || value == "limit" || value == "approach";
         });
-    polygon.action = parse_action(action.value());
     polygon.min_points = declare_parameter<std::int64_t>(
         polygon_name + ".min_points", 4, [](std::int64_t value) { return value > 0; });
     polygon.slowdown_ratio = declare_parameter<double>(
@@ -154,7 +168,7 @@ CollisionMonitorNode::CollisionMonitorNode(srf_engine::Context& context, std::st
 
   listener_ = std::make_unique<srf_tf::TransformListener>(buffer_, *this);
   for (const auto& source : observation_sources_.value()) {
-    const auto topic = declare_parameter<std::string>(source + ".topic", source);
+    const auto topic = declare_parameter<std::string>(source + ".topic", source, srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true});
     scan_subscriptions_.push_back(
         subscribe<srf_engine::msgs::LaserScan>(topic.value(),
                                    [this, source](const srf_engine::msgs::LaserScan& scan) { on_scan(source, scan); },
@@ -233,7 +247,8 @@ std::pair<double, double> CollisionMonitorNode::check(double linear, double angu
 
   std::pair<double, double> best{linear, angular};
   state_.clear();
-  for (const auto& polygon : polygons_) {
+  for (const auto& params : polygons_) {
+    const Polygon polygon = params.snapshot();
     if (!polygon.enabled) {
       continue;
     }

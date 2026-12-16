@@ -91,7 +91,7 @@ std::vector<Frontier> find_frontiers(const srf_engine::msgs::OccupancyGrid& grid
 
 FrontierExplorerNode::FrontierExplorerNode(srf_engine::Context& context, std::string name, std::map<std::string, srf_engine::ParamValue> parameters)
     : Node(context, std::move(name), std::move(parameters)),
-      map_topic_(declare_parameter<std::string>("map_topic", "map")),
+      map_topic_(declare_parameter<std::string>("map_topic", "map", srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true})),
       global_frame_(declare_parameter<std::string>("global_frame", "map")),
       robot_frame_(declare_parameter<std::string>("robot_base_frame", "base_footprint")),
       blacklist_radius_(declare_parameter<double>("blacklist_radius", 0.5, [](double v) { return v > 0.0; })),

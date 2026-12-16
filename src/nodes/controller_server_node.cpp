@@ -21,13 +21,13 @@ bool ControllerServerNode::ProgressChecker::check(const Pose2& pose, double now)
     return true;
   }
   const bool moved =
-      std::hypot(pose.x - baseline->first.x, pose.y - baseline->first.y) > required_movement_radius;
-  const bool turned = std::abs(wrap_angle(pose.yaw - baseline->first.yaw)) > required_angle;
+      std::hypot(pose.x - baseline->first.x, pose.y - baseline->first.y) > required_movement_radius.value();
+  const bool turned = std::abs(wrap_angle(pose.yaw - baseline->first.yaw)) > required_angle.value();
   if (moved || turned) {
     baseline = std::make_pair(pose, now);
     return true;
   }
-  return now - baseline->second <= movement_time_allowance;
+  return now - baseline->second <= movement_time_allowance.value();
 }
 
 ControllerServerNode::ControllerServerNode(srf_engine::Context& context, CostmapNode& local_costmap, std::string name,
@@ -37,11 +37,16 @@ ControllerServerNode::ControllerServerNode(srf_engine::Context& context, Costmap
       costmap_(local_costmap),
       registry_(std::move(registry)),
       controller_plugins_(declare_parameter<std::vector<std::string>>(
-          "controller_plugins", {"FollowPath"},
+          "controller_plugins", {"FollowPath"}, srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true},
           [](const std::vector<std::string>& values) { return !values.empty(); })),
+      // 서비스로 바꾸면 박자 타이머를 새 주기로 다시 만든다
       controller_frequency_(declare_parameter<double>("controller_frequency", 20.0,
-                                                      [](double value) { return value > 0.0; })),
-      odom_topic_(declare_parameter<std::string>("odom_topic", "odom")),
+                                                      [](double value) { return value > 0.0; },
+                                                      [this](double rate) {
+                                                        tick_timer_.cancel();
+                                                        tick_timer_ = create_timer(1.0 / rate, [this] { on_tick(); });
+                                                      })),
+      odom_topic_(declare_parameter<std::string>("odom_topic", "odom", srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true})),
       cmd_vel_topic_(declare_parameter<std::string>("cmd_vel_topic", "cmd_vel")),
       local_plan_topic_(declare_parameter<std::string>("local_plan_topic", "local_plan")),
       final_rotation_gain_(declare_parameter<double>("final_rotation_gain", 1.5,
@@ -60,19 +65,16 @@ ControllerServerNode::ControllerServerNode(srf_engine::Context& context, Costmap
                                               [](double value) { return value >= 0.0; })) {
   progress_checker_.required_movement_radius =
       declare_parameter<double>("progress_checker.required_movement_radius", 0.5,
-                                [](double value) { return value > 0.0; })
-          .value();
+                                [](double value) { return value > 0.0; });
   progress_checker_.movement_time_allowance =
       declare_parameter<double>("progress_checker.movement_time_allowance", 10.0,
-                                [](double value) { return value > 0.0; })
-          .value();
+                                [](double value) { return value > 0.0; });
   progress_checker_.required_angle =
       declare_parameter<double>("progress_checker.required_angle", 0.5,
-                                [](double value) { return value > 0.0; })
-          .value();
+                                [](double value) { return value > 0.0; });
   for (const auto& id : controller_plugins_.value()) {
     const auto kind = declare_parameter<std::string>(
-        id + ".plugin", "nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController",
+        id + ".plugin", "nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController", srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true},
         [this](const std::string& value) { return registry_.contains(value); }).value();
     auto controller = registry_.create(kind);
     if (!controller) {
@@ -89,19 +91,13 @@ ControllerServerNode::ControllerServerNode(srf_engine::Context& context, Costmap
       odom_topic_.value(), [this](const srf_engine::msgs::Odometry& odom) { on_odom(odom); }, srf_engine::QOS_SENSOR_DATA);
   // Nav2처럼 speed_filter가 내는 속도 제한을 따른다 (지도 마커의 "speed" 구역).
   speed_limit_subscription_ = subscribe<srf_nav::SpeedLimit>(
-      declare_parameter<std::string>("speed_limit_topic", "speed_limit").value(),
+      declare_parameter<std::string>("speed_limit_topic", "speed_limit", srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true}).value(),
       [this](const srf_nav::SpeedLimit& limit) {
         speed_limit_.store(limit.speed_limit);
         speed_limit_percentage_.store(limit.percentage);
       },
       srf_engine::QOS_LATCHED);
-  tick_timer_ = create_timer(1.0 / controller_frequency_.value(), [this] {
-    {
-      std::lock_guard<std::mutex> lock(tick_mutex_);
-      ++tick_seq_;
-    }
-    tick_cv_.notify_all();
-  });
+  tick_timer_ = create_timer(1.0 / controller_frequency_.value(), [this] { on_tick(); });
   action_ = std::make_unique<srf_engine::ActionServer<srf_nav::FollowPathGoal, srf_nav::FollowPathFeedback,
                                           srf_nav::FollowPathResult>>(
       *this, srf_nav::FOLLOW_PATH_ACTION,
@@ -120,6 +116,14 @@ ControllerServerNode::~ControllerServerNode() {
   if (action_) {
     action_->shutdown();
   }
+}
+
+void ControllerServerNode::on_tick() {
+  {
+    std::lock_guard<std::mutex> lock(tick_mutex_);
+    ++tick_seq_;
+  }
+  tick_cv_.notify_all();
 }
 
 void ControllerServerNode::on_odom(const srf_engine::msgs::Odometry& odom) {
@@ -276,7 +280,7 @@ srf_nav::FollowPathResult ControllerServerNode::run(
         std::abs(yaw_error) > yaw_goal_tolerance_.value()) {
       if (!progress_checker_.check(pose, now())) {
         return fail(srf_nav::FollowPathResult::FAILED_TO_MAKE_PROGRESS,
-                    std::to_string(progress_checker_.movement_time_allowance) +
+                    std::to_string(progress_checker_.movement_time_allowance.value()) +
                         "초 동안 움직이지 못했다");
       }
       ++rotations;
@@ -289,7 +293,7 @@ srf_nav::FollowPathResult ControllerServerNode::run(
     }
     if (!progress_checker_.check(pose, now())) {
       return fail(srf_nav::FollowPathResult::FAILED_TO_MAKE_PROGRESS,
-                  std::to_string(progress_checker_.movement_time_allowance) +
+                  std::to_string(progress_checker_.movement_time_allowance.value()) +
                       "초 동안 움직이지 못했다");
     }
     Velocity velocity;

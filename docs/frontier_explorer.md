@@ -117,7 +117,7 @@ If no map has been received yet or the `map → base_footprint` TF can't be read
 
 | Name | Type | Default | Validation | Description |
 |---|---|---|---|---|
-| `map_topic` | string | `"map"` | | Read at construction only |
+| `map_topic` | string | `"map"` | | Read-only (read at construction) |
 | `global_frame` | string | `"map"` | | |
 | `robot_base_frame` | string | `"base_footprint"` | | |
 | `blacklist_radius` | double | `0.5` | > 0 | Radius for the blacklist and the "already seen" check (m) |

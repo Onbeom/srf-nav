@@ -48,13 +48,13 @@ xychart-beta
 
 | Name | Type | Default | Validation | Description |
 |---|---|---|---|---|
-| `cmd_vel_in_topic` | string | `"cmd_vel_mux"` | | Input topic (read at construction only) |
+| `cmd_vel_in_topic` | string | `"cmd_vel_mux"` | | Input topic (read-only) |
 | `cmd_vel_out_topic` | string | `"cmd_vel_smoothed"` | | Output topic |
 | `max_linear_accel` | double | `0.5` | > 0 | Linear acceleration limit (m/s²) |
 | `max_angular_accel` | double | `2.0` | > 0 | Angular acceleration limit (rad/s²) |
 | `max_linear_speed` | double | `0.26` | > 0 | Linear velocity limit (m/s) |
 | `max_angular_speed` | double | `1.82` | > 0 | Angular velocity limit (rad/s) |
-| `frequency` | double | `50.0` | > 0 | Output rate (Hz, read at construction only) |
+| `frequency` | double | `50.0` | > 0 | Output rate (Hz; a change rebuilds the timer) |
 | `input_timeout` | double | `0.5` | > 0 | Target becomes 0 after this long without input (s) |
 
 The default velocity limits (0.26 m/s, 1.82 rad/s) match the TurtleBot3 Burger.
@@ -83,7 +83,7 @@ nodes.push_back(std::make_unique<srf_nav::VelocitySmootherNode>(
 ## Caveats and limitations
 
 - The two axes are limited independently, so while driving a curve the ratio of linear to angular velocity (the turning radius) can briefly change.
-- Limits are read every tick, so runtime changes apply immediately, but `frequency` and the input topic are fixed at construction.
+- Limits are read every tick and a `frequency` change rebuilds the timer, so runtime changes apply immediately; only the input topic is fixed (read-only).
 
 ## Related docs
 

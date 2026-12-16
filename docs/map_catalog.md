@@ -169,7 +169,7 @@ Saves write to a temporary file (`.tmp`) and rename it — if power is lost mid-
 |---|---|---|---|---|
 | `maps_directory` | string | `""` | | Map folder (current working directory if empty) |
 | `map_frame` | string | `"map"` | | |
-| `list_period` | double | `1.0` | > 0 | List refresh period (s) |
+| `list_period` | double | `1.0` | > 0 | List refresh period (s; a change rebuilds the timer) |
 | `map_server` | string | `"map_server"` | | map_server node name |
 | `map_saver` | string | `"map_saver"` | | map_saver node name |
 | `map_list_topic` | string | `"map_list"` | | |
@@ -178,12 +178,12 @@ Saves write to a temporary file (`.tmp`) and rename it — if power is lost mid-
 | `cartographer_node` | string | `"cartographer_node"` | | Node whose mode is switched |
 | `map_marker` | string | `"map_marker"` | | Marker node name (`""` = don't link) |
 | `start_marker_role` | string | `"start"` | | Start marker `role` (`""` = off) |
-| `state_file` | string | `""` | | Persistence file path (`""` = persistence off) |
-| `restore` | string | `"map_and_pose"` | `map_and_pose`·`map`·`off` | Restore on startup |
-| `startup_map` | string | `""` | | Map to force-load on startup |
-| `default_map` | string | `""` | | Map to use when there's nothing else to load |
+| `state_file` | string | `""` | | Persistence file path (`""` = persistence off) (read-only) |
+| `restore` | string | `"map_and_pose"` | `map_and_pose`·`map`·`off` | Restore on startup (read-only) |
+| `startup_map` | string | `""` | | Map to force-load on startup (read-only) |
+| `default_map` | string | `""` | | Map to use when there's nothing else to load (read-only) |
 | `robot_base_frame` | string | `"base_footprint"` | | Frame for pose tracking |
-| `pose_save_period` | double | `1.0` | > 0 | Pose check period (s) |
+| `pose_save_period` | double | `1.0` | > 0 | Pose check period (s; a change rebuilds the timer) |
 | `pose_save_distance` | double | `0.05` | > 0 | Save after moving this far (m) |
 | `pose_save_angle` | double | `3°` (0.0524 rad) | > 0 | Save after turning this far (rad) |
 | `pose_settle` | double | `5.0` | ≥ 0 | Pause pose recording after load or initialpose (s) |

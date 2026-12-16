@@ -46,7 +46,11 @@ MapCatalogNode::MapCatalogNode(srf_engine::Context& context, std::string name, s
   const auto positive = [](const double& value) { return value > 0.0; };
   maps_directory_ = declare_parameter<std::string>("maps_directory", std::string(""));
   map_frame_ = declare_parameter<std::string>("map_frame", std::string("map"));
-  list_period_ = declare_parameter<double>("list_period", 1.0, positive);
+  // 주기는 서비스로 바꾸면 타이머를 새 주기로 다시 만든다
+  list_period_ = declare_parameter<double>("list_period", 1.0, positive, [this](const double& period) {
+    list_timer_.cancel();
+    list_timer_ = create_timer(period, [this] { refresh(); });
+  });
   map_server_ = declare_parameter<std::string>("map_server", std::string("map_server"));
   map_saver_ = declare_parameter<std::string>("map_saver", std::string("map_saver"));
   map_list_topic_ = declare_parameter<std::string>("map_list_topic", std::string("map_list"));
@@ -56,14 +60,20 @@ MapCatalogNode::MapCatalogNode(srf_engine::Context& context, std::string name, s
       declare_parameter<std::string>("cartographer_node", std::string("cartographer_node"));
   map_marker_ = declare_parameter<std::string>("map_marker", std::string("map_marker"));
   start_marker_role_ = declare_parameter<std::string>("start_marker_role", std::string("start"));
-  state_file_ = declare_parameter<std::string>("state_file", std::string(""));
-  restore_ = declare_parameter<std::string>("restore", std::string("map_and_pose"), [](const std::string& v) {
+  // 켤 때 한 번 정하는 값 (위치 구독·타이머가 있는지, 처음 띄울 지도) — 읽기 전용
+  const srf_engine::msgs::rcl_interfaces::ParameterDescriptor read_only{.read_only = true};
+  state_file_ = declare_parameter<std::string>("state_file", std::string(""), read_only);
+  restore_ = declare_parameter<std::string>("restore", std::string("map_and_pose"), read_only, [](const std::string& v) {
     return v == "map_and_pose" || v == "map" || v == "off";
   });
-  startup_map_ = declare_parameter<std::string>("startup_map", std::string(""));
-  default_map_ = declare_parameter<std::string>("default_map", std::string(""));
+  startup_map_ = declare_parameter<std::string>("startup_map", std::string(""), read_only);
+  default_map_ = declare_parameter<std::string>("default_map", std::string(""), read_only);
   robot_base_frame_ = declare_parameter<std::string>("robot_base_frame", std::string("base_footprint"));
-  pose_save_period_ = declare_parameter<double>("pose_save_period", 1.0, positive);
+  pose_save_period_ = declare_parameter<double>("pose_save_period", 1.0, positive, [this](const double& period) {
+    if (state_file_.value().empty()) return;  // 위치를 적지 않으면 타이머가 없다
+    track_timer_.cancel();
+    track_timer_ = create_timer(period, [this] { track_pose(); });
+  });
   pose_save_distance_ = declare_parameter<double>("pose_save_distance", 0.05, positive);
   pose_save_angle_ = declare_parameter<double>("pose_save_angle", 3.0 * 3.14159265358979323846 / 180.0, positive);
   pose_settle_ = declare_parameter<double>("pose_settle", 5.0, [](const double& v) { return v >= 0.0; });
@@ -82,7 +92,7 @@ MapCatalogNode::MapCatalogNode(srf_engine::Context& context, std::string name, s
       this->name() + "/put_map_image", [this](const srf_engine::msgs::String& request) { return on_put_image(request); });
   create_service<srf_engine::msgs::String, srf_engine::msgs::Bool>(
       this->name() + "/set_slam_mode", [this](const srf_engine::msgs::String& request) { return on_set_slam_mode(request); });
-  create_timer(list_period_.value(), [this] { refresh(); });
+  list_timer_ = create_timer(list_period_.value(), [this] { refresh(); });
   refresh();
   publish_status("ready");
   publish_map_name();

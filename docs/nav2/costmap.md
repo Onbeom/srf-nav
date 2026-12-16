@@ -109,22 +109,22 @@ The robot's shape is represented **only by the radius `robot_radius`**. There is
 |---|---|---|---|---|
 | `global_frame` | string | `"map"` | | Costmap frame (`odom` for local) |
 | `robot_base_frame` | string | `"base_footprint"` | | |
-| `plugins` | string[] | `["static_layer", "inflation_layer"]` | Only `static_layer` · `obstacle_layer` · `inflation_layer` · `keepout_filter` · `speed_filter` | Layers and filters to enable (paint order is fixed as in the diagram above) |
+| `plugins` | string[] | `["static_layer", "inflation_layer"]` | Only `static_layer` · `obstacle_layer` · `inflation_layer` · `keepout_filter` · `speed_filter` | Layers and filters to enable (paint order is fixed as in the diagram above) (read-only) |
 | `robot_radius` | double | `0.1` | > 0 | Robot radius = inscribed radius (m) |
 | `inflation_radius` | double | `0.55` | > 0 | Inflation end distance (m) |
 | `cost_scaling_factor` | double | `3.0` | > 0 | Inflation decay rate |
 | `track_unknown_space` | bool | `true` | | Whether map −1 becomes 255 (unknown) or 0 (free) |
-| `map_topic` | string | `"map"` | | |
-| `rolling_window` | bool | `false` | | Window that follows the robot |
+| `map_topic` | string | `"map"` | | Read-only |
+| `rolling_window` | bool | `false` | | Window that follows the robot (read-only) |
 | `width` · `height` | double | `3.0` · `3.0` | > 0 | Window size (m, when rolling) |
 | `resolution` | double | `0.05` | > 0 | Cell size (m, when rolling; global uses the map resolution) |
-| `update_frequency` | double | `5.0` | > 0 | Rebuild and speed_filter rate (Hz) |
+| `update_frequency` | double | `5.0` | > 0 | Rebuild and speed_filter rate (Hz; a change through `set_parameters` rebuilds the timers) |
 | `scan_period` | double | `0.0` | ≥ 0 | Minimum scan interval (s); 0 = use all |
-| `observation_sources` | string[] | `["scan"]` | | obstacle_layer source names |
-| `<source>.topic` | string | source name | | (declared only with obstacle_layer) |
+| `observation_sources` | string[] | `["scan"]` | | obstacle_layer source names (read-only) |
+| `<source>.topic` | string | source name | | (declared only with obstacle_layer) (read-only) |
 | `obstacle_max_range` | double | `2.5` | > 0 | Points farther than this are not added as obstacles (m) |
 | `raytrace_max_range` | double | `3.0` | > 0 | Max length of clearing beams (m) |
-| `markers_topic` | string | `"map_markers"` | | |
+| `markers_topic` | string | `"map_markers"` | | Read-only |
 | `speed_limit_topic` | string | `"speed_limit"` | | |
 
 ### C++ accessors
@@ -180,6 +180,7 @@ Zones come in through `map_markers`, published by the `map_marker` node. For exa
 
 - Using `obstacle_layer` on a non-rolling costmap requires **a map (static_layer)** to provide the base.
 - Obstacle memory keeps accumulating unless cleared. Obstacles where beams can't reach (e.g. behind the laser) remain.
+- Changing a shape or inflation value (`robot_radius`, `footprint`, `inflation_radius`, `cost_scaling_factor`, `track_unknown_space`, `resolution`, `width`, `height`) through `set_parameters` rebuilds the costmap at once, even on a static-only costmap. Changing `resolution` drops the remembered obstacles (the next scan marks them again).
 - Even with static_layer on a rolling costmap, the map is copied **only when the map frame matches the costmap frame** (a `map` map is not put into an `odom` costmap).
 - If a keepout zone is in another frame whose TF isn't available yet, that zone is skipped (it gets painted on a rebuild after the TF appears — the global costmap only rebuilds when the map or markers change, so this can be late).
 - If `speed_filter` is enabled on both the global and local costmaps, both publish on the same `speed_limit` topic. Enable it on only one.

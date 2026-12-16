@@ -60,8 +60,8 @@ The costmap is not a topic; it is read directly from the `CostmapNode&` passed t
 
 | Name | Type | Default | Validation | Description |
 |---|---|---|---|---|
-| `planner_plugins` | string[] | `["GridBased"]` | Must not be empty | List of planner ids to load |
-| `<id>.plugin` | string | `"nav2_navfn_planner::NavfnPlanner"` | Must be in the registry | Plugin name for that id |
+| `planner_plugins` | string[] | `["GridBased"]` | Must not be empty | List of planner ids to load (read-only) |
+| `<id>.plugin` | string | `"nav2_navfn_planner::NavfnPlanner"` | Must be in the registry | Plugin name for that id (read-only) |
 | `<id>.*` | | | | Plugin parameters → [planners.md](planners.md) |
 | `plan_topic` | string | `"plan"` | | Path topic |
 

@@ -78,6 +78,7 @@ class MapCatalogNode final : public srf_engine::Node {
   srf_engine::Parameter<std::string> maps_directory_;
   srf_engine::Parameter<std::string> map_frame_;
   srf_engine::Parameter<double> list_period_;
+  srf_engine::Timer list_timer_;
   srf_engine::Parameter<std::string> map_server_;
   srf_engine::Parameter<std::string> map_saver_;
   srf_engine::Parameter<std::string> map_list_topic_;

@@ -12,7 +12,7 @@ namespace srf_nav {
 
 MapServerNode::MapServerNode(srf_engine::Context& context, std::string name, std::map<std::string, srf_engine::ParamValue> parameters)
     : Node(context, std::move(name), std::move(parameters)),
-      yaml_filename_(declare_parameter<std::string>("yaml_filename", "")),
+      yaml_filename_(declare_parameter<std::string>("yaml_filename", "", srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true})),
       topic_name_(declare_parameter<std::string>("topic_name", "map")),
       frame_id_(declare_parameter<std::string>("frame_id", "map")),
       maps_directory_(declare_parameter<std::string>("maps_directory", "")) {

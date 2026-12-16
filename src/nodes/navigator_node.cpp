@@ -41,12 +41,12 @@ struct QueueEntry {
 NavigatorNode::NavigatorNode(srf_engine::Context& context, std::string name, std::map<std::string, srf_engine::ParamValue> parameters)
     : Node(context, std::move(name), std::move(parameters)) {
   const auto positive = [](const double& value) { return value > 0.0; };
-  map_topic_ = declare_parameter<std::string>("map_topic", std::string("map"));
-  goal_topic_ = declare_parameter<std::string>("goal_topic", std::string("goal_pose"));
-  goals_topic_ = declare_parameter<std::string>("goals_topic", std::string("goal_poses"));
-  preview_goal_topic_ = declare_parameter<std::string>("preview_goal_topic", std::string("preview_goal"));
-  preview_goals_topic_ = declare_parameter<std::string>("preview_goals_topic", std::string("preview_goals"));
-  cancel_topic_ = declare_parameter<std::string>("cancel_topic", std::string("cancel_goal"));
+  map_topic_ = declare_parameter<std::string>("map_topic", std::string("map"), srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true});
+  goal_topic_ = declare_parameter<std::string>("goal_topic", std::string("goal_pose"), srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true});
+  goals_topic_ = declare_parameter<std::string>("goals_topic", std::string("goal_poses"), srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true});
+  preview_goal_topic_ = declare_parameter<std::string>("preview_goal_topic", std::string("preview_goal"), srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true});
+  preview_goals_topic_ = declare_parameter<std::string>("preview_goals_topic", std::string("preview_goals"), srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true});
+  cancel_topic_ = declare_parameter<std::string>("cancel_topic", std::string("cancel_goal"), srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true});
   plan_topic_ = declare_parameter<std::string>("plan_topic", std::string("plan"));
   status_topic_ = declare_parameter<std::string>("status_topic", std::string("goal_status"));
   cmd_vel_topic_ = declare_parameter<std::string>("cmd_vel_topic", std::string("cmd_vel_nav"));
@@ -54,11 +54,19 @@ NavigatorNode::NavigatorNode(srf_engine::Context& context, std::string name, std
   local_costmap_topic_ = declare_parameter<std::string>("local_costmap_topic", std::string("local_costmap/costmap"));
   map_frame_ = declare_parameter<std::string>("map_frame", std::string("map"));
   robot_frame_ = declare_parameter<std::string>("robot_frame", std::string("base_footprint"));
-  controller_frequency_ = declare_parameter<double>("controller_frequency", 20.0, positive);
+  // 박자는 서비스로 바꾸면 타이머를 새 주기로 다시 만든다
+  controller_frequency_ = declare_parameter<double>("controller_frequency", 20.0, positive, [this](const double& rate) {
+    tick_timer_.cancel();
+    tick_timer_ = create_timer(1.0 / rate, [this] { tick(); });
+  });
   vx_max_ = declare_parameter<double>("vx_max", 0.20, positive);
   wz_max_ = declare_parameter<double>("wz_max", 1.0, positive);
   lookahead_ = declare_parameter<double>("lookahead", 0.35, positive);
-  inflation_ = declare_parameter<double>("inflation", 0.24, positive);
+  // 팽창은 서비스로 바꾸면 마지막 지도로 grid 를 바로 다시 만든다 (다음 계획부터 쓴다)
+  inflation_ = declare_parameter<double>("inflation", 0.24, positive, [this](const double&) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (map_ && build_grid(*map_)) publish_global_costmap();
+  });
   xy_tolerance_ = declare_parameter<double>("xy_tolerance", 0.20, positive);
   yaw_tolerance_ = declare_parameter<double>("yaw_tolerance", 0.35, positive);
   local_costmap_size_ = declare_parameter<double>("local_costmap_size", 4.0, positive);
@@ -73,7 +81,7 @@ NavigatorNode::NavigatorNode(srf_engine::Context& context, std::string name, std
   subscribe<srf_engine::msgs::Path>(preview_goals_topic_.value(),
                         [this](const srf_engine::msgs::Path& goals) { on_preview_goals(goals); });
   subscribe<srf_engine::msgs::Empty>(cancel_topic_.value(), [this](const srf_engine::msgs::Empty& message) { on_cancel(message); });
-  create_timer(1.0 / controller_frequency_.value(), [this] { tick(); });
+  tick_timer_ = create_timer(1.0 / controller_frequency_.value(), [this] { tick(); });
   logger().info("Navigator: topic=%s cmd=%s map=%s robot=%s", goal_topic_.value().c_str(),
                 cmd_vel_topic_.value().c_str(), map_frame_.value().c_str(), robot_frame_.value().c_str());
 }
@@ -157,6 +165,7 @@ void NavigatorNode::on_map(const srf_engine::msgs::OccupancyGrid& map) {
   waypoint_index_ = 0;
   active_ = false;
   path_index_ = 0;
+  map_.reset();
   if (map.info.width == 0 || map.info.height == 0) {
     grid_.reset();
     publish_empty_costmaps();
@@ -171,6 +180,7 @@ void NavigatorNode::on_map(const srf_engine::msgs::OccupancyGrid& map) {
     publish_command(0.0, 0.0);
     return;
   }
+  map_ = map;
   publish_global_costmap();
   publish_status("map ready");
 }

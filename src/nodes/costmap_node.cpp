@@ -26,35 +26,50 @@ CostmapNode::CostmapNode(srf_engine::Context& context, std::string name, std::ma
       global_frame_(declare_parameter<std::string>("global_frame", "map")),
       robot_base_frame_(declare_parameter<std::string>("robot_base_frame", "base_footprint")),
       plugins_(declare_parameter<std::vector<std::string>>(
-          "plugins", {"static_layer", "inflation_layer"},
+          "plugins", {"static_layer", "inflation_layer"}, srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true},
           [](const std::vector<std::string>& values) {
             return std::all_of(values.begin(), values.end(), valid_layer);
           })),
-      robot_radius_(declare_parameter<double>("robot_radius", 0.1, [](double value) { return value > 0.0; })),
+      // 모양·팽창 값은 서비스로 바꾸면 바로 다시 칠한다 (정적 지도만이면 새 지도가 올 때까지 안 바뀌므로)
+      robot_radius_(declare_parameter<double>("robot_radius", 0.1, [](double value) { return value > 0.0; },
+                                              [this](const double&) { rebuild(); })),
       footprint_(declare_parameter<std::string>("footprint", "[]",
                                                 [](const std::string& value) {
                                                   return value.empty() || value == "[]" ||
                                                          make_footprint_from_string(value).has_value();
-                                                })),
+                                                },
+                                                [this](const std::string&) { rebuild(); })),
       inflation_radius_(declare_parameter<double>("inflation_radius", 0.55,
-                                                  [](double value) { return value > 0.0; })),
+                                                  [](double value) { return value > 0.0; },
+                                                  [this](const double&) { rebuild(); })),
       cost_scaling_factor_(declare_parameter<double>("cost_scaling_factor", 3.0,
-                                                     [](double value) { return value > 0.0; })),
-      track_unknown_space_(declare_parameter<bool>("track_unknown_space", true)),
-      map_topic_(declare_parameter<std::string>("map_topic", "map")),
-      rolling_window_(declare_parameter<bool>("rolling_window", false)),
-      width_(declare_parameter<double>("width", 3.0, [](double value) { return value > 0.0; })),
-      height_(declare_parameter<double>("height", 3.0, [](double value) { return value > 0.0; })),
-      resolution_(declare_parameter<double>("resolution", 0.05, [](double value) { return value > 0.0; })),
+                                                     [](double value) { return value > 0.0; },
+                                                     [this](const double&) { rebuild(); })),
+      track_unknown_space_(declare_parameter<bool>("track_unknown_space", true, nullptr, [this](const bool&) { rebuild(); })),
+      map_topic_(declare_parameter<std::string>("map_topic", "map", srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true})),
+      rolling_window_(declare_parameter<bool>("rolling_window", false, srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true})),
+      width_(declare_parameter<double>("width", 3.0, [](double value) { return value > 0.0; },
+                                       [this](const double&) { rebuild(); })),
+      height_(declare_parameter<double>("height", 3.0, [](double value) { return value > 0.0; },
+                                        [this](const double&) { rebuild(); })),
+      resolution_(declare_parameter<double>("resolution", 0.05, [](double value) { return value > 0.0; },
+                                            [this](const double&) {
+                                              {
+                                                std::lock_guard<std::mutex> lock(mutex_);
+                                                obstacles_.clear();  // 옛 해상도 칸 번호라 버린다 (다음 스캔이 다시 찍는다)
+                                              }
+                                              rebuild();
+                                            })),
       update_frequency_(declare_parameter<double>("update_frequency", 5.0,
-                                                  [](double value) { return value > 0.0; })),
+                                                  [](double value) { return value > 0.0; },
+                                                  [this](const double&) { start_timers(); })),
       scan_period_(declare_parameter<double>("scan_period", 0.0, [](double value) { return value >= 0.0; })),
-      observation_sources_(declare_parameter<std::vector<std::string>>("observation_sources", {"scan"})),
+      observation_sources_(declare_parameter<std::vector<std::string>>("observation_sources", {"scan"}, srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true})),
       obstacle_max_range_(declare_parameter<double>("obstacle_max_range", 2.5,
                                                     [](double value) { return value > 0.0; })),
       raytrace_max_range_(declare_parameter<double>("raytrace_max_range", 3.0,
                                                    [](double value) { return value > 0.0; })),
-      markers_topic_(declare_parameter<std::string>("markers_topic", "map_markers")),
+      markers_topic_(declare_parameter<std::string>("markers_topic", "map_markers", srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true})),
       speed_limit_topic_(declare_parameter<std::string>("speed_limit_topic", "speed_limit")) {
   listener_ = std::make_unique<srf_tf::TransformListener>(buffer_, *this);
   // 서비스 <name>/set_publish (std_srvs/SetBool): 계획·회피는 이 costmap 을 계속 쓰므로 계산은 두고 발행만 켜고 끈다.
@@ -91,16 +106,31 @@ CostmapNode::CostmapNode(srf_engine::Context& context, std::string name, std::ma
   }
   if (has_layer("obstacle_layer")) {
     for (const auto& source : observation_sources_.value()) {
-      const auto topic = declare_parameter<std::string>(source + ".topic", source).value();
+      const auto topic = declare_parameter<std::string>(source + ".topic", source, srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true}).value();
       scan_subscriptions_.push_back(subscribe<srf_engine::msgs::LaserScan>(
           topic, [this, source](const srf_engine::msgs::LaserScan& scan) { on_scan(source, scan); }, srf_engine::QOS_SENSOR_DATA));
     }
   }
+  start_timers();
+  logger().info("costmap '%s': frame=%s plugins=%zu rolling=%s", this->name().c_str(),
+                global_frame_.value().c_str(), plugins_.value().size(),
+                rolling_window_.value() ? "true" : "false");
+}
+
+CostmapNode::~CostmapNode() {
+  shutdown();  // 타이머·구독 콜백이 멤버를 만지기 전에 멈춘다
+}
+
+// update_frequency 를 서비스로 바꾸면 새 주기로 다시 만든다. 어떤 타이머가 있는지는 plugins · rolling_window (읽기 전용) 로 정해진다
+void CostmapNode::start_timers() {
+  const double period = 1.0 / update_frequency_.value();
   if (rolling_window_.value() || has_layer("obstacle_layer")) {
-    update_timer_ = create_timer(1.0 / update_frequency_.value(), [this] { rebuild(); });
+    update_timer_.cancel();
+    update_timer_ = create_timer(period, [this] { rebuild(); });
   }
   if (has_layer("speed_filter")) {  // 로봇이 움직이면 들어간 구역이 바뀐다 → 주기적으로
-    speed_timer_ = create_timer(1.0 / update_frequency_.value(), [this] {
+    speed_timer_.cancel();
+    speed_timer_ = create_timer(period, [this] {
       std::optional<srf_engine::msgs::MapMarkers> markers;
       {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -111,13 +141,6 @@ CostmapNode::CostmapNode(srf_engine::Context& context, std::string name, std::ma
       }
     });
   }
-  logger().info("costmap '%s': frame=%s plugins=%zu rolling=%s", this->name().c_str(),
-                global_frame_.value().c_str(), plugins_.value().size(),
-                rolling_window_.value() ? "true" : "false");
-}
-
-CostmapNode::~CostmapNode() {
-  shutdown();  // 타이머·구독 콜백이 멤버를 만지기 전에 멈춘다
 }
 
 bool CostmapNode::has_layer(const std::string& layer) const {

@@ -39,9 +39,10 @@ class ControllerServerNode final : public srf_engine::Node {
 
  private:
   struct ProgressChecker {
-    double required_movement_radius = 0.5;
-    double movement_time_allowance = 10.0;
-    double required_angle = 0.5;
+    // 서비스로 바꾸면 바로 (check 마다 읽는다)
+    srf_engine::Parameter<double> required_movement_radius;
+    srf_engine::Parameter<double> movement_time_allowance;
+    srf_engine::Parameter<double> required_angle;
     std::optional<std::pair<Pose2, double>> baseline;
 
     void reset() { baseline.reset(); }
@@ -51,6 +52,7 @@ class ControllerServerNode final : public srf_engine::Node {
   [[nodiscard]] srf_nav::FollowPathResult run(
       const srf_nav::FollowPathGoal& goal,
       srf_engine::ServerGoalHandle<srf_nav::FollowPathGoal, srf_nav::FollowPathFeedback>* handle);
+  void on_tick();
   void on_odom(const srf_engine::msgs::Odometry& odom);
   void stop();
   void publish_command(double linear, double angular, const std::vector<Pose2>& local_plan,

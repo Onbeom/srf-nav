@@ -39,7 +39,7 @@ void RotationShimController::configure(srf_engine::Node& node, const std::string
   closed_loop_ = node_->declare_parameter<bool>(prefix("closed_loop"), true);
   primary_plugin_ = node_->declare_parameter<std::string>(
       prefix("primary_controller.plugin"),
-      "nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController",
+      "nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController", srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true},
       [this](const std::string& value) {
         const ControllerRegistry& registry =
             registry_ != nullptr ? *registry_ : builtin_controller_registry();

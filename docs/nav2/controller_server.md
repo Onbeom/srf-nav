@@ -86,13 +86,13 @@ Result error codes (`FollowPathResult`): `NONE`=0, `UNKNOWN`=100, `INVALID_CONTR
 
 | Name | Type | Default | Validation | Description |
 |---|---|---|---|---|
-| `controller_plugins` | string[] | `["FollowPath"]` | Must not be empty | List of plugin ids |
-| `<id>.plugin` | string | `"nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController"` | Must be in the registry | → [controllers.md](controllers.md) |
-| `controller_frequency` | double | `20.0` | > 0 | Compute rate (Hz) |
-| `odom_topic` | string | `"odom"` | | |
+| `controller_plugins` | string[] | `["FollowPath"]` | Must not be empty | List of plugin ids (read-only) |
+| `<id>.plugin` | string | `"nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController"` | Must be in the registry | → [controllers.md](controllers.md) (read-only) |
+| `controller_frequency` | double | `20.0` | > 0 | Compute rate (Hz; a change through `set_parameters` rebuilds the tick timer) |
+| `odom_topic` | string | `"odom"` | | Read-only |
 | `cmd_vel_topic` | string | `"cmd_vel"` | | `cmd_vel_nav` when using a mux |
 | `local_plan_topic` | string | `"local_plan"` | | |
-| `speed_limit_topic` | string | `"speed_limit"` | | |
+| `speed_limit_topic` | string | `"speed_limit"` | | Read-only |
 | `final_rotation_gain` | double | `1.5` | > 0 | Final rotation P gain |
 | `final_rotation_speed` | double | `0.8` | > 0 | Final rotation max angular velocity (rad/s) |
 | `max_linear_accel` | double | `0.0` | ≥ 0 | 0 = no acceleration limit (m/s²) |

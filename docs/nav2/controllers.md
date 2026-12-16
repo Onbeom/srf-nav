@@ -139,7 +139,7 @@ Critics (each weighted by `<id>.<Critic>.cost_weight`):
 | `wz_max` | double | `1.5` | > 0 |
 | `temperature` | double | `0.3` | > 0 |
 | `smoothing_window` | int | `7` | ≥ 1 |
-| `seed` | int | `0` | Random seed (for reproducibility) |
+| `seed` | int | `0` | Random seed (for reproducibility) (read-only) |
 | `CostCritic.cost_weight` | double | `3.81` | ≥ 0 |
 | `GoalCritic.cost_weight` · `.threshold_to_consider` | double | `5.0` · `1.0` | |
 | `GoalAngleCritic.cost_weight` · `.threshold_to_consider` | double | `3.0` · `0.2` | |
@@ -177,7 +177,7 @@ stateDiagram-v2
 | `simulate_ahead_time` | double | `1.0` | > 0 |
 | `use_path_orientations` | bool | `false` | |
 | `closed_loop` | bool | `true` | |
-| `primary_controller.plugin` | string | `"nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController"` | Must be in the registry |
+| `primary_controller.plugin` | string | `"nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController"` | Must be in the registry (read-only) |
 
 ## Example
 

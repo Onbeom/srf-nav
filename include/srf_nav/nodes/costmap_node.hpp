@@ -56,6 +56,7 @@ class CostmapNode final : public srf_engine::Node {
   void apply_keepout(Costmap& costmap, const srf_engine::msgs::MapMarkers& markers);
   void update_speed_limit(const srf_engine::msgs::MapMarkers& markers);
   void rebuild();
+  void start_timers();
   void publish_costmap();
   [[nodiscard]] bool has_layer(const std::string& layer) const;
   [[nodiscard]] double costmap_resolution() const;

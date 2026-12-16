@@ -96,6 +96,8 @@ class NavigatorNode final : public srf_engine::Node {
   std::unique_ptr<srf_tf::TransformListener> listener_;
   mutable std::mutex mutex_;
   std::optional<Grid> grid_;
+  std::optional<srf_engine::msgs::OccupancyGrid> map_;  // inflation 을 서비스로 바꾸면 이걸로 grid 를 다시 만든다
+  srf_engine::Timer tick_timer_;
   std::vector<srf_engine::msgs::Pose2D> path_;
   std::vector<srf_engine::msgs::Pose2D> waypoints_;
   std::vector<std::size_t> waypoint_indices_;

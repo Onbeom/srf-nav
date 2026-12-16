@@ -65,7 +65,7 @@ sequenceDiagram
 
 | Name | Type | Default | Description |
 |---|---|---|---|
-| `yaml_filename` | string | `""` | Map to serve at startup (construction only) |
+| `yaml_filename` | string | `""` | Map to serve at startup (read-only, construction only) |
 | `topic_name` | string | `"map"` | Topic to publish on |
 | `frame_id` | string | `"map"` | Map `header.frame_id` |
 | `maps_directory` | string | `""` | Base folder for relative paths |

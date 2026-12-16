@@ -23,7 +23,7 @@ PlannerServerNode::PlannerServerNode(srf_engine::Context& context, CostmapNode& 
       costmap_(global_costmap),
       registry_(std::move(registry)),
       planner_plugins_(declare_parameter<std::vector<std::string>>(
-          "planner_plugins", {"GridBased"},
+          "planner_plugins", {"GridBased"}, srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true},
           [](const std::vector<std::string>& values) { return !values.empty(); })),
       plan_topic_(declare_parameter<std::string>("plan_topic", "plan")),
       buffer_() {
@@ -31,7 +31,7 @@ PlannerServerNode::PlannerServerNode(srf_engine::Context& context, CostmapNode& 
   listener_ = std::make_unique<srf_tf::TransformListener>(buffer_, *this);
   for (const auto& id : planner_plugins_.value()) {
     const auto kind = declare_parameter<std::string>(
-        id + ".plugin", "nav2_navfn_planner::NavfnPlanner",
+        id + ".plugin", "nav2_navfn_planner::NavfnPlanner", srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true},
         [this](const std::string& value) { return registry_.contains(value); }).value();
     auto planner = registry_.create(kind);
     if (!planner) {

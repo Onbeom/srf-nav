@@ -70,7 +70,7 @@ void MPPIController::configure(srf_engine::Node& node, const std::string& name) 
   temperature_ = node.declare_parameter<double>(name + ".temperature", 0.3, positive);
   smoothing_window_ = node.declare_parameter<std::int64_t>(name + ".smoothing_window", 7,
                                                            [](std::int64_t value) { return value >= 1; });
-  seed_ = node.declare_parameter<std::int64_t>(name + ".seed", 0);
+  seed_ = node.declare_parameter<std::int64_t>(name + ".seed", 0, srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true});  // 켤 때 한 번 rng 에 심는다
   cost_critic_weight_ = node.declare_parameter<double>(name + ".CostCritic.cost_weight", 3.81, non_negative);
   goal_critic_weight_ = node.declare_parameter<double>(name + ".GoalCritic.cost_weight", 5.0, non_negative);
   goal_angle_critic_weight_ =

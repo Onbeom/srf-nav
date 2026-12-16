@@ -51,6 +51,22 @@ class CollisionMonitorNode final : public srf_engine::Node {
                                                   const std::vector<std::pair<double, double>>& points) const;
   };
 
+  // 다각형 손잡이: 서비스로 바꾸면 다음 검사부터 바로 (check 마다 snapshot 으로 읽는다)
+  struct PolygonParams {
+    std::string name;
+    srf_engine::Parameter<std::string> type;
+    srf_engine::Parameter<std::vector<double>> points;
+    srf_engine::Parameter<double> radius;
+    srf_engine::Parameter<std::string> action_type;
+    srf_engine::Parameter<std::int64_t> min_points;
+    srf_engine::Parameter<double> slowdown_ratio;
+    srf_engine::Parameter<double> linear_limit;
+    srf_engine::Parameter<double> angular_limit;
+    srf_engine::Parameter<bool> enabled;
+
+    [[nodiscard]] Polygon snapshot() const;
+  };
+
   struct Observation {
     double stamp = 0.0;
     std::vector<std::pair<double, double>> points;
@@ -81,7 +97,7 @@ class CollisionMonitorNode final : public srf_engine::Node {
   srf_engine::Parameter<std::vector<std::string>> polygon_names_;
   srf_engine::Parameter<std::vector<std::string>> observation_sources_;
 
-  std::vector<Polygon> polygons_;
+  std::vector<PolygonParams> polygons_;
   srf_tf::Buffer buffer_;
   std::unique_ptr<srf_tf::TransformListener> listener_;
   mutable std::mutex mutex_;
