@@ -161,7 +161,7 @@ auto result = srf_engine::Json::parse(text ? text->data : "").value_or(srf_engin
 ## Related docs
 
 - [cartographer](https://github.com/dooboostore-robotics/srf-cartographer#readme) — `mapping` mode
-- [map_catalog](map_catalog.md) — save the map after exploring
+- [map_catalog](https://github.com/dooboostore-robotics/srf-map/blob/main/docs/map_catalog.md) — save the map after exploring
 - [nav2](https://github.com/dooboostore-robotics/srf-nav/blob/main/docs/nav2/README.md) — `navigate_to_pose`
 - [Engine guide: actions](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/README.md#actions)
 

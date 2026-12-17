@@ -10,7 +10,7 @@ namespace srf_nav::viz {
 // Web viewer panels for srf-nav. Each plugin's configure() adds this repo's viz/web/www (the browser modules) to the
 // gateway's static folders, registers the nav2 wire codecs and attaches the gateway RPCs its panel calls:
 //   navigation — /plugins/navigation.js: the panel, the map displays global/local costmap · plan · local plan · goal ·
-//                waypoints and the map tool (click/drag = goal, 2D Pose, waypoints); relays the costmaps, plan,
+//                waypoints and the map tool (click/drag = goal, Initialpose Estimate, waypoints); relays the costmaps, plan,
 //                local_plan, goal_status, slam_status; nav/navigate_to_pose, nav/compute_path_to_pose, nav/navigate_through_poses,
 //                nav/compute_path_through_poses, nav/cancel (the nav2 actions of bt_navigator / planner_server)
 //   slam       — /plugins/slam.js; relays map, map_list, map_name, map_status, slam_status, collision_status; map/load, map/save, map/delete, map/unload, map/slam_mode, map/image,

@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <limits>
 #include <utility>
 
 #include "srf_engine/math.hpp"
@@ -21,7 +22,8 @@ bool ControllerServerNode::ProgressChecker::check(const Pose2& pose, double now)
     return true;
   }
   const bool moved =
-      std::hypot(pose.x - baseline->first.x, pose.y - baseline->first.y) > required_movement_radius.value();
+      std::hypot(pose.x - baseline->first.x, pose.y - baseline->first.y) > required_movement_radius.value() ||
+      std::abs(pose.z - baseline->first.z) > required_movement_radius.value();  // 오르내림도 움직임이다 (드론)
   const bool turned = std::abs(wrap_angle(pose.yaw - baseline->first.yaw)) > required_angle.value();
   if (moved || turned) {
     baseline = std::make_pair(pose, now);
@@ -62,7 +64,12 @@ ControllerServerNode::ControllerServerNode(srf_engine::Context& context, Costmap
       yaw_goal_tolerance_(declare_parameter<double>("general_goal_checker.yaw_goal_tolerance", 0.25,
                                                     [](double value) { return value > 0.0; })),
       startup_wait_(declare_parameter<double>("startup_wait", 1.0,
-                                              [](double value) { return value >= 0.0; })) {
+                                              [](double value) { return value >= 0.0; })),
+      max_vel_z_(declare_parameter<double>("max_vel_z", 0.0, [](double value) { return value >= 0.0; })),
+      altitude_gain_(declare_parameter<double>("altitude_gain", 1.0, [](double value) { return value > 0.0; })),
+      altitude_lookahead_dist_(declare_parameter<double>("altitude_lookahead_dist", 0.5, [](double value) { return value >= 0.0; })),
+      z_goal_tolerance_(declare_parameter<double>("general_goal_checker.z_goal_tolerance", 0.15,
+                                                  [](double value) { return value > 0.0; })) {
   progress_checker_.required_movement_radius =
       declare_parameter<double>("progress_checker.required_movement_radius", 0.5,
                                 [](double value) { return value > 0.0; });
@@ -128,7 +135,7 @@ void ControllerServerNode::on_tick() {
 
 void ControllerServerNode::on_odom(const srf_engine::msgs::Odometry& odom) {
   std::lock_guard<std::mutex> lock(velocity_mutex_);
-  velocity_ = Velocity{odom.twist.twist.linear.x, odom.twist.twist.angular.z};
+  velocity_ = Velocity{odom.twist.twist.linear.x, odom.twist.twist.angular.z, odom.twist.twist.linear.y, odom.twist.twist.linear.z};
 }
 
 void ControllerServerNode::stop() {
@@ -160,7 +167,7 @@ std::vector<Pose2> ControllerServerNode::transform_path(const std::vector<Pose2>
   for (const auto& point : path) {
     result.push_back(Pose2{transform.transform.translation.x + c * point.x - s * point.y,
                            transform.transform.translation.y + s * point.x + c * point.y,
-                           point.yaw + yaw});
+                           point.yaw + yaw, transform.transform.translation.z + point.z});
   }
   return result;
 }
@@ -197,7 +204,7 @@ srf_nav::FollowPathResult ControllerServerNode::run(
   original.reserve(goal.path.poses.size());
   for (const auto& pose : goal.path.poses) {
     original.push_back(
-        Pose2{pose.pose.position.x, pose.pose.position.y, yaw_of(pose.pose.orientation)});
+        Pose2{pose.pose.position.x, pose.pose.position.y, yaw_of(pose.pose.orientation), pose.pose.position.z});
   }
   const double started = now();
   preempt_.store(false);
@@ -207,7 +214,7 @@ srf_nav::FollowPathResult ControllerServerNode::run(
   path_update_ = false;
   int computed = 0, waited_costmap = 0, loops = 0, rotations = 0;  // 진단: 이 경로로 몇 번 속도를 냈나, costmap·자세를 기다린 횟수
   const double period = 1.0 / controller_frequency_.value();
-  std::optional<std::tuple<double, double, double>> cached_key;
+  std::optional<std::tuple<double, double, double, double>> cached_key;
   std::vector<Pose2> cached_path = original;
   std::int64_t tick = 0;
   for (;;) {
@@ -249,15 +256,15 @@ srf_nav::FollowPathResult ControllerServerNode::run(
       return fail(srf_nav::FollowPathResult::TF_ERROR,
                   "local_costmap이 없거나 로봇 위치(TF)를 모른다");
     }
-    const Pose2 pose{pose_value->x, pose_value->y, pose_value->theta};
+    const Pose2 pose{pose_value->x, pose_value->y, pose_value->theta, costmap_.get_robot_z().value_or(0.0)};
     std::vector<Pose2> path;
     if (path_frame == frame) {
       path = original;
     } else {
       try {
         const auto transform = costmap_.buffer().lookup_transform(frame, path_frame).transform;
-        const std::tuple<double, double, double> key{
-            transform.translation.x, transform.translation.y, yaw_of(transform.rotation)};
+        const std::tuple<double, double, double, double> key{
+            transform.translation.x, transform.translation.y, yaw_of(transform.rotation), transform.translation.z};
         if (!cached_key || key != *cached_key) {
           cached_key = key;
           cached_path = transform_path(original, path_frame, frame);
@@ -270,14 +277,20 @@ srf_nav::FollowPathResult ControllerServerNode::run(
     const Pose2& last_pose = path.back();
     const double dist_to_goal = std::hypot(last_pose.x - pose.x, last_pose.y - pose.y);
     const double yaw_error = wrap_angle(last_pose.yaw - pose.yaw);
+    // 고도 (드론): 꺼져 있으면 (max_vel_z 0) 높이는 늘 맞은 것으로 본다 — 지상 로봇은 예전 그대로
+    const bool altitude = max_vel_z_.value() > 0.0;
+    const auto climb = [&](double error) {
+      return altitude ? std::clamp(altitude_gain_.value() * error, -max_vel_z_.value(), max_vel_z_.value()) : 0.0;
+    };
+    const double goal_z_error = altitude ? last_pose.z - pose.z : 0.0;
+    const bool z_reached = std::abs(goal_z_error) <= z_goal_tolerance_.value();
     if (dist_to_goal <= xy_goal_tolerance_.value() &&
-        std::abs(yaw_error) <= yaw_goal_tolerance_.value()) {
+        std::abs(yaw_error) <= yaw_goal_tolerance_.value() && z_reached) {
       stop();
       result.error_code = srf_nav::FollowPathResult::NONE;
       return result;
     }
-    if (dist_to_goal <= xy_goal_tolerance_.value() &&
-        std::abs(yaw_error) > yaw_goal_tolerance_.value()) {
+    if (dist_to_goal <= xy_goal_tolerance_.value()) {  // 남은 것: 끝 방향 (yaw) · 높이
       if (!progress_checker_.check(pose, now())) {
         return fail(srf_nav::FollowPathResult::FAILED_TO_MAKE_PROGRESS,
                     std::to_string(progress_checker_.movement_time_allowance.value()) +
@@ -287,7 +300,7 @@ srf_nav::FollowPathResult ControllerServerNode::run(
       const double w = std::max(-final_rotation_speed_.value(),
                                 std::min(final_rotation_speed_.value(),
                                          final_rotation_gain_.value() * yaw_error));
-      publish_command(0.0, w, controller.local_plan(), dist_to_goal, frame, handle, tick);
+      publish_command(Velocity{0.0, w, 0.0, climb(goal_z_error)}, controller.local_plan(), dist_to_goal, frame, handle, tick);
       ++tick;
       continue;
     }
@@ -295,6 +308,31 @@ srf_nav::FollowPathResult ControllerServerNode::run(
       return fail(srf_nav::FollowPathResult::FAILED_TO_MAKE_PROGRESS,
                   std::to_string(progress_checker_.movement_time_allowance.value()) +
                       "초 동안 움직이지 못했다");
+    }
+    double z_error = 0.0;
+    if (altitude) {  // altitude_lookahead_dist 앞 (3D 거리) 경로 점의 높이를 따라간다 — 제자리 오르내림 마디도 앞을 본다
+      std::size_t nearest = 0;
+      double nearest_distance = std::numeric_limits<double>::infinity();
+      for (std::size_t index = 0; index < path.size(); ++index) {
+        const double d = std::hypot(path[index].x - pose.x, path[index].y - pose.y, path[index].z - pose.z);
+        if (d < nearest_distance) {
+          nearest_distance = d;
+          nearest = index;
+        }
+      }
+      double target_z = path.back().z;
+      for (std::size_t index = nearest; index < path.size(); ++index) {
+        if (std::hypot(path[index].x - pose.x, path[index].y - pose.y, path[index].z - pose.z) >= altitude_lookahead_dist_.value()) {
+          target_z = path[index].z;
+          break;
+        }
+      }
+      z_error = target_z - pose.z;
+      if (std::abs(z_error) > z_goal_tolerance_.value()) {  // 높이가 많이 다르면 앞으로 가지 않고 먼저 오르내린다
+        publish_command(Velocity{0.0, 0.0, 0.0, climb(z_error)}, controller.local_plan(), dist_to_goal, frame, handle, tick);
+        ++tick;
+        continue;
+      }
     }
     Velocity velocity;
     {
@@ -312,39 +350,48 @@ srf_nav::FollowPathResult ControllerServerNode::run(
       const double scale = std::max(0.2, dist_to_goal / 0.6);
       command.linear *= scale;
       command.angular *= scale;
+      command.linear_y *= scale;
     }
-    publish_command(command.linear, command.angular, controller.local_plan(), dist_to_goal, frame,
-                    handle, tick);
+    command.linear_z = climb(z_error);
+    publish_command(command, controller.local_plan(), dist_to_goal, frame, handle, tick);
     ++tick;
   }
 }
 
 void ControllerServerNode::publish_command(
-    double linear, double angular, const std::vector<Pose2>& local_plan, double distance,
+    Velocity command, const std::vector<Pose2>& local_plan, double distance,
     const std::string& frame,
     srf_engine::ServerGoalHandle<srf_nav::FollowPathGoal, srf_nav::FollowPathFeedback>* handle,
     std::int64_t tick) {
   const double period = 1.0 / controller_frequency_.value();
+  double linear = command.linear;
+  double angular = command.angular;
+  double lateral = command.linear_y;  // 옆 (holonomic): 앞과 같은 속도 제한 · 가속 한계
   // 속도 제한 (0 = 없음). percentage면 계산된 속도의 %로 줄인다.
   if (const double limit = speed_limit_.load(); limit > 0.0) {
     if (speed_limit_percentage_.load()) {
       linear *= std::min(1.0, limit / 100.0);
+      lateral *= std::min(1.0, limit / 100.0);
     } else {
       linear = std::clamp(linear, -limit, limit);
+      lateral = std::clamp(lateral, -limit, limit);
     }
   }
   const double max_dv = max_linear_accel_.value() * period;
   const double max_dw = max_angular_accel_.value() * period;
   if (max_dv > 0.0) {
     linear = std::max(last_command_.linear - max_dv, std::min(last_command_.linear + max_dv, linear));
+    lateral = std::max(last_command_.linear_y - max_dv, std::min(last_command_.linear_y + max_dv, lateral));
   }
   if (max_dw > 0.0) {
     angular =
         std::max(last_command_.angular - max_dw, std::min(last_command_.angular + max_dw, angular));
   }
-  last_command_ = Velocity{linear, angular};
+  last_command_ = Velocity{linear, angular, lateral, command.linear_z};
   srf_engine::msgs::Twist twist;
   twist.linear.x = linear;
+  twist.linear.y = lateral;
+  twist.linear.z = command.linear_z;
   twist.angular.z = angular;
   publish(cmd_vel_topic_.value(), std::move(twist), srf_engine::QOS_COMMAND);
   const double stamp = now();
@@ -355,7 +402,7 @@ void ControllerServerNode::publish_command(
     for (const auto& point : local_plan) {
       srf_engine::msgs::PoseStamped pose;
       pose.header = path.header;
-      pose.pose.position = {point.x, point.y, 0.0};
+      pose.pose.position = {point.x, point.y, point.z};
       pose.pose.orientation = srf_engine::math::from_yaw(point.yaw);
       path.poses.push_back(std::move(pose));
     }

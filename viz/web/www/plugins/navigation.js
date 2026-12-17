@@ -1,16 +1,17 @@
 import { button, buttonRow, row, setLevel, numberDialog } from './util.js';
 
 // ---- 지도 표시 · 지도 도구 (srf-viz 코어에서 옮겨 왔다) ----
-// costmap (global · local) · plan · local_plan, 보낸 목표 · 웨이포인트, 지도 누르기 도구 (목표 · 2D Pose · 웨이포인트)
+// costmap (global · local) · plan · local_plan, 보낸 목표 · 웨이포인트, 지도 누르기 도구 (목표 · Initialpose Estimate · 웨이포인트)
 const PLAN_COLOR = '#ff3d00';  // 진한 주황빨강 — odom 분홍 · costmap 자홍 · 지도 파랑과 겹치지 않게
 const COSTMAP_LEGEND = 'linear-gradient(90deg, rgb(0,0,255), rgb(255,0,0) 70%, rgb(0,255,255) 70%, rgb(0,255,255) 85%, rgb(255,0,255) 85%)';  // 낮음→높음 · 몸 안 · 벽
 // 목표 상태: 패널이 mode 를 고르고, 지도 도구가 waypoints · lastGoal 을 채운다
 const nav = {
   mode: '',          // '', 'pose', 'preview', 'move', 'waypoint'
-  lastGoal: null,    // {x, y, yaw, preview}
+  lastGoal: null,    // {x, y, yaw, preview, z} — z 는 3D 탭에서 찍은 목표만 (없거나 0 = 지금 높이 그대로)
   waypoints: [],     // [{x, y, yaw}]
   onSent: () => {},  // 목표 · 위치를 보냈다 (패널이 모드를 끈다)
 };
+let goalDrag = null;  // 3D 탭에서 끌고 있는 목표 {x, y, z, preview, height: 높이만 바꾸는 중 (Shift)}
 let waypointDraft = null;  // 누른 지점 + 끌고 있는 지점 {x, y, cx, cy}
 // ---- srf-viz 코어 app.js 에서 옮긴 그리기 함수가 그대로 돌게, 코어의 전역 이름을 host 로 잇는다 ----
 let host = null;
@@ -31,6 +32,48 @@ const in3d = (draw) => (ctx, info) => {
   project3d = info.project3d;
   draw();
 };
+
+// 높이 층 costmap (<name>/costmap_voxels — 드론): 3D 탭에 그 높이의 색 점으로. 받은 장마다 한 번 푼다
+// WebGL (info.drawPoints) 이 없으면 CPU 로: 점마다 투영해 같은 색끼리 한 번에 칠한다 (느리지만 나온다)
+function drawVoxels3d(name, info) {
+  const cloud = host.latest(name);
+  if (!cloud || !cloud.fields) return;
+  if (cloud._voxels === undefined) {
+    cloud._voxels = null;
+    const field = (key) => cloud.fields.find((f) => f.name === key);
+    const fx = field('x'), fy = field('y'), fz = field('z'), frgb = field('rgb');
+    const count = cloud.width * cloud.height, step = cloud.point_step;
+    if (fx && fy && fz && frgb && step && cloud.data.length >= count * step) {
+      const view = new DataView(cloud.data.buffer, cloud.data.byteOffset, cloud.data.byteLength);
+      const xyz = new Float32Array(count * 3), color = new Uint8Array(count * 3);
+      for (let i = 0; i < count; ++i) {
+        const at = i * step, rgb = view.getUint32(at + frgb.offset, true);
+        xyz[i * 3] = view.getFloat32(at + fx.offset, true);
+        xyz[i * 3 + 1] = view.getFloat32(at + fy.offset, true);
+        xyz[i * 3 + 2] = view.getFloat32(at + fz.offset, true);
+        color[i * 3] = (rgb >> 16) & 255, color[i * 3 + 1] = (rgb >> 8) & 255, color[i * 3 + 2] = rgb & 255;
+      }
+      cloud._voxels = { xyz, color, count };
+    }
+  }
+  const frame = host.frameTransform(cloud.header.frame);
+  if (!cloud._voxels || !frame) return;
+  const { xyz, color, count } = cloud._voxels;
+  if (info.drawPoints?.({ key: name, xyz, color, channels: 3, count, frame, size: [18, 2, 5] })) return;
+  const c = Math.cos(frame.yaw), s = Math.sin(frame.yaw), paths = new Map();
+  for (let i = 0; i < count; ++i) {
+    const at = project3d(frame.x + c * xyz[i * 3] - s * xyz[i * 3 + 1], frame.y + s * xyz[i * 3] + c * xyz[i * 3 + 1], xyz[i * 3 + 2]);
+    if (!at) continue;
+    const key = ((color[i * 3] >> 4) << 8) | ((color[i * 3 + 1] >> 4) << 4) | (color[i * 3 + 2] >> 4);
+    let path = paths.get(key);
+    if (!path) paths.set(key, (path = new Path2D()));
+    path.rect(at.x - 1.5, at.y - 1.5, 3, 3);
+  }
+  for (const [key, path] of paths) {
+    context3d.fillStyle = '#' + key.toString(16).padStart(3, '0');
+    context3d.fill(path);
+  }
+}
 
 function costmapCanvas(grid) {
   if (grid._costCanvas) return grid._costCanvas;
@@ -66,6 +109,25 @@ function costmapCanvas(grid) {
   imageContext.putImageData(imageData, 0, 0);
   grid._costCanvas = image;
   return image;
+}
+
+// 3D: 경로를 그 높이 (pose z — 드론) 에 그린다
+function draw3dPath(message, color, width) {
+  if (!message || message.poses.length === 0) return;
+  const transform = frameTransform(message.header.frame);
+  if (!transform) return;
+  context3d.beginPath();
+  let started = false;
+  for (const pose of message.poses) {
+    const point = transformPoint(transform, pose.pose.position.x, pose.pose.position.y);
+    const screen = project3d(point.x, point.y, (transform.z || 0) + (pose.pose.position.z || 0));
+    if (!screen) { started = false; continue; }
+    if (!started) { context3d.moveTo(screen.x, screen.y); started = true; }
+    else context3d.lineTo(screen.x, screen.y);
+  }
+  context3d.strokeStyle = color;
+  context3d.lineWidth = width;
+  context3d.stroke();
 }
 
 function drawPath(message, color, width, marks = false) {
@@ -189,9 +251,51 @@ function drawGoal() {
   context.moveTo(screen.x - 7, screen.y); context.lineTo(screen.x + 7, screen.y);
   context.moveTo(screen.x, screen.y - 7); context.lineTo(screen.x, screen.y + 7);
   context.stroke();
+  // 도착 방향: 22 px 화살표 (지도를 돌려 봐도 맞게 화면 좌표의 두 점으로 잰다)
+  const yaw = transform.yaw + (goal.yaw || 0);
+  const ahead = transformPoint(transform, goal.x, goal.y);
+  const far = worldToScreen(ahead.x + Math.cos(yaw), ahead.y + Math.sin(yaw));
+  const angle = Math.atan2(far.y - screen.y, far.x - screen.x);
+  const tipX = screen.x + 22 * Math.cos(angle), tipY = screen.y + 22 * Math.sin(angle);
+  context.fillStyle = context.strokeStyle;
+  context.beginPath();
+  context.moveTo(screen.x, screen.y); context.lineTo(tipX, tipY);
+  context.stroke();
+  context.beginPath();
+  context.moveTo(tipX, tipY);
+  context.lineTo(tipX - 8 * Math.cos(angle - 0.45), tipY - 8 * Math.sin(angle - 0.45));
+  context.lineTo(tipX - 8 * Math.cos(angle + 0.45), tipY - 8 * Math.sin(angle + 0.45));
+  context.closePath();
+  context.fill();
 }
 
 function draw3dWaypoints() {
+  if (waypointDraft) {  // 끄는 중: 누른 곳 → 끄는 곳 방향 화살표 (바닥 평면)
+    const from = project3d(waypointDraft.x, waypointDraft.y, 0.05);
+    const to = project3d(waypointDraft.cx, waypointDraft.cy, 0.05);
+    if (from && to) {
+      const color = nav.mode === 'pose' ? '#ff5fa2' : '#ffb36b';
+      const angle = Math.atan2(to.y - from.y, to.x - from.x);
+      context3d.strokeStyle = color;
+      context3d.fillStyle = color;
+      context3d.lineWidth = 2;
+      context3d.beginPath();
+      context3d.moveTo(from.x, from.y);
+      context3d.lineTo(to.x, to.y);
+      context3d.stroke();
+      if (Math.hypot(to.x - from.x, to.y - from.y) > 6) {
+        context3d.beginPath();
+        context3d.moveTo(to.x, to.y);
+        context3d.lineTo(to.x - 10 * Math.cos(angle - 0.4), to.y - 10 * Math.sin(angle - 0.4));
+        context3d.lineTo(to.x - 10 * Math.cos(angle + 0.4), to.y - 10 * Math.sin(angle + 0.4));
+        context3d.closePath();
+        context3d.fill();
+      }
+      context3d.beginPath();
+      context3d.arc(from.x, from.y, 5, 0, Math.PI * 2);
+      context3d.fill();
+    }
+  }
   if (nav.waypoints.length === 0) return;
   context3d.font = '11px system-ui';
   nav.waypoints.forEach((waypoint, index) => {
@@ -226,24 +330,41 @@ function draw3dGoal() {
   const y = transform.y + Math.sin(transform.yaw) * goal.x +
             Math.cos(transform.yaw) * goal.y;
   const bottom = project3d(x, y, 0);
-  const top = project3d(x, y, 0.5);
+  const top = project3d(x, y, goal.z || 0.5);  // 높이 있는 목표 (3D 탭) 는 그 높이에 점, 바닥까지 기둥
   if (bottom && top) {
-    context3d.strokeStyle = '#54d18c';
+    const color = goal.draft ? '#ffb36b' : '#54d18c';  // 아직 안 보낸 목표는 주황
+    if (goal.z || goal.draft) { context3d.fillStyle = '#c9d4e3'; context3d.font = '11px system-ui'; context3d.fillText(`${(goal.z || 0).toFixed(2)} m${goal.draft ? ' · [이동] = 보내기' : ''}`, top.x + 8, top.y + 4); }
+    context3d.strokeStyle = color;
     context3d.lineWidth = 2;
     context3d.beginPath();
     context3d.moveTo(bottom.x, bottom.y);
     context3d.lineTo(top.x, top.y);
     context3d.stroke();
-    context3d.fillStyle = '#54d18c';
+    context3d.fillStyle = color;
     context3d.beginPath();
-    context3d.arc(top.x, top.y, 4, 0, Math.PI * 2);
+    context3d.arc(top.x, top.y, goal.draft ? 6 : 4, 0, Math.PI * 2);
     context3d.fill();
+    const z = goal.z || 0.5, yaw = transform.yaw + (goal.yaw || 0);
+    const tip = project3d(x + Math.cos(yaw) * 0.6, y + Math.sin(yaw) * 0.6, z);  // 방향: 그 높이에서 0.6 m 화살표
+    if (tip) {
+      const angle = Math.atan2(tip.y - top.y, tip.x - top.x);
+      context3d.beginPath();
+      context3d.moveTo(top.x, top.y);
+      context3d.lineTo(tip.x, tip.y);
+      context3d.stroke();
+      context3d.beginPath();
+      context3d.moveTo(tip.x, tip.y);
+      context3d.lineTo(tip.x - 9 * Math.cos(angle - 0.45), tip.y - 9 * Math.sin(angle - 0.45));
+      context3d.lineTo(tip.x - 9 * Math.cos(angle + 0.45), tip.y - 9 * Math.sin(angle + 0.45));
+      context3d.closePath();
+      context3d.fill();
+    }
   }
 }
 
-function sendGoal(x, y, yaw = 0, preview = false) {
-  nav.lastGoal = { x, y, yaw, preview };
-  return host.rpc(preview ? 'nav/compute_path_to_pose' : 'nav/navigate_to_pose', { x, y, yaw })
+function sendGoal(x, y, yaw = 0, preview = false, z = 0) {
+  nav.lastGoal = { x, y, yaw, preview, z };
+  return host.rpc(preview ? 'nav/compute_path_to_pose' : 'nav/navigate_to_pose', { x, y, yaw, z })
     .then((response) => {
       if (!response.accepted) throw new Error(response.error || 'goal rejected');
       return response;
@@ -267,6 +388,15 @@ function sendInitialPose(x, y, yaw = 0) {
   return host.sendBinary('initialpose', 13, writer.data);
 }
 
+// 3D 탭에서 놓아 둔 목표 (draft) 를 보낸다
+// preview 면 경로만 보고 목표는 놓인 채 남는다 (이어서 [이동] 으로 보낸다)
+nav.sendDraft = (preview = nav.lastGoal?.preview) => {
+  const goal = nav.lastGoal;
+  if (!goal?.draft) return;
+  sendGoal(goal.x, goal.y, goal.yaw || 0, preview, goal.z);
+  if (preview) nav.lastGoal = { ...goal, preview, draft: true };
+  if (nav.mode) nav.onSent();
+};
 nav.sendWaypoints = (preview) => host.rpc(preview ? 'nav/compute_path_through_poses' : 'nav/navigate_through_poses', {
   poses: nav.waypoints.map(({ x, y, yaw }) => ({ x, y, yaw })),
 }).then((response) => {
@@ -281,7 +411,7 @@ nav.cancel = () => host.rpc('nav/cancel').catch((error) => {
 function addNavigationDisplays(viewerHost) {
   bindHost(viewerHost);
   // 지도 누르기: 누른 곳 = 위치, 끌면 방향
-  host.addMapTool({
+  const mapTool = {
     active: () => nav.mode !== '',
     down(world) { waypointDraft = { x: world.x, y: world.y, cx: world.x, cy: world.y }; },
     move(world) { if (waypointDraft) { waypointDraft.cx = world.x; waypointDraft.cy = world.y; } },
@@ -303,29 +433,80 @@ function addNavigationDisplays(viewerHost) {
         nav.onSent();
       }
     },
+  };
+  host.addMapTool(mapTool);
+  // 3D 탭: 미리보기 · 이동 모드에서 누른 곳 = 로봇의 지금 높이 평면 위의 목표. 찍힌 표식은 (모드가 꺼진 뒤에도) 끌어 옮긴다 — Shift+끌기는 높이만 · Ctrl+끌기는 방향만. 처음 누른 채 끌면 방향. [이동] · [경로 미리보기] 를 한 번 더 누르거나 Enter 로 보낸다
+  // Initialpose Estimate · 웨이포인트는 3D 탭에서도 2D 탭과 같다 (누른 곳 = 바닥 평면 위의 자리, 끌면 방향) — 높이는 안 쓴다 (2D 위치 추정)
+  const flat = (pointer) => pointer.onPlane(0);  // 바닥에 깔린 2D 지도를 보고 찍는다
+  let flatDrag = false;
+  host.add3dTool?.({
+    active: () => nav.mode !== '' || nav.lastGoal !== null,
+    down(pointer, event) {
+      if (nav.mode === 'pose' || nav.mode === 'waypoint') {
+        const at = flat(pointer);
+        if (!at) return false;
+        flatDrag = true;
+        mapTool.down(at);
+        return true;
+      }
+      const goal = nav.lastGoal;
+      const mark = goal && project3d ? project3d(goal.x, goal.y, goal.z || 0.5) : null;
+      if (mark && Math.hypot(mark.x - pointer.x, mark.y - pointer.y) < 14) {  // 표식을 잡았다: 옮기기 · Shift 높이 · Ctrl 방향
+        goalDrag = { x: goal.x, y: goal.y, z: goal.z || 0, yaw: goal.yaw || 0, preview: goal.preview, kind: event.shiftKey ? 'z' : event.ctrlKey ? 'yaw' : 'xy' };
+      } else if ((nav.mode === 'preview' || nav.mode === 'move') && !goal?.draft) {  // 놓아 둔 목표가 있으면 표식만 잡힌다 (다른 곳은 화면 돌리기)
+        const z = host.lookup('map', 'base_link')?.z || 0;
+        const at = pointer.onPlane(z);
+        if (!at) return false;
+        goalDrag = { x: at.x, y: at.y, z, yaw: 0, preview: nav.mode === 'preview', kind: 'yaw' };  // 누른 곳 = 자리, 끌면 방향 (2D 탭과 같다)
+      } else {
+        return false;
+      }
+      nav.lastGoal = { ...goalDrag, draft: true };
+      return true;
+    },
+    move(pointer) {
+      if (flatDrag) { const at = flat(pointer); if (at) mapTool.move(at); return; }
+      if (!goalDrag) return;
+      if (goalDrag.kind === 'z') {
+        const z = pointer.heightAt(goalDrag.x, goalDrag.y);
+        if (z !== null) goalDrag.z = Math.max(0, Math.min(10, z));
+      } else {
+        const at = pointer.onPlane(goalDrag.z);
+        if (at && goalDrag.kind === 'xy') { goalDrag.x = at.x; goalDrag.y = at.y; }
+        else if (at && Math.hypot(at.x - goalDrag.x, at.y - goalDrag.y) > 0.05) goalDrag.yaw = Math.atan2(at.y - goalDrag.y, at.x - goalDrag.x);
+      }
+      nav.lastGoal = { ...goalDrag, draft: true };
+    },
+    cancel() { goalDrag = null; flatDrag = false; mapTool.cancel(); },
+    up() {
+      if (flatDrag) { flatDrag = false; mapTool.up(); return; }
+      goalDrag = null;  // 놓아도 보내지 않는다: 자리 · 높이 · 방향을 맞춘 뒤 [이동] · [경로 미리보기] 를 한 번 더 누르거나 Enter 로 보낸다 (nav.lastGoal.draft)
+    },
   });
   window.addEventListener('keydown', (event) => {  // 웨이포인트 모드: Backspace = 마지막 취소
     if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement ||
         event.target instanceof HTMLTextAreaElement) return;
+    if (event.key === 'Enter' && nav.lastGoal?.draft) { event.preventDefault(); nav.sendDraft(); return; }
     if (event.key === 'Backspace' && nav.mode === 'waypoint' && nav.waypoints.length > 0) {
       event.preventDefault();
       nav.waypoints.pop();
     }
   });
 
+  for (const name of ['global_costmap/costmap_voxels', 'local_costmap/costmap_voxels']) host.onTopic(name, () => {}, { kind: 21, qos: 'latched' });  // 로봇이 낼 때만 온다 (voxel_layer)
   host.addOverlay({
     key: 'global_costmap', label: 'Global costmap', color: COSTMAP_LEGEND, visible: false, order: 20,
     draw2d() { host.draw.grid2d('global_costmap/costmap', costmapCanvas, 0.55); },
-    draw3d() { host.draw.grid3d('global_costmap/costmap', costmapCanvas, 0.6); },
+    draw3d(ctx, info) { host.draw.grid3d('global_costmap/costmap', costmapCanvas, 0.6); drawVoxels3d('global_costmap/costmap_voxels', info); },
   });
   host.addOverlay({
     key: 'local_costmap', label: 'Local costmap', color: COSTMAP_LEGEND, visible: false, order: 21,
     draw2d() { host.draw.grid2d('local_costmap/costmap', costmapCanvas, 0.6); },
-    draw3d() { host.draw.grid3d('local_costmap/costmap', costmapCanvas, 0.7); },
+    draw3d(ctx, info) { host.draw.grid3d('local_costmap/costmap', costmapCanvas, 0.7); drawVoxels3d('local_costmap/costmap_voxels', info); },
   });
   // 밝은 지도 위에서도 보이게 굵게 (파랑은 지도 · 셀 선과 묻혔다)
-  host.addOverlay({ key: 'path', label: 'Plan', color: PLAN_COLOR, order: 30, draw2d: in2d(() => drawPath(host.latest('plan'), PLAN_COLOR, 3, true)) });
-  host.addOverlay({ key: 'local_plan', label: 'Local plan', color: '#54d18c', order: 31, draw2d: in2d(() => drawPath(host.latest('local_plan'), '#54d18c', 1.5)) });
+  host.addOverlay({ key: 'path', label: 'Plan', color: PLAN_COLOR, order: 30, draw2d: in2d(() => drawPath(host.latest('plan'), PLAN_COLOR, 3, true)), draw3d: in3d(() => draw3dPath(host.latest('plan'), PLAN_COLOR, 3)) });
+  host.addOverlay({ key: 'local_plan', label: 'Local plan', color: '#54d18c', order: 31, draw2d: in2d(() => drawPath(host.latest('local_plan'), '#54d18c', 1.5)), draw3d: in3d(() => draw3dPath(host.latest('local_plan'), '#54d18c', 1.5)) });
   host.addOverlay({ order: 50, order3d: 50, draw2d: in2d(() => { drawGoal(); drawWaypoints2d(); }), draw3d: in3d(draw3dWaypoints) });
   host.addOverlay({ order3d: 70, draw3d: in3d(draw3dGoal) });
   // localization 인데 아직 map→odom 이 없다: 위에 안내
@@ -337,7 +518,7 @@ function addNavigationDisplays(viewerHost) {
       if (mode === 'localization' && !host.lookup('map', 'odom')) {
         ctx.fillStyle = 'rgba(255, 179, 107, 0.95)';
         ctx.font = '13px system-ui';
-        ctx.fillText('위치 잡는 중… 2D Pose로 즉시 지정할 수 있습니다', 14, 24);
+        ctx.fillText('위치 잡는 중… Initialpose Estimate로 즉시 지정할 수 있습니다', 14, 24);
       }
     },
   });
@@ -363,9 +544,10 @@ export function init(host) {
   poseTitle.textContent = '위치 (Localization)';
   body.append(poseTitle);
   const poseRow = buttonRow(body);
-  const poseButton = button(poseRow, '2D Pose Estimate', () => toggle('pose'));
+  const poseButton = button(poseRow, 'Initialpose Estimate', () => toggle('pose'));
   const cancelButton = button(poseRow, '취소 / 정지', async () => {
     nav.waypoints = [];
+    nav.lastGoal = null;  // 목표 표식 (놓아 둔 것 포함) 도 지운다
     await nav.cancel();
     setLevel(status, 'cancel requested', 'warn');
   }, 'danger');
@@ -376,8 +558,9 @@ export function init(host) {
   singleTitle.textContent = '단일 목표 (맵 클릭)';
   body.append(singleTitle);
   const singleRow = buttonRow(body);
-  const previewButton = button(singleRow, '경로 미리보기', () => toggle('preview'));
-  const moveButton = button(singleRow, '이동', () => toggle('move'), 'primary');
+  // 3D 탭에 놓아 둔 목표 (draft) 가 있으면 같은 버튼이 그것을 보낸다 (Enter 는 놓을 때 고른 쪽)
+  const previewButton = button(singleRow, '경로 미리보기', () => (nav.lastGoal?.draft ? nav.sendDraft(true) : toggle('preview')));
+  const moveButton = button(singleRow, '이동', () => (nav.lastGoal?.draft ? nav.sendDraft(false) : toggle('move')), 'primary');
 
   // ---- 멀티 목표 ----
   const multiTitle = document.createElement('div');
@@ -404,8 +587,8 @@ export function init(host) {
 
   function toggle(next) {
     if (next === 'pose' && slamMode === 'idle') {
-      setLevel(status, '지도를 먼저 load 하세요 (localization) — idle에서는 2D Pose가 적용되지 않습니다', 'bad');
-      host.toast('SLAM/Map 탭에서 지도를 load 한 뒤 2D Pose를 쓰세요');
+      setLevel(status, '지도를 먼저 load 하세요 (localization) — idle에서는 Initialpose Estimate가 적용되지 않습니다', 'bad');
+      host.toast('SLAM/Map 탭에서 지도를 load 한 뒤 Initialpose Estimate를 쓰세요');
       mode = '';
       disarm();
       updateUi();
@@ -448,11 +631,11 @@ export function init(host) {
     clearButton.disabled = count === 0;
 
     if (mode === 'pose') {
-      hint.textContent = '맵을 누른 채 드래그 = 로봇 위치 + 방향 (1회)';
+      hint.textContent = '맵을 누른 채 드래그 = 로봇 위치 + 방향 (1회) · 3D 탭에서도 같다';
     } else if (mode === 'preview') {
-      hint.textContent = '맵을 클릭 = 경로만 계산해 표시 (로봇 안 움직임)';
+      hint.textContent = '맵을 클릭 = 경로만 계산해 표시 (로봇 안 움직임) · 3D 탭: 누르고 끌기 = 지금 높이에 놓기 + 방향, 표식 끌기 = 옮기기 (Shift 높이 · Ctrl 방향), [이동] 한 번 더 (Enter) = 보내기';
     } else if (mode === 'move') {
-      hint.textContent = '맵을 클릭 = 그 목표로 이동 시작';
+      hint.textContent = '맵을 클릭 = 그 목표로 이동 시작 · 3D 탭: 누르고 끌기 = 지금 높이에 놓기 + 방향, 표식 끌기 = 옮기기 (Shift 높이 · Ctrl 방향), [이동] 한 번 더 (Enter) = 보내기';
     } else if (mode === 'waypoint') {
       hint.textContent = '맵 클릭 = 웨이포인트 추가 · 드래그 = 방향 · Backspace = 마지막 취소';
     } else {

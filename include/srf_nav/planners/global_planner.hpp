@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cstdint>
 #include <functional>
 #include <map>
 #include <memory>
@@ -20,6 +21,7 @@ struct Pose2 {
   double x = 0.0;
   double y = 0.0;
   double yaw = 0.0;
+  double z = 0.0;  // 높이 (드론). 지상 로봇은 0 — 2D 계산은 보지 않는다
 };
 
 using Cell = std::pair<int, int>;
@@ -66,12 +68,35 @@ std::vector<Cell> line_cells_bresenham(Cell a, Cell b);
 
 std::vector<std::pair<double, double>> densify(const Costmap& costmap, const std::vector<Cell>& corners);
 
+// 2D 경로에 높이를 붙인다: 시작 높이에서 목표 높이까지 xy 길이에 비례해 잇는다 (지상 로봇은 0 → 0).
+std::vector<srf_engine::msgs::Point> with_altitude(const std::vector<std::pair<double, double>>& points, double start_z,
+                                                   double goal_z);
+
+// 3D 격자 탐색 (costmap.voxels, 26 이웃). 칸 비용 = base + weight * cost / 252, 휴리스틱 = base * 남은 거리 (heuristic 일 때).
+//   any_angle 이면 Theta* (조상에서 바로 보이면 잇는다). 시작 · 목표 처리 (지도 밖 · 벽 · tolerance) 는 2D endpoints 와 같다.
+struct VoxelSearch {
+  double tolerance = 0.5;
+  bool allow_unknown = true;
+  bool any_angle = false;
+  bool heuristic = true;
+  double base = 1.0;
+  double weight = 2.0;
+  std::int64_t max_iterations = 10'000'000;
+};
+std::vector<srf_engine::msgs::Point> plan_voxels(const Costmap& costmap, const Pose2& start, const Pose2& goal,
+                                                 const VoxelSearch& options);
+
 class NavPlannerPlugin {
  public:
   virtual ~NavPlannerPlugin() = default;
   virtual void configure(srf_engine::Node& node, const std::string& name);
   virtual std::vector<std::pair<double, double>> create_plan(const Costmap& costmap, const Pose2& start,
                                                               const Pose2& goal) = 0;
+  // 높이까지 있는 경로 (planner_server 가 부른다). 기본: create_plan 의 2D 경로 + with_altitude.
+  //   costmap 에 높이 층 (voxels) 이 있으면 3D 로 찾는 플래너 (Navfn · Smac2D · ThetaStar) 가 덮어쓴다.
+  virtual std::vector<srf_engine::msgs::Point> create_plan_3d(const Costmap& costmap, const Pose2& start, const Pose2& goal) {
+    return with_altitude(create_plan(costmap, start, goal), start.z, goal.z);
+  }
   [[nodiscard]] virtual std::string type() const = 0;
 
  protected:

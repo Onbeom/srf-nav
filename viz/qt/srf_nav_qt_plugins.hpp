@@ -12,7 +12,7 @@ namespace srf_nav::viz {
 
 // Adds the Qt viewer panels named in ids — like srf_viz::qt::register_qt_plugins:
 //   "slam"       — SLAM start/stop, map list load/save/delete/unload (map_catalog), collision toggle
-//   "navigation" — 2D Pose Estimate, 2D Goal Pose, multi-goal, preview / go / cancel (nav2 actions)
+//   "navigation" — Initialpose Estimate, 2D Goal Pose, multi-goal, preview / go / cancel (nav2 actions)
 inline void register_qt_plugins(srf_viz::qt::VizPluginRegistry& registry, const std::vector<std::string>& ids) {
   for (const auto& id : ids) {
     if (id == "slam") {

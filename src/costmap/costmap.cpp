@@ -150,8 +150,84 @@ std::uint8_t Costmap::cost_at(double x, double y) const {
 }
 
 std::uint8_t Costmap::footprint_cost(double x, double y, double yaw) const {
-  if (footprint.empty()) {
+  return layer_footprint_cost(costs.data(), x, y, yaw);
+}
+
+std::uint8_t Costmap::footprint_cost(double x, double y, double yaw, double z) const {
+  if (!has_voxels()) {
+    return footprint_cost(x, y, yaw);
+  }
+  const auto k = z_to_map(z);
+  if (!k) {
+    return LETHAL_OBSTACLE;
+  }
+  return layer_footprint_cost(voxels.data() + static_cast<std::size_t>(*k) * costs.size(), x, y, yaw);
+}
+
+void Costmap::enable_voxels(int layers, double layer_resolution, double bottom) {
+  z_voxels = std::max(0, layers);
+  z_resolution = layer_resolution;
+  origin_z = bottom;
+  voxels.assign(costs.size() * static_cast<std::size_t>(z_voxels), FREE_SPACE);
+}
+
+std::optional<int> Costmap::z_to_map(double z) const {
+  if (!(z_resolution > 0.0) || z_voxels <= 0) {
+    return std::nullopt;
+  }
+  const int k = static_cast<int>(std::floor((z - origin_z) / z_resolution));
+  if (k < 0 || k >= z_voxels) {
+    return std::nullopt;
+  }
+  return k;
+}
+
+std::uint8_t Costmap::cost_at(double x, double y, double z) const {
+  if (!has_voxels()) {
     return cost_at(x, y);
+  }
+  const auto cell = world_to_map(x, y);
+  const auto k = z_to_map(z);
+  return cell && k ? voxel_cost(cell->first, cell->second, *k) : NO_INFORMATION;
+}
+
+void Costmap::inflate_voxels(double inscribed_radius, double inflation_radius, double cost_scaling_factor) {
+  if (!has_voxels()) {
+    return;
+  }
+  const std::size_t cells = costs.size();
+  std::vector<std::uint8_t> layers(voxels.size());
+  Costmap slice(resolution, width, height, origin_x, origin_y);
+  for (int k = 0; k < z_voxels; ++k) {  // 층마다 2D 와 같은 팽창
+    const auto begin = voxels.begin() + static_cast<std::ptrdiff_t>(static_cast<std::size_t>(k) * cells);
+    std::copy(begin, begin + static_cast<std::ptrdiff_t>(cells), slice.costs.begin());
+    slice.inflate(inscribed_radius, inflation_radius, cost_scaling_factor);
+    std::copy(slice.costs.begin(), slice.costs.end(), layers.begin() + static_cast<std::ptrdiff_t>(static_cast<std::size_t>(k) * cells));
+  }
+  const int reach = z_resolution > 0.0 ? static_cast<int>(std::ceil(inscribed_radius / z_resolution)) : 0;
+  for (int k = 0; k < z_voxels; ++k) {  // 위아래 층의 벽 · inscribed 는 몸 반경까지 INSCRIBED 로
+    for (std::size_t index = 0; index < cells; ++index) {
+      std::uint8_t value = layers[static_cast<std::size_t>(k) * cells + index];
+      for (int dk = -reach; dk <= reach; ++dk) {
+        const int other = k + dk;
+        if (dk == 0 || other < 0 || other >= z_voxels) {
+          continue;
+        }
+        const std::uint8_t near = layers[static_cast<std::size_t>(other) * cells + index];
+        if (near != NO_INFORMATION && near >= INSCRIBED_INFLATED_OBSTACLE && (value == NO_INFORMATION || value < INSCRIBED_INFLATED_OBSTACLE)) {
+          value = INSCRIBED_INFLATED_OBSTACLE;
+        }
+      }
+      voxels[static_cast<std::size_t>(k) * cells + index] = value;
+    }
+  }
+}
+
+std::uint8_t Costmap::layer_footprint_cost(const std::uint8_t* layer, double x, double y, double yaw) const {
+  const auto at = [&](int i, int j) { return layer[static_cast<std::size_t>(j) * width + i]; };
+  if (footprint.empty()) {
+    const auto cell = world_to_map(x, y);
+    return cell ? at(cell->first, cell->second) : NO_INFORMATION;
   }
   const double c = std::cos(yaw);
   const double s = std::sin(yaw);
@@ -172,7 +248,7 @@ std::uint8_t Costmap::footprint_cost(double x, double y, double yaw) const {
   }
   std::uint8_t worst = FREE_SPACE;
   for (const auto& [i, j] : edge) {
-    worst = std::max(worst, cost(i, j));
+    worst = std::max(worst, at(i, j));
     if (worst >= LETHAL_OBSTACLE) {
       break;
     }

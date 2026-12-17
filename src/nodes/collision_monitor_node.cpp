@@ -221,7 +221,7 @@ void CollisionMonitorNode::on_scan(const std::string& source, const srf_engine::
   observations_[source] = Observation{stamp, std::move(points)};
 }
 
-std::pair<double, double> CollisionMonitorNode::check(double linear, double angular) {
+std::pair<double, double> CollisionMonitorNode::check(double linear, double angular, double heading) {
   const double current = now();
   std::map<std::string, Observation> observations;
   {
@@ -243,6 +243,16 @@ std::pair<double, double> CollisionMonitorNode::check(double linear, double angu
   for (const auto& [source, observation] : observations) {
     (void)source;
     points.insert(points.end(), observation.points.begin(), observation.points.end());
+  }
+  if (heading != 0.0) {
+    // shortcut: 다각형은 그대로 두고 점만 돌린다 — 원에 가까운 다각형이면 맞고, 길쭉하면 근사. 정확히 하려면 다각형 쪽에 vy 를 넣어 굴린다 (nav2)
+    const double c = std::cos(-heading);
+    const double s = std::sin(-heading);
+    for (auto& [x, y] : points) {
+      const double rx = c * x - s * y;
+      y = s * x + c * y;
+      x = rx;
+    }
   }
 
   std::pair<double, double> best{linear, angular};
@@ -298,10 +308,20 @@ void CollisionMonitorNode::on_cmd_vel(const srf_engine::msgs::Twist& twist) {
     publish_status();
     return;
   }
-  const auto [linear, angular] = check(twist.linear.x, twist.angular.z);
   srf_engine::msgs::Twist output;
-  output.linear.x = linear;
-  output.angular.z = angular;
+  if (twist.linear.y == 0.0) {
+    const auto [linear, angular] = check(twist.linear.x, twist.angular.z);
+    output.linear.x = linear;
+    output.angular.z = angular;
+  } else {  // 옆으로도 가는 명령 (holonomic · 드론): 움직이는 방향을 '앞' 으로 같은 검사를 하고, 줄인 비율을 x · y 에 같이 준다
+    const double speed = std::hypot(twist.linear.x, twist.linear.y);
+    const auto [scaled, angular] = check(speed, twist.angular.z, std::atan2(twist.linear.y, twist.linear.x));
+    output.linear.x = twist.linear.x * scaled / speed;
+    output.linear.y = twist.linear.y * scaled / speed;
+    output.angular.z = angular;
+  }
+  // 위아래 (드론) 는 바닥 다각형이 판단하지 못해 그대로 넘긴다. 관측이 없어 멈출 때만 같이 멈춘다 (제자리 hover)
+  output.linear.z = state_.rfind("no fresh observation", 0) == 0 ? 0.0 : twist.linear.z;
   publish(cmd_vel_out_topic_.value(), output, srf_engine::QOS_COMMAND);
   publish_status();
 }

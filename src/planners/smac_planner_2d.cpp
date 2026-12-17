@@ -25,6 +25,16 @@ void SmacPlanner2D::configure(srf_engine::Node& node, const std::string& name) {
                                                               [](std::int64_t value) { return value > 0; });
 }
 
+std::vector<srf_engine::msgs::Point> SmacPlanner2D::create_plan_3d(const Costmap& costmap, const Pose2& start, const Pose2& goal) {
+  if (!costmap.has_voxels()) {
+    return NavPlannerPlugin::create_plan_3d(costmap, start, goal);
+  }
+  // shortcut: 3D 는 smoother 를 돌리지 않는다 (칸 중심 경로) — 꺾임이 문제가 되면 3D 판 smooth 를 붙인다
+  return plan_voxels(costmap, start, goal,
+                     VoxelSearch{tolerance_.value(), allow_unknown_.value(), false, true, 1.0, cost_travel_multiplier_.value(),
+                                 max_iterations_.value()});
+}
+
 std::vector<std::pair<double, double>> SmacPlanner2D::create_plan(const Costmap& costmap, const Pose2& start,
                                                                   const Pose2& goal) {
   const auto [start_cell, goal_cell] = endpoints(costmap, start, goal, tolerance_.value(), allow_unknown_.value());

@@ -91,8 +91,9 @@ bool BehaviorServerNode::collision_ahead(double linear, double angular, double r
   }
   constexpr double kStep = 0.05;  // 회전 1 rad/s 면 0.05 rad — 가장 먼 꼭짓점(0.24 m)이 한 칸보다 덜 움직인다
   for (const auto& point :
-       simulate(Pose2{pose->x, pose->y, pose->theta}, linear, angular, seconds, std::min(kStep, seconds))) {
-    if (costmap->footprint_cost(point.x, point.y, point.yaw) >= LETHAL_OBSTACLE) {
+       simulate(Pose2{pose->x, pose->y, pose->theta, local_costmap_->get_robot_z().value_or(0.0)}, linear, angular, seconds,
+                std::min(kStep, seconds))) {
+    if (costmap->footprint_cost(point.x, point.y, point.yaw, point.z) >= LETHAL_OBSTACLE) {  // 높이 층이 있으면 그 높이에서
       return true;
     }
   }

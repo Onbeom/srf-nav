@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <utility>
 
+#include "srf_engine/cloud_io.hpp"
 #include "srf_engine/math.hpp"
 #include "srf_nav/msgs.hpp"
 #include "srf_map/nodes/map_marker_node.hpp"
@@ -13,9 +14,37 @@
 namespace srf_nav {
 
 namespace {
+// 높이 층 costmap 을 화면용 점 구름으로 (Viz 3D 탭): 칸 가운데에 점, 색은 2D costmap 팔레트 (낮음 파랑 → 높음 빨강 · 몸 안 청록 · 벽 자홍).
+// shortcut: 점이 kMaxVoxelPoints 를 넘으면 팽창 꼬리를 빼고 (몸 안 · 벽만), 그래도 넘으면 건너뛰며 보낸다 (메시지 한 장 4 MiB 한계) — 큰 지도에서 성기면 둘레만 잘라 보낸다
+srf_engine::msgs::PointCloud2 voxel_cloud(const Costmap& costmap, const std::string& frame, double stamp) {
+  constexpr std::size_t kMaxVoxelPoints = 120000;
+  std::vector<std::array<float, 3>> points;
+  std::vector<std::array<std::uint8_t, 3>> colors;
+  for (const std::uint8_t least : {std::uint8_t{1}, INSCRIBED_INFLATED_OBSTACLE}) {
+    points.clear(), colors.clear();
+    for (int k = 0; k < costmap.z_voxels; ++k)
+      for (int j = 0; j < costmap.height; ++j)
+        for (int i = 0; i < costmap.width; ++i) {
+          const std::uint8_t cost = costmap.voxel_cost(i, j, k);
+          if (cost < least || cost == NO_INFORMATION) continue;
+          const auto [x, y] = costmap.map_to_world(i, j);
+          points.push_back({static_cast<float>(x), static_cast<float>(y), static_cast<float>(costmap.map_to_z(k))});
+          const auto t = static_cast<std::uint8_t>(255 * std::min<int>(cost, 252) / 252);
+          colors.push_back(cost >= LETHAL_OBSTACLE ? std::array<std::uint8_t, 3>{255, 0, 255}
+                           : cost >= INSCRIBED_INFLATED_OBSTACLE ? std::array<std::uint8_t, 3>{0, 255, 255} : std::array<std::uint8_t, 3>{t, 0, static_cast<std::uint8_t>(255 - t)});
+        }
+    if (points.size() <= kMaxVoxelPoints) break;
+  }
+  if (const std::size_t step = points.size() / kMaxVoxelPoints + 1; step > 1) {
+    std::size_t kept = 0;
+    for (std::size_t index = 0; index < points.size(); index += step, ++kept) points[kept] = points[index], colors[kept] = colors[index];
+    points.resize(kept), colors.resize(kept);
+  }
+  return srf_engine::make_cloud(points, colors, frame, stamp);
+}
 
 bool valid_layer(const std::string& name) {
-  return name == "static_layer" || name == "obstacle_layer" || name == "inflation_layer" ||
+  return name == "static_layer" || name == "obstacle_layer" || name == "voxel_layer" || name == "inflation_layer" ||
          name == "keepout_filter" || name == "speed_filter";
 }
 
@@ -72,6 +101,21 @@ CostmapNode::CostmapNode(srf_engine::Context& context, std::string name, std::ma
       markers_topic_(declare_parameter<std::string>("markers_topic", "map_markers", srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true})),
       speed_limit_topic_(declare_parameter<std::string>("speed_limit_topic", "speed_limit")) {
   listener_ = std::make_unique<srf_tf::TransformListener>(buffer_, *this);
+  // voxel_layer 파라미터는 구독 (latch 된 지도가 바로 rebuild 를 부른다) 보다 먼저
+  if (has_layer("voxel_layer")) {
+    const auto relayer = [this](const auto&) { rebuild(); };
+    point_cloud_sources_ = declare_parameter<std::vector<std::string>>("point_cloud_sources", {"map_surface"}, srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true});
+    min_obstacle_height_ = declare_parameter<double>("min_obstacle_height", 0.05, nullptr, relayer);  // 바닥 점은 장애물이 아니다
+    max_obstacle_height_ = declare_parameter<double>("max_obstacle_height", 2.0, nullptr, relayer);
+    z_voxels_ = declare_parameter<std::int64_t>("z_voxels", 16, [](std::int64_t value) { return value >= 0 && value <= 1024; }, relayer);
+    z_resolution_ = declare_parameter<double>("z_resolution", 0.2, [](double value) { return value > 0.0; }, relayer);
+    origin_z_ = declare_parameter<double>("origin_z", 0.0, nullptr, relayer);
+    for (const auto& source : point_cloud_sources_.value()) {
+      const auto topic = declare_parameter<std::string>(source + ".topic", source, srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true}).value();
+      cloud_subscriptions_.push_back(subscribe<srf_engine::msgs::PointCloud2>(
+          topic, [this, source](const srf_engine::msgs::PointCloud2& cloud) { on_cloud(source, cloud); }, srf_engine::QOS_SENSOR_DATA));
+    }
+  }
   // 서비스 <name>/set_publish (std_srvs/SetBool): 계획·회피는 이 costmap 을 계속 쓰므로 계산은 두고 발행만 켜고 끈다.
   // 끄면 빈 격자(0x0)를 한 번 내서 화면의 마지막 격자를 지우고 그 뒤로는 내지 않는다. 켜면 바로 현재 격자를 낸다.
   const std::string base = this->name();  // 생성자 인자 name 과 같은 이름이라 this-> 로
@@ -124,7 +168,7 @@ CostmapNode::~CostmapNode() {
 // update_frequency 를 서비스로 바꾸면 새 주기로 다시 만든다. 어떤 타이머가 있는지는 plugins · rolling_window (읽기 전용) 로 정해진다
 void CostmapNode::start_timers() {
   const double period = 1.0 / update_frequency_.value();
-  if (rolling_window_.value() || has_layer("obstacle_layer")) {
+  if (rolling_window_.value() || has_layer("obstacle_layer") || has_layer("voxel_layer")) {
     update_timer_.cancel();
     update_timer_ = create_timer(period, [this] { rebuild(); });
   }
@@ -187,6 +231,35 @@ std::optional<srf_engine::msgs::Pose2D> CostmapNode::get_robot_pose() const {
   } catch (const srf_tf::TransformException&) {
     return std::nullopt;
   }
+}
+
+std::optional<double> CostmapNode::get_robot_z() const {
+  try {
+    return buffer_.lookup_transform(global_frame_.value(), robot_base_frame_.value()).transform.translation.z;
+  } catch (const srf_tf::TransformException&) {
+    return std::nullopt;
+  }
+}
+
+void CostmapNode::on_cloud(const std::string& source, const srf_engine::msgs::PointCloud2& cloud) {
+  std::vector<std::array<float, 3>> points;
+  std::vector<std::array<std::uint8_t, 3>> colors;
+  if (!srf_engine::read_cloud(cloud, points, colors)) {
+    return;
+  }
+  if (!cloud.header.frame_id.empty() && cloud.header.frame_id != global_frame_.value()) {
+    try {
+      const auto transform = buffer_.lookup_transform(global_frame_.value(), cloud.header.frame_id).transform;
+      for (auto& p : points) {
+        const auto q = srf_engine::math::apply(transform, srf_engine::msgs::Point{p[0], p[1], p[2]});
+        p = {static_cast<float>(q.x), static_cast<float>(q.y), static_cast<float>(q.z)};
+      }
+    } catch (const srf_tf::TransformException&) {
+      return;  // 아직 TF 가 없다
+    }
+  }
+  std::lock_guard<std::mutex> lock(mutex_);
+  clouds_[source] = std::make_shared<const std::vector<std::array<float, 3>>>(std::move(points));
 }
 
 void CostmapNode::on_map(const srf_engine::msgs::OccupancyGrid& map) {
@@ -269,6 +342,7 @@ void CostmapNode::rebuild() {
   srf_engine::msgs::OccupancyGrid map_copy;
   bool has_map = false;
   std::set<std::pair<int, int>> obstacles;
+  std::map<std::string, std::shared_ptr<const std::vector<std::array<float, 3>>>> clouds;
   {
     std::lock_guard<std::mutex> lock(mutex_);
     if (map_) {
@@ -276,6 +350,7 @@ void CostmapNode::rebuild() {
       has_map = true;
     }
     obstacles = obstacles_;
+    clouds = clouds_;
   }
   std::shared_ptr<Costmap> costmap;
   if (rolling_window_.value()) {
@@ -322,6 +397,37 @@ void CostmapNode::rebuild() {
       }
     }
   }
+  if (has_layer("voxel_layer")) {
+    if (z_voxels_.value() > 0) {
+      costmap->enable_voxels(static_cast<int>(z_voxels_.value()), z_resolution_.value(), origin_z_.value());
+      const std::size_t cells = costmap->costs.size();
+      for (std::size_t index = 0; index < cells; ++index) {  // 2D 지도는 높이를 모른다: 모르는 칸만 모든 층에
+        if (costmap->costs[index] == NO_INFORMATION) {
+          for (int k = 0; k < costmap->z_voxels; ++k) {
+            costmap->voxels[static_cast<std::size_t>(k) * cells + index] = NO_INFORMATION;
+          }
+        }
+      }
+    }
+    const double low = min_obstacle_height_.value();
+    const double high = max_obstacle_height_.value();
+    for (const auto& [source, points] : clouds) {
+      (void)source;
+      for (const auto& p : *points) {
+        if (p[2] < low || p[2] > high) {
+          continue;
+        }
+        const auto cell = costmap->world_to_map(p[0], p[1]);
+        if (!cell) {
+          continue;
+        }
+        costmap->set_cost(cell->first, cell->second, LETHAL_OBSTACLE);
+        if (const auto k = costmap->z_to_map(p[2]); k && costmap->has_voxels()) {
+          costmap->set_voxel_cost(cell->first, cell->second, *k, LETHAL_OBSTACLE);
+        }
+      }
+    }
+  }
   std::optional<srf_engine::msgs::MapMarkers> markers;
   {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -334,6 +440,7 @@ void CostmapNode::rebuild() {
   if (has_layer("inflation_layer")) {
     // Nav2 와 같이 inscribed 반경 안은 INSCRIBED, 그 밖은 지수로 줄어든다 (footprint 가 없으면 robot_radius)
     costmap->inflate(get_inscribed_radius(), inflation_radius_.value(), cost_scaling_factor_.value());
+    costmap->inflate_voxels(get_inscribed_radius(), inflation_radius_.value(), cost_scaling_factor_.value());
   }
 
   {
@@ -396,6 +503,9 @@ void CostmapNode::apply_keepout(Costmap& costmap, const srf_engine::msgs::MapMar
       for (double x = min_x + r / 2; x <= max_x; x += r) {
         if (const auto cell = costmap.world_to_map(x, y); cell && inside(*polygon, x, y)) {
           costmap.set_cost(cell->first, cell->second, LETHAL_OBSTACLE);
+          for (int k = 0; costmap.has_voxels() && k < costmap.z_voxels; ++k) {  // keepout 은 모든 높이
+            costmap.set_voxel_cost(cell->first, cell->second, k, LETHAL_OBSTACLE);
+          }
         }
       }
     }
@@ -439,6 +549,7 @@ void CostmapNode::publish_costmap() {
     message.header = srf_engine::msgs::Header{now(), global_frame_.value()};
   }
   publish(name() + "/costmap", std::move(message), srf_engine::QOS_LATCHED);
+  if (current && current->has_voxels()) publish(name() + "/costmap_voxels", voxel_cloud(*current, global_frame_.value(), now()), srf_engine::QOS_LATCHED);
 }
 
 }  // namespace srf_nav

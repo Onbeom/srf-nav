@@ -14,6 +14,15 @@ void NavfnPlanner::configure(srf_engine::Node& node, const std::string& name) {
   allow_unknown_ = node.declare_parameter<bool>(name + ".allow_unknown", true);
 }
 
+std::vector<srf_engine::msgs::Point> NavfnPlanner::create_plan_3d(const Costmap& costmap, const Pose2& start, const Pose2& goal) {
+  if (!costmap.has_voxels()) {
+    return NavPlannerPlugin::create_plan_3d(costmap, start, goal);
+  }
+  // 칸 비용 50 + 0.8 * cost 를 50 으로 나눈 꼴 (2D 와 같은 비율)
+  return plan_voxels(costmap, start, goal,
+                     VoxelSearch{tolerance_.value(), allow_unknown_.value(), false, use_astar_.value(), 1.0, 0.8 * 252.0 / 50.0});
+}
+
 std::vector<std::pair<double, double>> NavfnPlanner::create_plan(const Costmap& costmap, const Pose2& start,
                                                                  const Pose2& goal) {
   const auto [start_cell, goal_cell] = endpoints(costmap, start, goal, tolerance_.value(), allow_unknown_.value());

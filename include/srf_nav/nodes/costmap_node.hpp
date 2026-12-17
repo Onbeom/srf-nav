@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <array>
 #include <atomic>
 #include <mutex>
 #include <optional>
@@ -34,6 +35,11 @@ namespace srf_nav {
 //   footprint: Nav2 와 같은 로봇 몸 다각형 "[[x, y], ...]" (robot_base_frame). 주면 robot_radius 대신 쓴다 —
 //     inscribed(가장 가까운 변) 반경으로 팽창하고, costmap()->footprint 로 controller 가 자세마다 몸 충돌을 본다.
 //     비거나 "[]" 면 예전처럼 robot_radius 원.
+//   voxel_layer 가 있으면 <name>/costmap_voxels (PointCloud2, 비용 있는 높이 칸마다 색 점 — Viz 3D 탭) 도 낸다.
+//   voxel_layer (Nav2 VoxelLayer 대응, 드론처럼 높이가 있는 로봇용): point_cloud_sources 의 PointCloud2 (map_surface · 라이다 points) 를 받아
+//     min_obstacle_height ~ max_obstacle_height 의 점을 2D 칸에 찌부려 LETHAL 로 칠하고, z_voxels > 0 이면 높이 층 (costmap()->voxels) 에도 칠한다.
+//     소스마다 한 메시지 = 그 소스의 지금 장애물 전부 (지난 메시지의 점은 버린다 — 지도에서 사라진 것은 costmap 에서도 사라진다).
+//     2D 지도 (static_layer) 는 높이를 모르니 3D 층에는 '모르는 칸' 만 옮긴다 (벽은 점 구름으로만). keepout 은 모든 층.
 class CostmapNode final : public srf_engine::Node {
  public:
   ~CostmapNode() override;
@@ -42,6 +48,8 @@ class CostmapNode final : public srf_engine::Node {
 
   [[nodiscard]] std::shared_ptr<const Costmap> costmap() const;
   [[nodiscard]] std::optional<srf_engine::msgs::Pose2D> get_robot_pose() const;
+  // 로봇 (robot_base_frame) 의 global_frame 높이. TF 가 없으면 nullopt
+  [[nodiscard]] std::optional<double> get_robot_z() const;
   [[nodiscard]] srf_tf::Buffer& buffer() { return buffer_; }
   [[nodiscard]] std::string global_frame() const { return global_frame_.value(); }
   [[nodiscard]] std::string robot_base_frame() const { return robot_base_frame_.value(); }
@@ -53,6 +61,7 @@ class CostmapNode final : public srf_engine::Node {
  private:
   void on_map(const srf_engine::msgs::OccupancyGrid& map);
   void on_scan(const std::string& source, const srf_engine::msgs::LaserScan& scan);
+  void on_cloud(const std::string& source, const srf_engine::msgs::PointCloud2& cloud);
   void apply_keepout(Costmap& costmap, const srf_engine::msgs::MapMarkers& markers);
   void update_speed_limit(const srf_engine::msgs::MapMarkers& markers);
   void rebuild();
@@ -81,6 +90,13 @@ class CostmapNode final : public srf_engine::Node {
   srf_engine::Parameter<double> raytrace_max_range_;
   srf_engine::Parameter<std::string> markers_topic_;
   srf_engine::Parameter<std::string> speed_limit_topic_;
+  // voxel_layer 가 plugins 에 있을 때만 선언한다
+  srf_engine::Parameter<std::vector<std::string>> point_cloud_sources_;
+  srf_engine::Parameter<double> min_obstacle_height_;
+  srf_engine::Parameter<double> max_obstacle_height_;
+  srf_engine::Parameter<std::int64_t> z_voxels_;
+  srf_engine::Parameter<double> z_resolution_;
+  srf_engine::Parameter<double> origin_z_;
 
   srf_tf::Buffer buffer_;
   std::unique_ptr<srf_tf::TransformListener> listener_;
@@ -91,6 +107,9 @@ class CostmapNode final : public srf_engine::Node {
   std::set<std::pair<int, int>> obstacles_;
   double last_scan_time_ = -1e18;
   std::vector<srf_engine::Subscription<srf_engine::msgs::LaserScan>> scan_subscriptions_;
+  // voxel_layer: 소스별 마지막 점 구름 (global_frame). 높이 구간은 rebuild 때 거른다 (서비스로 바꾸면 바로)
+  std::map<std::string, std::shared_ptr<const std::vector<std::array<float, 3>>>> clouds_;
+  std::vector<srf_engine::Subscription<srf_engine::msgs::PointCloud2>> cloud_subscriptions_;
   srf_engine::Subscription<srf_engine::msgs::OccupancyGrid> map_subscription_;
   srf_engine::Subscription<srf_engine::msgs::MapMarkers> markers_subscription_;
   std::optional<srf_engine::msgs::MapMarkers> markers_;

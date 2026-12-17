@@ -21,7 +21,7 @@ class QTimer;
 
 namespace srf_nav::viz {
 
-// 주행 목표 플러그인: 2D Pose Estimate, 2D Goal Pose, Multi Goal, Preview/Cancel.
+// 주행 목표 플러그인: Initialpose Estimate, 2D Goal Pose, Multi Goal, Preview/Cancel.
 // 위치는 ROS 2 표준 initialpose 토픽, 주행/미리보기/취소는 nav2 표준 액션으로 보낸다 (액션 클라이언트는 이 플러그인이 갖는다).
 class NavigationPlugin final : public QObject, public srf_viz::qt::VizPlugin {
   Q_OBJECT
@@ -44,7 +44,8 @@ class NavigationPlugin final : public QObject, public srf_viz::qt::VizPlugin {
   void remove_last_multi_goal();
   void handle_tool_pose(double x, double y, double yaw, bool from_map);
   void publish_initial_pose(double x, double y, double yaw);
-  void send_goal(double x, double y, double yaw, bool preview);
+  bool send_goal(double x, double y, double yaw, bool preview, double z = 0.0);  // z 0 = 높이 없음 (플래너가 지금 고도를 지킨다)
+  void send_draft();  // 3D 장면에 놓아 둔 목표 (SceneView::goal 의 draft) 를 single_preview_ 대로 보낸다
   void publish_multi(bool preview);
   void apply_costmap_params();
   void refresh_costmap_state();

@@ -46,6 +46,10 @@ class MPPIController final : public NavControllerPlugin {
   srf_engine::Parameter<std::int64_t> path_follow_offset_;
   srf_engine::Parameter<std::int64_t> path_angle_offset_;
   srf_engine::Parameter<double> max_angle_to_furthest_;
+  // nav2 MPPI 와 같은 이름: motion_model "DiffDrive" (기본) | "Omni" (옆 속도 vy 도 잡음을 섞어 고른다 — 드론 · 메카넘)
+  srf_engine::Parameter<std::string> motion_model_;
+  srf_engine::Parameter<double> vy_std_;
+  srf_engine::Parameter<double> vy_max_;
   std::mt19937 rng_;
   std::vector<Velocity> control_;
 };

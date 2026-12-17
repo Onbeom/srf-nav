@@ -1,4 +1,4 @@
-// Wire codecs of the nav2 types: the navigate / compute-path actions and the map_server / map_catalog services.
+// Wire codecs of the nav2 types: the navigate / compute-path actions (the map services are in srf-map).
 // Byte layout and names are those the codecs had in srf-engine, so peers on either side of the move still talk.
 
 #include "srf_nav/codecs.hpp"
@@ -9,7 +9,7 @@
 #include <vector>
 
 #include "srf_nav/msgs.hpp"
-#include "srf_nav/map_srv.hpp"
+#include "srf_map/codecs.hpp"
 #include "srf_engine/net/rpc.hpp"
 #include "srf_engine/net/rpc_codec.hpp"
 
@@ -329,78 +329,13 @@ void register_action_codecs() {
   srf_engine::net::register_action_codec(std::move(navigate_through_poses));
 }
 
-void register_map_service_codecs() {
-  srf_engine::net::register_rpc_codec<srf_nav::LoadMapRequest>(
-      "nav2_msgs/srv/LoadMap_Request",
-      [](srf_engine::net::RpcWriter& w, const srf_nav::LoadMapRequest& value) { w.str(value.map_url); },
-      [](srf_engine::net::RpcReader& r, srf_nav::LoadMapRequest& value) {
-        value.map_url = r.str();
-        return true;
-      });
-  srf_engine::net::register_rpc_codec<srf_nav::LoadMapResponse>(
-      "nav2_msgs/srv/LoadMap_Response",
-      [](srf_engine::net::RpcWriter& w, const srf_nav::LoadMapResponse& value) {
-        w.u8(static_cast<std::uint8_t>(value.result));
-      },
-      [](srf_engine::net::RpcReader& r, srf_nav::LoadMapResponse& value) {
-        value.result = r.u8();
-        return true;
-      });
-  srf_engine::net::register_rpc_codec<srf_nav::SaveMapRequest>(
-      "nav2_msgs/srv/SaveMap_Request",
-      [](srf_engine::net::RpcWriter& w, const srf_nav::SaveMapRequest& value) {
-        w.str(value.map_topic);
-        w.str(value.map_url);
-        w.str(value.image_format);
-        w.str(value.map_mode);
-        w.f64(value.free_thresh);
-        w.f64(value.occupied_thresh);
-      },
-      [](srf_engine::net::RpcReader& r, srf_nav::SaveMapRequest& value) {
-        value.map_topic = r.str();
-        value.map_url = r.str();
-        value.image_format = r.str();
-        value.map_mode = r.str();
-        value.free_thresh = r.f64();
-        value.occupied_thresh = r.f64();
-        return true;
-      });
-  srf_engine::net::register_rpc_codec<srf_nav::SaveMapResponse>(
-      "nav2_msgs/srv/SaveMap_Response",
-      [](srf_engine::net::RpcWriter& w, const srf_nav::SaveMapResponse& value) {
-        w.u8(value.result ? 1U : 0U);
-      },
-      [](srf_engine::net::RpcReader& r, srf_nav::SaveMapResponse& value) {
-        value.result = r.u8() != 0;
-        return true;
-      });
-  srf_engine::net::register_rpc_codec<srf_nav::DeleteMapRequest>(
-      "nav2_msgs/srv/DeleteMap_Request",
-      [](srf_engine::net::RpcWriter& w, const srf_nav::DeleteMapRequest& value) { w.str(value.map_url); },
-      [](srf_engine::net::RpcReader& r, srf_nav::DeleteMapRequest& value) {
-        value.map_url = r.str();
-        return true;
-      });
-  srf_engine::net::register_rpc_codec<srf_nav::DeleteMapResponse>(
-      "nav2_msgs/srv/DeleteMap_Response",
-      [](srf_engine::net::RpcWriter& w, const srf_nav::DeleteMapResponse& value) {
-        w.u8(value.result ? 1U : 0U);
-        w.str(value.message);
-      },
-      [](srf_engine::net::RpcReader& r, srf_nav::DeleteMapResponse& value) {
-        value.result = r.u8() != 0;
-        value.message = r.str();
-        return true;
-      });
-}
-
 }  // namespace
 
 void register_codecs() {
   static std::once_flag once;
   std::call_once(once, [] {
     register_action_codecs();
-    register_map_service_codecs();
+    srf_map::register_codecs();  // the map services moved to srf-map; nav viewers and clients still get them here
   });
 }
 

@@ -17,6 +17,14 @@ void ThetaStarPlanner::configure(srf_engine::Node& node, const std::string& name
   tolerance_ = node.declare_parameter<double>(name + ".tolerance", 0.5, [](double value) { return value >= 0.0; });
 }
 
+std::vector<srf_engine::msgs::Point> ThetaStarPlanner::create_plan_3d(const Costmap& costmap, const Pose2& start, const Pose2& goal) {
+  if (!costmap.has_voxels()) {
+    return NavPlannerPlugin::create_plan_3d(costmap, start, goal);
+  }
+  return plan_voxels(costmap, start, goal,
+                     VoxelSearch{tolerance_.value(), allow_unknown_.value(), true, true, w_euc_cost_.value(), w_traversal_cost_.value()});
+}
+
 std::vector<std::pair<double, double>> ThetaStarPlanner::create_plan(const Costmap& costmap, const Pose2& start,
                                                                      const Pose2& goal) {
   const auto [start_cell, goal_cell] = endpoints(costmap, start, goal, tolerance_.value(), allow_unknown_.value());

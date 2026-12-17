@@ -76,7 +76,8 @@ class CollisionMonitorNode final : public srf_engine::Node {
   void on_cmd_vel(const srf_engine::msgs::Twist& twist);
   void on_teleop(const srf_engine::msgs::Twist& twist);
   void on_enabled(bool enabled);
-  [[nodiscard]] std::pair<double, double> check(double linear, double angular);
+  // heading: 움직이는 방향 (몸 x 축에서, 옆으로도 가는 holonomic 명령). 0 이 아니면 관측 점을 그만큼 돌려 그 방향을 '앞' 으로 본다
+  [[nodiscard]] std::pair<double, double> check(double linear, double angular, double heading = 0.0);
   void publish_status();
 
   srf_engine::Parameter<std::string> base_frame_id_;

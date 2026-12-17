@@ -21,7 +21,11 @@ std::vector<Pose2> rollout(const Pose2& pose, const std::vector<Velocity>& contr
     yaw += command.angular * dt;
     x += command.linear * std::cos(yaw) * dt;
     y += command.linear * std::sin(yaw) * dt;
-    points.push_back(Pose2{x, y, yaw});
+    if (command.linear_y != 0.0) {  // Omni: 몸 y 축으로
+      x -= command.linear_y * std::sin(yaw) * dt;
+      y += command.linear_y * std::cos(yaw) * dt;
+    }
+    points.push_back(Pose2{x, y, yaw, pose.z});
   }
   return points;
 }
@@ -38,12 +42,14 @@ std::vector<Velocity> smooth(const std::vector<Velocity>& controls, std::int64_t
     const std::size_t hi = std::min(controls.size(), i + half + 1);
     double linear = 0.0;
     double angular = 0.0;
+    double lateral = 0.0;
     for (std::size_t k = lo; k < hi; ++k) {
       linear += controls[k].linear;
       angular += controls[k].angular;
+      lateral += controls[k].linear_y;
     }
     const double n = static_cast<double>(hi - lo);
-    result.push_back(Velocity{linear / n, angular / n});
+    result.push_back(Velocity{linear / n, angular / n, lateral / n});
   }
   return result;
 }
@@ -95,6 +101,10 @@ void MPPIController::configure(srf_engine::Node& node, const std::string& name) 
   max_angle_to_furthest_ =
       node.declare_parameter<double>(name + ".PathAngleCritic.max_angle_to_furthest", 0.785,
                                      positive);
+  motion_model_ = node.declare_parameter<std::string>(name + ".motion_model", "DiffDrive",
+                                                     [](const std::string& value) { return value == "DiffDrive" || value == "Omni"; });
+  vy_std_ = node.declare_parameter<double>(name + ".vy_std", 0.2, positive);
+  vy_max_ = node.declare_parameter<double>(name + ".vy_max", 0.5, positive);
   rng_.seed(static_cast<std::mt19937::result_type>(seed_.value()));
 }
 
@@ -107,7 +117,7 @@ double MPPIController::score(const std::vector<Pose2>& trajectory,
   double result = 0.0;
   double cost_sum = 0.0;
   for (const auto& point : trajectory) {
-    const double cost = costmap.cost_at(point.x, point.y);
+    const double cost = costmap.cost_at(point.x, point.y, point.z);
     if (in_collision(costmap, point, pose)) {
       return kCollisionCost;
     }
@@ -164,9 +174,11 @@ Velocity MPPIController::compute_velocity_commands(const Pose2& pose, const Velo
   (void)dt;
   const std::size_t steps = static_cast<std::size_t>(time_steps_.value());
   const double model_dt = model_dt_.value();
-  if (control_.size() != steps) {
-    control_.assign(steps, velocity);
+  const bool omni = motion_model_.value() == "Omni";
+  if (control_.size() != steps) {  // DiffDrive 는 옆 · 위아래 속도를 0 으로 시작한다
+    control_.assign(steps, Velocity{velocity.linear, velocity.angular, omni ? velocity.linear_y : 0.0});
   }
+  const double vy_max = vy_max_.value();
   const double vx_min = vx_min_.value();
   const double vx_max = vx_max_.value();
   const double wz_max = wz_max_.value();
@@ -199,6 +211,7 @@ Velocity MPPIController::compute_velocity_commands(const Pose2& pose, const Velo
   candidates.reserve(static_cast<std::size_t>(batch_size_.value()));
   std::normal_distribution<double> linear_noise(0.0, vx_std_.value());
   std::normal_distribution<double> angular_noise(0.0, wz_std_.value());
+  std::normal_distribution<double> lateral_noise(0.0, vy_std_.value());
   for (std::int64_t k = 0; k < batch_size_.value(); ++k) {
     std::vector<Velocity> noisy;
     if (k == 0) {
@@ -206,10 +219,12 @@ Velocity MPPIController::compute_velocity_commands(const Pose2& pose, const Velo
     } else {
       const double dv = linear_noise(rng_);
       const double dw = angular_noise(rng_);
+      const double dvy = omni ? lateral_noise(rng_) : 0.0;  // DiffDrive 는 rng 를 더 뽑지 않는다 (예전과 같은 잡음)
       noisy.reserve(control_.size());
       for (const auto& command : control_) {
         noisy.push_back(Velocity{std::min(vx_max, std::max(vx_min, command.linear + dv)),
-                                 std::min(wz_max, std::max(-wz_max, command.angular + dw))});
+                                 std::min(wz_max, std::max(-wz_max, command.angular + dw)),
+                                 omni ? std::min(vy_max, std::max(-vy_max, command.linear_y + dvy)) : 0.0});
       }
     }
     std::vector<Pose2> trajectory = rollout(pose, noisy, model_dt);
@@ -242,11 +257,13 @@ Velocity MPPIController::compute_velocity_commands(const Pose2& pose, const Velo
   for (std::size_t step = 0; step < steps; ++step) {
     double linear = 0.0;
     double angular = 0.0;
+    double lateral = 0.0;
     for (std::size_t index = 0; index < candidates.size(); ++index) {
       linear += weights[index] * candidates[index].controls[step].linear;
       angular += weights[index] * candidates[index].controls[step].angular;
+      lateral += weights[index] * candidates[index].controls[step].linear_y;
     }
-    averaged.push_back(Velocity{linear / total, angular / total});
+    averaged.push_back(Velocity{linear / total, angular / total, lateral / total});
   }
   control_ = smooth(averaged, smoothing_window_.value());
   local_plan_ = rollout(pose, control_, model_dt);

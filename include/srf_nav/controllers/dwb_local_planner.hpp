@@ -36,6 +36,12 @@ class DWBLocalPlanner final : public NavControllerPlugin {
   srf_engine::Parameter<double> goal_dist_scale_;
   srf_engine::Parameter<double> path_align_forward_;
   srf_engine::Parameter<double> goal_align_forward_;
+  // holonomic (드론 · 메카넘, nav2 DWB 와 같은 이름): max_vel_y > min_vel_y 면 옆 속도도 표본으로 고른다. 기본 0 · 0 = 차동 구동
+  srf_engine::Parameter<double> min_vel_y_;
+  srf_engine::Parameter<double> max_vel_y_;
+  srf_engine::Parameter<double> acc_lim_y_;
+  srf_engine::Parameter<double> decel_lim_y_;
+  srf_engine::Parameter<std::int64_t> vy_samples_;
 };
 
 }  // namespace srf_nav

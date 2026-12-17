@@ -20,8 +20,10 @@
 namespace srf_nav {
 
 struct Velocity {
-  double linear = 0.0;
-  double angular = 0.0;
+  double linear = 0.0;    // 앞 (linear.x)
+  double angular = 0.0;   // yaw (angular.z)
+  double linear_y = 0.0;  // 옆 (holonomic · 드론). 차동 구동 · 기본 설정은 0
+  double linear_z = 0.0;  // 위아래 (드론). controller_server 가 경로 높이로 채운다 (max_vel_z)
 };
 
 class ControllerError : public std::runtime_error {
@@ -63,11 +65,13 @@ inline bool blocked(const Costmap& costmap, double x, double y) {
 // 자취의 한 자세 point 에서 부딪히나 (nav2 controller 들의 inCollision 흉내). start = 지금 로봇 자세.
 //   footprint 가 있으면 그 자세(yaw 포함)의 몸 다각형 테두리 칸이 LETHAL 이상이면 충돌 — 제자리 회전도 돌린 yaw 로 본다.
 //   없으면 (robot_radius) 중심 칸이 INSCRIBED 이상이면 충돌, 다만 지금 자리에서 0.1 m 안은 보지 않는다 (예전 그대로).
+//   costmap 에 높이 층 (voxels) 이 있으면 point.z 높이의 층에서 본다 (드론). 없으면 2D 그대로.
 inline bool in_collision(const Costmap& costmap, const Pose2& point, const Pose2& start) {
   if (!costmap.footprint.empty()) {
-    return costmap.footprint_cost(point.x, point.y, point.yaw) >= LETHAL_OBSTACLE;
+    return costmap.footprint_cost(point.x, point.y, point.yaw, point.z) >= LETHAL_OBSTACLE;
   }
-  return std::hypot(point.x - start.x, point.y - start.y) > 0.1 && blocked(costmap, point.x, point.y);
+  return std::hypot(point.x - start.x, point.y - start.y) > 0.1 &&
+         costmap.cost_at(point.x, point.y, point.z) >= INSCRIBED_INFLATED_OBSTACLE;
 }
 
 inline double distance_to_path(double x, double y, const std::vector<Pose2>& path) {
@@ -78,8 +82,9 @@ inline double distance_to_path(double x, double y, const std::vector<Pose2>& pat
   return best;
 }
 
+// lateral: 옆 속도 (holonomic, 몸 y 축). 높이는 pose.z 그대로 (위아래는 controller_server 가 따로 낸다).
 inline std::vector<Pose2> simulate(const Pose2& pose, double linear, double angular, double seconds,
-                                   double step) {
+                                   double step, double lateral = 0.0) {
   std::vector<Pose2> points;
   const int count = std::max(1, static_cast<int>(std::lround(seconds / step)));
   double x = pose.x;
@@ -88,8 +93,12 @@ inline std::vector<Pose2> simulate(const Pose2& pose, double linear, double angu
   for (int index = 0; index < count; ++index) {
     x += linear * std::cos(yaw) * step;
     y += linear * std::sin(yaw) * step;
+    if (lateral != 0.0) {
+      x -= lateral * std::sin(yaw) * step;
+      y += lateral * std::cos(yaw) * step;
+    }
     yaw += angular * step;
-    points.push_back(Pose2{x, y, yaw});
+    points.push_back(Pose2{x, y, yaw, pose.z});
   }
   return points;
 }

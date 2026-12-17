@@ -17,7 +17,7 @@
 
 #include "srf_engine/msgs.hpp"
 #include "srf_nav/codecs.hpp"
-#include "srf_nav/map_srv.hpp"
+#include "srf_map/map_srv.hpp"
 #include "srf_engine/qos.hpp"
 #include "srf_viz/qt/viz_model.hpp"
 #include "srf_viz/qt/viz_window.hpp"
@@ -90,10 +90,10 @@ void SlamPlugin::initialize(VizHost& host) {
       return;
     }
     try {
-      const auto response = host_->model().node().call_service<LoadMapRequest,
-                                                               LoadMapResponse>(
-          "map_catalog/load_map", LoadMapRequest{name.toStdString()});
-      if (response.result != LoadMapResponse::RESULT_SUCCESS) {
+      const auto response = host_->model().node().call_service<srf_map::LoadMapRequest,
+                                                               srf_map::LoadMapResponse>(
+          "map_catalog/load_map", srf_map::LoadMapRequest{name.toStdString()});
+      if (response.result != srf_map::LoadMapResponse::RESULT_SUCCESS) {
         status_label_->setText(QString("load 실패: %1 (%2)").arg(name).arg(response.result));
         return;
       }
@@ -114,10 +114,10 @@ void SlamPlugin::initialize(VizHost& host) {
     }
     const std::string name = map_name_->text().trimmed().toStdString();
     try {
-      SaveMapRequest request;
+      srf_map::SaveMapRequest request;
       request.map_url = name;
-      const auto response = host_->model().node().call_service<SaveMapRequest,
-                                                               SaveMapResponse>(
+      const auto response = host_->model().node().call_service<srf_map::SaveMapRequest,
+                                                               srf_map::SaveMapResponse>(
           "map_catalog/save_map", request);
       status_label_->setText(response.result
                                  ? QString("saved %1").arg(QString::fromStdString(name))
@@ -171,9 +171,9 @@ void SlamPlugin::initialize(VizHost& host) {
       return;
     }
     try {
-      const auto response = host_->model().node().call_service<DeleteMapRequest,
-                                                               DeleteMapResponse>(
-          "map_catalog/delete_map", DeleteMapRequest{name.toStdString()});
+      const auto response = host_->model().node().call_service<srf_map::DeleteMapRequest,
+                                                               srf_map::DeleteMapResponse>(
+          "map_catalog/delete_map", srf_map::DeleteMapRequest{name.toStdString()});
       status_label_->setText(response.result
                                  ? QString("deleted %1").arg(name)
                                  : QString("delete 실패: %1").arg(QString::fromStdString(response.message)));

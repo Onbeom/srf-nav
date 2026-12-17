@@ -26,6 +26,7 @@ PlannerServerNode::PlannerServerNode(srf_engine::Context& context, CostmapNode& 
           "planner_plugins", {"GridBased"}, srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true},
           [](const std::vector<std::string>& values) { return !values.empty(); })),
       plan_topic_(declare_parameter<std::string>("plan_topic", "plan")),
+      keep_altitude_(declare_parameter<bool>("keep_altitude", false)),
       buffer_() {
   register_codecs();  // so remote peers can send these goals / calls
   listener_ = std::make_unique<srf_tf::TransformListener>(buffer_, *this);
@@ -80,7 +81,7 @@ std::vector<std::string> PlannerServerNode::planner_ids() const {
 std::optional<Pose2> PlannerServerNode::pose_in_frame(const srf_engine::msgs::PoseStamped& pose, const std::string& frame) const {
   const double yaw = yaw_of(pose.pose.orientation);
   if (pose.header.frame_id.empty() || pose.header.frame_id == frame) {
-    return Pose2{pose.pose.position.x, pose.pose.position.y, yaw};
+    return Pose2{pose.pose.position.x, pose.pose.position.y, yaw, pose.pose.position.z};
   }
   try {
     const srf_engine::msgs::TransformStamped transform = buffer_.lookup_transform(frame, pose.header.frame_id);
@@ -89,7 +90,7 @@ std::optional<Pose2> PlannerServerNode::pose_in_frame(const srf_engine::msgs::Po
     const double s = std::sin(offset);
     return Pose2{transform.transform.translation.x + c * pose.pose.position.x - s * pose.pose.position.y,
                  transform.transform.translation.y + s * pose.pose.position.x + c * pose.pose.position.y,
-                 offset + yaw};
+                 offset + yaw, transform.transform.translation.z + pose.pose.position.z};
   } catch (const srf_tf::TransformException&) {
     return std::nullopt;
   }
@@ -130,33 +131,41 @@ srf_nav::ComputePathToPoseResult PlannerServerNode::plan_path(
       result.error_msg = "로봇 위치 TF가 없다";
       return result;
     }
-    start = Pose2{pose->x, pose->y, pose->theta};
+    start = Pose2{pose->x, pose->y, pose->theta, costmap_.get_robot_z().value_or(0.0)};
   }
-  const auto target = pose_in_frame(goal.goal, frame);
+  auto target = pose_in_frame(goal.goal, frame);
   if (!target) {
     result.error_code = srf_nav::ComputePathToPoseResult::TF_ERROR;
     result.error_msg = "목표 좌표계 변환 실패";
     return result;
   }
+  // shortcut: 높이 0 을 "높이 없음" 으로 읽는다 (바닥 z 0 으로는 못 보낸다), 착륙 목표가 필요해지면 목표에 높이 유무를 따로 싣는다
+  if (keep_altitude_.value() && target->z == 0.0) target->z = start.z;  // 드론에 2D 목표 (z 0): 바닥으로 내려가지 않고 지금 높이로 간다
   try {
-    std::vector<std::pair<double, double>> points = planner_it->second->create_plan(*costmap, start, *target);
+    // 높이까지 (드론): 높이 층 costmap 이면 3D 로 찾고, 아니면 2D 경로에 시작 → 목표 높이를 잇는다 (지상 로봇은 모두 0)
+    std::vector<srf_engine::msgs::Point> points = planner_it->second->create_plan_3d(*costmap, start, *target);
     if (points.empty()) {
-      points.emplace_back(target->x, target->y);
+      points.push_back(srf_engine::msgs::Point{target->x, target->y, target->z});
     }
-    points.back() = {target->x, target->y};
+    points.back() = {target->x, target->y, target->z};
     const double stamp = now();
     srf_engine::msgs::Path path;
     path.header.stamp = stamp;
     path.header.frame_id = frame;
     path.poses.reserve(points.size());
+    double previous_yaw = start.yaw;
     for (std::size_t index = 0; index < points.size(); ++index) {
-      const double yaw = index + 1 < points.size()
-                             ? std::atan2(points[index + 1].second - points[index].second,
-                                          points[index + 1].first - points[index].first)
-                             : target->yaw;
+      double yaw = target->yaw;
+      if (index + 1 < points.size()) {
+        const double dx = points[index + 1].x - points[index].x;
+        const double dy = points[index + 1].y - points[index].y;
+        // 제자리에서 오르내리는 마디 (3D) 는 앞 방향을 그대로 둔다
+        yaw = dx == 0.0 && dy == 0.0 && points[index + 1].z != points[index].z ? previous_yaw : std::atan2(dy, dx);
+      }
+      previous_yaw = yaw;
       srf_engine::msgs::PoseStamped pose;
       pose.header = path.header;
-      pose.pose.position = {points[index].first, points[index].second, 0.0};
+      pose.pose.position = points[index];
       pose.pose.orientation = srf_engine::math::from_yaw(yaw);
       path.poses.push_back(std::move(pose));
     }

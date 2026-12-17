@@ -9,11 +9,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- The map nodes moved to [srf-map](https://github.com/dooboostore-robotics/srf-map): `srf_nav::MapServerNode` · `MapSaverNode` · `MapCatalogNode` → `srf_map::…` (`srf_map/nodes/map_*_node.hpp`), `srf_nav/map_srv.hpp` → `srf_map/map_srv.hpp` (`srf_map::LoadMapRequest`, …), their codecs → `srf_map::register_codecs()` (still called by `srf_nav::register_codecs()`). Node names, services, wire names and parameters are unchanged. The costmap stays here.
 - Node classes and their files end in `Node`: `BtNavigator`, `Navigator`, `PlannerServer`, `ControllerServer`, `BehaviorServer`, `VelocitySmoother`, `CollisionMonitor`, `MapServer`, `MapSaver`, `MapCatalog`, `FrontierExplorer` → `…Node` (`nodes/map_server.hpp` → `nodes/map_server_node.hpp`, …); `nodes/costmap.hpp` → `nodes/costmap_node.hpp`. Node names, topics, services and parameters are unchanged.
 - Web `navigation` plugin now draws the costmaps, plan, local plan, goal and waypoints and handles goal / 2D Pose / waypoint map clicks (moved from the srf-viz core); the web plugins relay the nav and map topics they read.
 
 ### Added
 
+- 3D navigation for robots with altitude (drones), all opt-in — ground robots behave exactly as before by default:
+  costmap `voxel_layer` (PointCloud2 sources such as `map_surface`, `min_obstacle_height` / `max_obstacle_height` band projected to 2D, `z_voxels` / `z_resolution` / `origin_z` height layers in `Costmap::voxels`; each message replaces that source's obstacles);
+  Navfn · Smac 2D · Theta\* search the height layers in 3D (`create_plan_3d`), other planners get a start → goal altitude ramp; planner server keeps start / goal `z` (`keep_altitude`: a 2D goal is flown at the robot's current height);
+  controllers check collisions at their own altitude; controller server follows path `z` with `linear.z` (`max_vel_z`, `altitude_gain`, `altitude_lookahead_dist`, `general_goal_checker.z_goal_tolerance`);
+  holonomic `linear.y` in DWB (`min_vel_y` / `max_vel_y` / `acc_lim_y` / `decel_lim_y` / `vy_samples`) and MPPI (`motion_model: Omni`, `vy_std`, `vy_max`);
+  velocity smoother passes `linear.y` / `linear.z` (`max_linear_speed_y|z`, `max_linear_accel_y|z`); collision monitor checks strafes in their direction and passes `linear.z`.
 - Navigation split out of [srf-engine](https://github.com/dooboostore-robotics/srf-engine) as its own repository (`srf_nav`, CMake target `srf::nav`), with its history. Header paths are unchanged (`srf/nav/...`, `srf/nav/navigator.hpp`, `srf/nav/velocity_smoother.hpp`, `srf/nav/collision_monitor.hpp`).
 - Nav2-style stack: `BtNavigator`, `PlannerServer`, `ControllerServer`, `BehaviorServer`, `CostmapNode` (static, obstacle, inflation layers; keepout and speed filters).
 - Global planner plugins (Navfn, Theta\*, Smac 2D, Smac Hybrid) and local controller plugins (Regulated Pure Pursuit, DWB, MPPI, Rotation Shim).

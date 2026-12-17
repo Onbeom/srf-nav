@@ -18,9 +18,6 @@ It uses the same action names, messages and plugin names as ROS 2 Nav2. Everythi
 | `srf_nav::NavigatorNode` | `navigator` | Lightweight navigation in one node: A\* on `map` to `goal_pose` / `goal_poses`, then path following | [navigator.md](docs/navigator.md) |
 | `srf_nav::VelocitySmootherNode` | `velocity_smoother` | Limits velocity commands to max speed and acceleration; ramps to zero when input stops | [velocity_smoother.md](docs/velocity_smoother.md) |
 | `srf_nav::CollisionMonitorNode` | `collision_monitor` | Last safety stage: stops, slows or limits the command when lidar points enter zones around the robot | [collision_monitor.md](docs/collision_monitor.md) |
-| `srf_nav::MapServerNode` | `map_server` | Serves a yaml + PGM map on the latched `map` topic; `load_map` / `unload_map` services (nav2_map_server) | [map_server.md](docs/map_server.md) |
-| `srf_nav::MapSaverNode` | `map_saver` | Saves the `map` topic as yaml + PGM via `save_map` | [map_saver.md](docs/map_saver.md) |
-| `srf_nav::MapCatalogNode` | `map_catalog` | Maps by name: load / save / delete / unload, SLAM mode switch, start marker, persists and restores the last map and pose | [map_catalog.md](docs/map_catalog.md) |
 | `srf_nav::FrontierExplorerNode` | `explore` | `explore` action: sends `navigate_to_pose` goals to frontiers until the map is complete | [frontier_explorer.md](docs/frontier_explorer.md) |
 
 Planners and controllers are plugins (`NavPlannerPlugin`, `NavControllerPlugin`) registered by name; you can add your own ([planners.md › Writing your own](docs/nav2/planners.md#writing-your-own), [controllers.md](docs/nav2/controllers.md)).
@@ -43,7 +40,6 @@ All names are global (no node-name prefix; one nav2 stack per `Context`).
 | `goal_pose` · `goal_poses` → `cmd_vel_nav` | topics | navigator | `geometry_msgs/PoseStamped` · `nav_msgs/Path` → `geometry_msgs/Twist` |
 | `cmd_vel_mux` → `cmd_vel_smoothed` | topics | velocity_smoother | `geometry_msgs/Twist` |
 | `cmd_vel_mux` + `scan` → `cmd_vel`, `collision_status` | topics | collision_monitor | `geometry_msgs/Twist`, `sensor_msgs/LaserScan` → `geometry_msgs/Twist`, `std_msgs/String` |
-| `map_server/load_map` · `map_catalog/load_map` · `save_map` · `delete_map` | services | map_server, map_saver, map_catalog | `nav2_msgs/LoadMap` · `SaveMap` · `DeleteMap` (`srf_nav/map_srv.hpp`) |
 | `explore` | action | frontier_explorer | `std_msgs/String` goal / result |
 
 ### Across processes: the wire codecs
@@ -181,7 +177,7 @@ Panels for the [srf-viz](https://github.com/dooboostore-robotics/srf-viz) viewer
 | Qt | `srf_nav::viz_qt` (`viz/qt/srf_nav_qt_plugins.hpp`) | `srf_nav::viz::register_qt_plugins(registry, options.plugins);` | `slam` (dock "SLAM / Map"), `navigation` (dock "Navigation") |
 | Web | `srf_nav::viz_web` (`viz/web/srf_nav_web_plugins.hpp`) | `srf_nav::viz::register_web_plugins(registry, {"slam", "navigation", "mapeditor"});` | `slam`, `navigation`, `mapeditor` |
 
-In the web viewer `navigation` also draws the global / local costmap, plan, local plan, the sent goal and the waypoints on the 2D and 3D views, and owns map clicks (goal, 2D Pose, waypoints: `host.addMapTool`). The plugins relay what they read (costmaps, `plan`, `local_plan`, `goal_status`, `slam_status`, `map`, `map_list`, `map_name`, `map_status`, `collision_status`).
+In the web viewer `navigation` also draws the global / local costmap, plan, local plan, the sent goal and the waypoints on the 2D and 3D views, and owns map clicks (goal, Initialpose Estimate, waypoints: `host.addMapTool`). The plugins relay what they read (costmaps, `plan`, `local_plan`, `goal_status`, `slam_status`, `map`, `map_list`, `map_name`, `map_status`, `collision_status`).
 
 The web plugins are `srf_viz::web::VizWebPlugin`s: `configure()` adds this repo's `viz/web/www` (`plugins/slam.js`, `navigation.js`, `mapeditor.js`) to the gateway's static folders and attaches the gateway RPCs their panels call — `nav/navigate_to_pose`, `nav/compute_path_to_pose`, `nav/navigate_through_poses`, `nav/compute_path_through_poses`, `nav/cancel` (navigation) and `map/load`, `map/save`, `map/delete`, `map/unload`, `map/slam_mode`, `map/image`, `map/image_put` (slam, mapeditor). The names and parameters are the ones srf-viz's core used to serve, so the core viewer's click-to-go and cancel (`www/app.js`) keep working once `navigation` is registered.
 
@@ -197,16 +193,16 @@ This repo's own `CMakeLists.txt` also ends with `add_subdirectory(viz)`. Example
 ## Layout
 
 ```
-include/srf_nav/   msgs.hpp · map_srv.hpp · codecs.hpp · bt_navigator · planner_server · controller_server · behavior_server
-                   navigator · velocity_smoother · collision_monitor · map_server · map_saver · map_catalog
+include/srf_nav/   msgs.hpp · codecs.hpp · bt_navigator · planner_server · controller_server · behavior_server
+                   navigator · velocity_smoother · collision_monitor
                    costmap/ · planners/ · controllers/ · explore/
 src/               implementation, mirroring include/srf_nav/
 tests/             srf_nav_tests: test_nav2 · test_nav2_concurrency · test_costmap_filters · test_nav_codecs
-                   test_map_nodes · test_map_catalog_markers · test_explore
+                   test_explore
 benchmarks/        nav2_bench.cpp (srf_nav2_bench)
 viz/               viewer plugins: qt/ web/ (+ web/www/plugins/*.js) — see "Viewer plugins"
 docs/              nav2/ (stack overview, one page per server, plugins) · navigator · velocity_smoother · collision_monitor
-                   map_server · map_saver · map_catalog · frontier_explorer
+                   frontier_explorer
 ```
 
 ## Documentation
@@ -217,7 +213,7 @@ docs/              nav2/ (stack overview, one page per server, plugins) · navig
 | [bt_navigator](docs/nav2/bt_navigator.md) · [planner_server](docs/nav2/planner_server.md) · [controller_server](docs/nav2/controller_server.md) · [behavior_server](docs/nav2/behavior_server.md) · [costmap](docs/nav2/costmap.md) | One page per node: interface, parameters, behavior, caveats |
 | [Global planners](docs/nav2/planners.md) · [Local controllers](docs/nav2/controllers.md) | Built-in plugins and writing your own |
 | [navigator](docs/navigator.md) · [velocity_smoother](docs/velocity_smoother.md) · [collision_monitor](docs/collision_monitor.md) | Standalone driving nodes |
-| [map_server](docs/map_server.md) · [map_saver](docs/map_saver.md) · [map_catalog](docs/map_catalog.md) · [frontier_explorer](docs/frontier_explorer.md) | Map nodes and exploration |
+| [frontier_explorer](docs/frontier_explorer.md) | Exploration (the map nodes `map_server` · `map_saver` · `map_catalog` moved to [srf-map](https://github.com/dooboostore-robotics/srf-map)) |
 
 ## License
 

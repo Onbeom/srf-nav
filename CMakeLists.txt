@@ -52,8 +52,8 @@ endif()
 option(SRF_NAV_BUILD_TESTS "Build srf_nav tests" ${_srf_nav_tests_default})
 
 # Nav2-style stack (costmaps, planner / controller / behavior / BT navigator servers and their plugins),
-# the standalone driving nodes (navigator, velocity_smoother, collision_monitor), the map nodes
-# (map_server, map_saver, map_catalog), frontier exploration and the wire codecs of the nav2 messages.
+# the standalone driving nodes (navigator, velocity_smoother, collision_monitor),
+# frontier exploration and the wire codecs of the nav2 messages.
 add_library(srf_nav STATIC
   src/codecs.cpp
   src/nodes/collision_monitor_node.cpp
@@ -76,9 +76,6 @@ add_library(srf_nav STATIC
   src/planners/smac_planner_2d.cpp
   src/planners/smac_planner_hybrid.cpp
   src/planners/theta_star_planner.cpp
-  src/nodes/map_server_node.cpp
-  src/nodes/map_saver_node.cpp
-  src/nodes/map_catalog_node.cpp
   src/nodes/frontier_explorer_node.cpp
 )
 add_library(srf_nav::srf_nav ALIAS srf_nav)
@@ -99,10 +96,9 @@ if(SRF_NAV_BUILD_TESTS)
     tests/test_nav2_concurrency.cpp
     tests/test_costmap_filters.cpp
     tests/test_nav_codecs.cpp
-    tests/test_map_nodes.cpp
-    tests/test_map_catalog_markers.cpp
     tests/test_explore.cpp
     tests/test_nav_parameters.cpp
+    tests/test_nav_3d.cpp
     ${SRF_ENGINE_SOURCE_DIR}/tests/test_main.cpp)
   target_include_directories(srf_nav_tests PRIVATE ${SRF_ENGINE_SOURCE_DIR}/tests)
   target_link_libraries(srf_nav_tests PRIVATE srf_nav::srf_nav)

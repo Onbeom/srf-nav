@@ -14,7 +14,7 @@
 #include "srf_engine/net/net_protocol.hpp"
 #include "srf_engine/qos.hpp"
 #include "srf_nav/codecs.hpp"
-#include "srf_nav/map_srv.hpp"
+#include "srf_map/map_srv.hpp"
 #include "srf_nav/msgs.hpp"
 #include "srf_viz/web/web_rpc.hpp"
 
@@ -65,7 +65,7 @@ srf_engine::msgs::PoseStamped pose_from_json(const srf_engine::Json& point, doub
   const double yaw = point["yaw"].as_double(0.0);
   srf_engine::msgs::PoseStamped pose;
   pose.header = srf_engine::msgs::Header{stamp, frame};
-  pose.pose.position = {point["x"].as_double(), point["y"].as_double(), 0.0};
+  pose.pose.position = {point["x"].as_double(), point["y"].as_double(), point["z"].as_double(0.0)};  // z: 3D 탭에서 찍은 목표 (없으면 0 = 2D 목표)
   pose.pose.orientation = {0.0, 0.0, std::sin(yaw / 2.0), std::cos(yaw / 2.0)};
   return pose;
 }
@@ -177,19 +177,19 @@ void add_navigation_rpc(WebRpc& rpc, srf_engine::Context& context) {
 void add_map_rpc(WebRpc& rpc, srf_engine::Context& context) {
   rpc.add("map/load", [&context](const srf_engine::Json& params, const WebRpc::Notify&) {
     const std::string name = params["name"].as_string();
-    const auto response = context.services().call<LoadMapRequest,
-                                                  LoadMapResponse>(
-        "map_catalog/load_map", LoadMapRequest{name});
+    const auto response = context.services().call<srf_map::LoadMapRequest,
+                                                  srf_map::LoadMapResponse>(
+        "map_catalog/load_map", srf_map::LoadMapRequest{name});
     srf_engine::Json result = srf_engine::Json::object();
     result["result"] = response.result;
     return result;
   });
 
   rpc.add("map/save", [&context](const srf_engine::Json& params, const WebRpc::Notify&) {
-    SaveMapRequest request;
+    srf_map::SaveMapRequest request;
     request.map_url = params["name"].as_string();
-    const auto response = context.services().call<SaveMapRequest,
-                                                  SaveMapResponse>(
+    const auto response = context.services().call<srf_map::SaveMapRequest,
+                                                  srf_map::SaveMapResponse>(
         "map_catalog/save_map", request);
     srf_engine::Json result = srf_engine::Json::object();
     result["result"] = response.result;
@@ -213,10 +213,10 @@ void add_map_rpc(WebRpc& rpc, srf_engine::Context& context) {
   }
 
   rpc.add("map/delete", [&context](const srf_engine::Json& params, const WebRpc::Notify&) {
-    const auto response = context.services().call<DeleteMapRequest,
-                                                  DeleteMapResponse>(
+    const auto response = context.services().call<srf_map::DeleteMapRequest,
+                                                  srf_map::DeleteMapResponse>(
         "map_catalog/delete_map",
-        DeleteMapRequest{params["name"].as_string()});
+        srf_map::DeleteMapRequest{params["name"].as_string()});
     srf_engine::Json result = srf_engine::Json::object();
     result["result"] = response.result;
     result["message"] = response.message;

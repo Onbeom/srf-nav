@@ -18,9 +18,6 @@ action 이름, 메시지, 플러그인 이름은 ROS 2 Nav2와 같습니다. 모
 | `srf_nav::NavigatorNode` | `navigator` | node 하나로 하는 가벼운 내비게이션: `map` 위에서 `goal_pose` / `goal_poses`까지 A\*, 그다음 경로 추종 | [navigator.md](docs/navigator.md) |
 | `srf_nav::VelocitySmootherNode` | `velocity_smoother` | 속도 명령을 최대 속도와 가속도로 제한; 입력이 끊기면 0까지 서서히 줄임 | [velocity_smoother.md](docs/velocity_smoother.md) |
 | `srf_nav::CollisionMonitorNode` | `collision_monitor` | 마지막 안전 단계: 라이다 점이 로봇 주변 구역에 들어오면 명령을 멈추거나, 늦추거나, 제한 | [collision_monitor.md](docs/collision_monitor.md) |
-| `srf_nav::MapServerNode` | `map_server` | yaml + PGM 지도를 latched `map` topic으로 제공; `load_map` / `unload_map` service (nav2_map_server) | [map_server.md](docs/map_server.md) |
-| `srf_nav::MapSaverNode` | `map_saver` | `save_map`으로 `map` topic을 yaml + PGM으로 저장 | [map_saver.md](docs/map_saver.md) |
-| `srf_nav::MapCatalogNode` | `map_catalog` | 이름으로 지도 관리: load / save / delete / unload, SLAM 모드 전환, 시작 마커, 마지막 지도와 pose를 저장하고 복원 | [map_catalog.md](docs/map_catalog.md) |
 | `srf_nav::FrontierExplorerNode` | `explore` | `explore` action: 지도가 완성될 때까지 frontier로 `navigate_to_pose` goal을 보냄 | [frontier_explorer.md](docs/frontier_explorer.md) |
 
 planner와 controller는 이름으로 등록되는 플러그인(`NavPlannerPlugin`, `NavControllerPlugin`)이며, 직접 만들어 추가할 수 있습니다([planners.md › Writing your own](docs/nav2/planners.md#writing-your-own), [controllers.md](docs/nav2/controllers.md)).
@@ -43,7 +40,6 @@ planner와 controller는 이름으로 등록되는 플러그인(`NavPlannerPlugi
 | `goal_pose` · `goal_poses` → `cmd_vel_nav` | topic | navigator | `geometry_msgs/PoseStamped` · `nav_msgs/Path` → `geometry_msgs/Twist` |
 | `cmd_vel_mux` → `cmd_vel_smoothed` | topic | velocity_smoother | `geometry_msgs/Twist` |
 | `cmd_vel_mux` + `scan` → `cmd_vel`, `collision_status` | topic | collision_monitor | `geometry_msgs/Twist`, `sensor_msgs/LaserScan` → `geometry_msgs/Twist`, `std_msgs/String` |
-| `map_server/load_map` · `map_catalog/load_map` · `save_map` · `delete_map` | service | map_server, map_saver, map_catalog | `nav2_msgs/LoadMap` · `SaveMap` · `DeleteMap` (`srf_nav/map_srv.hpp`) |
 | `explore` | action | frontier_explorer | `std_msgs/String` goal / result |
 
 ### 프로세스 간 통신: wire codec
@@ -181,7 +177,7 @@ srf_nav::BtNavigatorNode navigator(context);               // 이제 navigate_to
 | Qt | `srf_nav::viz_qt` (`viz/qt/srf_nav_qt_plugins.hpp`) | `srf_nav::viz::register_qt_plugins(registry, options.plugins);` | `slam` (dock "SLAM / Map"), `navigation` (dock "Navigation") |
 | Web | `srf_nav::viz_web` (`viz/web/srf_nav_web_plugins.hpp`) | `srf_nav::viz::register_web_plugins(registry, {"slam", "navigation", "mapeditor"});` | `slam`, `navigation`, `mapeditor` |
 
-웹 뷰어에서 `navigation` 은 global / local costmap · plan · local plan · 보낸 목표 · 웨이포인트도 2D · 3D 화면에 그리고, 지도 클릭 (목표 · 2D Pose · 웨이포인트: `host.addMapTool`) 을 맡는다. 플러그인이 읽는 토픽 (costmap, `plan`, `local_plan`, `goal_status`, `slam_status`, `map`, `map_list`, `map_name`, `map_status`, `collision_status`) 은 플러그인이 중계한다.
+웹 뷰어에서 `navigation` 은 global / local costmap · plan · local plan · 보낸 목표 · 웨이포인트도 2D · 3D 화면에 그리고, 지도 클릭 (목표 · Initialpose Estimate · 웨이포인트: `host.addMapTool`) 을 맡는다. 플러그인이 읽는 토픽 (costmap, `plan`, `local_plan`, `goal_status`, `slam_status`, `map`, `map_list`, `map_name`, `map_status`, `collision_status`) 은 플러그인이 중계한다.
 
 웹 플러그인은 `srf_viz::web::VizWebPlugin`입니다. `configure()`는 이 저장소의 `viz/web/www`(`plugins/slam.js`, `navigation.js`, `mapeditor.js`)를 gateway의 정적 폴더에 추가하고, 패널이 호출하는 gateway RPC를 붙입니다 — `nav/navigate_to_pose`, `nav/compute_path_to_pose`, `nav/navigate_through_poses`, `nav/compute_path_through_poses`, `nav/cancel`(navigation)과 `map/load`, `map/save`, `map/delete`, `map/unload`, `map/slam_mode`, `map/image`, `map/image_put`(slam, mapeditor). 이름과 parameter는 srf-viz 코어가 예전에 제공하던 것과 같으므로, `navigation`을 등록하면 코어 뷰어의 클릭해서 이동하기와 취소(`www/app.js`)가 계속 동작합니다.
 
@@ -197,16 +193,16 @@ target_link_libraries(my_viz_web PRIVATE srf_nav::viz_web)   # 또는 srf_nav::v
 ## 디렉터리 구성
 
 ```
-include/srf_nav/   msgs.hpp · map_srv.hpp · codecs.hpp · bt_navigator · planner_server · controller_server · behavior_server
-                   navigator · velocity_smoother · collision_monitor · map_server · map_saver · map_catalog
+include/srf_nav/   msgs.hpp · codecs.hpp · bt_navigator · planner_server · controller_server · behavior_server
+                   navigator · velocity_smoother · collision_monitor
                    costmap/ · planners/ · controllers/ · explore/
 src/               implementation, mirroring include/srf_nav/
 tests/             srf_nav_tests: test_nav2 · test_nav2_concurrency · test_costmap_filters · test_nav_codecs
-                   test_map_nodes · test_map_catalog_markers · test_explore
+                   test_explore
 benchmarks/        nav2_bench.cpp (srf_nav2_bench)
 viz/               viewer plugins: qt/ web/ (+ web/www/plugins/*.js) — see "Viewer plugins"
 docs/              nav2/ (stack overview, one page per server, plugins) · navigator · velocity_smoother · collision_monitor
-                   map_server · map_saver · map_catalog · frontier_explorer
+                   frontier_explorer
 ```
 
 ## 문서
@@ -217,7 +213,7 @@ docs/              nav2/ (stack overview, one page per server, plugins) · navig
 | [bt_navigator](docs/nav2/bt_navigator.md) · [planner_server](docs/nav2/planner_server.md) · [controller_server](docs/nav2/controller_server.md) · [behavior_server](docs/nav2/behavior_server.md) · [costmap](docs/nav2/costmap.md) | node마다 한 페이지: 인터페이스, parameter, 동작, 주의할 점 |
 | [Global planner](docs/nav2/planners.md) · [Local controller](docs/nav2/controllers.md) | 내장 플러그인과 직접 만들기 |
 | [navigator](docs/navigator.md) · [velocity_smoother](docs/velocity_smoother.md) · [collision_monitor](docs/collision_monitor.md) | 독립 주행 node |
-| [map_server](docs/map_server.md) · [map_saver](docs/map_saver.md) · [map_catalog](docs/map_catalog.md) · [frontier_explorer](docs/frontier_explorer.md) | 지도 node와 탐색 |
+| [frontier_explorer](docs/frontier_explorer.md) | 탐사 (지도 node `map_server` · `map_saver` · `map_catalog` 는 [srf-map](https://github.com/dooboostore-robotics/srf-map)으로 옮겼다) |
 
 ## 라이선스
 

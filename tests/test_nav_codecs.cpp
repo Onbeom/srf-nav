@@ -15,7 +15,7 @@
 #include "srf_engine/action.hpp"
 #include "srf_engine/context.hpp"
 #include "srf_nav/msgs.hpp"
-#include "srf_nav/map_srv.hpp"
+#include "srf_map/map_srv.hpp"
 #include "srf_nav/codecs.hpp"
 #include "srf_engine/net/rpc.hpp"
 #include "srf_engine/util/hash.hpp"
@@ -79,16 +79,16 @@ std::vector<std::uint8_t> encode_samples() {
                 srf_nav::ComputePathThroughPosesResult{path, 0.03, srf_nav::ComputePathThroughPosesResult::NO_VALID_PATH,
                                                     "blocked"});
 
-  append_value(out, srf_nav::LoadMapRequest{"office/map.yaml"});
-  append_value(out, srf_nav::LoadMapResponse{srf_nav::LoadMapResponse::RESULT_MAP_DOES_NOT_EXIST});
-  srf_nav::SaveMapRequest save;
+  append_value(out, srf_map::LoadMapRequest{"office/map.yaml"});
+  append_value(out, srf_map::LoadMapResponse{srf_map::LoadMapResponse::RESULT_MAP_DOES_NOT_EXIST});
+  srf_map::SaveMapRequest save;
   save.map_url = "office";
   save.free_thresh = 0.25;
   save.occupied_thresh = 0.65;
   append_value(out, save);
-  append_value(out, srf_nav::SaveMapResponse{true});
-  append_value(out, srf_nav::DeleteMapRequest{"old"});
-  append_value(out, srf_nav::DeleteMapResponse{false, "in use"});
+  append_value(out, srf_map::SaveMapResponse{true});
+  append_value(out, srf_map::DeleteMapRequest{"old"});
+  append_value(out, srf_map::DeleteMapResponse{false, "in use"});
   return out;
 }
 

@@ -56,6 +56,11 @@ void DWBLocalPlanner::configure(srf_engine::Node& node, const std::string& name)
                                                        non_negative);
   goal_align_forward_ = node.declare_parameter<double>(name + ".GoalAlign.forward_point_distance", 0.325,
                                                        non_negative);
+  min_vel_y_ = node.declare_parameter<double>(name + ".min_vel_y", 0.0);
+  max_vel_y_ = node.declare_parameter<double>(name + ".max_vel_y", 0.0);
+  acc_lim_y_ = node.declare_parameter<double>(name + ".acc_lim_y", 2.5, positive);
+  decel_lim_y_ = node.declare_parameter<double>(name + ".decel_lim_y", -2.5, [](double value) { return value < 0.0; });
+  vy_samples_ = node.declare_parameter<std::int64_t>(name + ".vy_samples", 5, [](std::int64_t value) { return value > 0; });
 }
 
 std::vector<Pose2> DWBLocalPlanner::pruned_path(const Pose2& pose,
@@ -99,42 +104,50 @@ Velocity DWBLocalPlanner::compute_velocity_commands(const Pose2& pose, const Vel
   const std::vector<double> ws =
       samples(std::max(-limit, w0 + decel_lim_theta_.value() * dt),
               std::min(limit, w0 + acc_lim_theta_.value() * dt), vtheta_samples_.value());
+  const bool holonomic = max_vel_y_.value() > min_vel_y_.value();
+  const double vy0 = velocity.linear_y;
+  const std::vector<double> vys =
+      holonomic ? samples(std::max(min_vel_y_.value(), vy0 + decel_lim_y_.value() * dt),
+                          std::min(max_vel_y_.value(), vy0 + acc_lim_y_.value() * dt), vy_samples_.value())
+                : std::vector<double>{0.0};
   std::optional<std::pair<double, Velocity>> best;
   std::vector<Pose2> best_trajectory;
   constexpr double kStep = 0.1;
   for (const double v : vs) {
-    for (const double w : ws) {
-      const std::vector<Pose2> trajectory = simulate(pose, v, w, sim_time_.value(), kStep);
-      double obstacle = 0.0;
-      bool collision = false;
-      for (const auto& point : trajectory) {
-        if (in_collision(costmap, point, pose)) {
-          collision = true;
-          break;
+    for (const double vy : vys) {
+      for (const double w : ws) {
+        const std::vector<Pose2> trajectory = simulate(pose, v, w, sim_time_.value(), kStep, vy);
+        double obstacle = 0.0;
+        bool collision = false;
+        for (const auto& point : trajectory) {
+          if (in_collision(costmap, point, pose)) {
+            collision = true;
+            break;
+          }
+          obstacle += std::min<double>(costmap.cost_at(point.x, point.y, point.z), INSCRIBED_INFLATED_OBSTACLE - 1);
         }
-        obstacle += std::min<double>(costmap.cost_at(point.x, point.y), INSCRIBED_INFLATED_OBSTACLE - 1);
-      }
-      if (collision || trajectory.empty()) {
-        continue;
-      }
-      const Pose2& end = trajectory.back();
-      double score = base_obstacle_scale_.value() * obstacle;
-      score += path_dist_scale_.value() * distance_to_path(end.x, end.y, local) / resolution;
-      score += goal_dist_scale_.value() * std::hypot(end.x - local_goal.x, end.y - local_goal.y) / resolution;
-      if (near_end > path_align_forward_.value()) {
-        const double ahead_x = end.x + path_align_forward_.value() * std::cos(end.yaw);
-        const double ahead_y = end.y + path_align_forward_.value() * std::sin(end.yaw);
-        score += path_align_scale_.value() * distance_to_path(ahead_x, ahead_y, local) / resolution;
-      }
-      if (near_end > goal_align_forward_.value()) {
-        const double ahead_x = end.x + goal_align_forward_.value() * std::cos(end.yaw);
-        const double ahead_y = end.y + goal_align_forward_.value() * std::sin(end.yaw);
-        score += goal_align_scale_.value() *
-                 std::hypot(ahead_x - local_goal.x, ahead_y - local_goal.y) / resolution;
-      }
-      if (!best || score < best->first) {
-        best = std::make_pair(score, Velocity{v, w});
-        best_trajectory = trajectory;
+        if (collision || trajectory.empty()) {
+          continue;
+        }
+        const Pose2& end = trajectory.back();
+        double score = base_obstacle_scale_.value() * obstacle;
+        score += path_dist_scale_.value() * distance_to_path(end.x, end.y, local) / resolution;
+        score += goal_dist_scale_.value() * std::hypot(end.x - local_goal.x, end.y - local_goal.y) / resolution;
+        if (near_end > path_align_forward_.value()) {
+          const double ahead_x = end.x + path_align_forward_.value() * std::cos(end.yaw);
+          const double ahead_y = end.y + path_align_forward_.value() * std::sin(end.yaw);
+          score += path_align_scale_.value() * distance_to_path(ahead_x, ahead_y, local) / resolution;
+        }
+        if (near_end > goal_align_forward_.value()) {
+          const double ahead_x = end.x + goal_align_forward_.value() * std::cos(end.yaw);
+          const double ahead_y = end.y + goal_align_forward_.value() * std::sin(end.yaw);
+          score += goal_align_scale_.value() *
+                   std::hypot(ahead_x - local_goal.x, ahead_y - local_goal.y) / resolution;
+        }
+        if (!best || score < best->first) {
+          best = std::make_pair(score, Velocity{v, w, vy});
+          best_trajectory = trajectory;
+        }
       }
     }
   }

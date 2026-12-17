@@ -37,6 +37,11 @@ VelocitySmootherNode::VelocitySmootherNode(srf_engine::Context& context, std::st
                                              timer_ = create_timer(1.0 / rate, [this] { tick(); });
                                            })),
       input_timeout_(declare_parameter<double>("input_timeout", 0.5, [](double value) { return value > 0.0; })) {
+  const auto positive = [](double value) { return value > 0.0; };
+  max_linear_accel_y_ = declare_parameter<double>("max_linear_accel_y", max_linear_accel_.value(), positive);
+  max_linear_speed_y_ = declare_parameter<double>("max_linear_speed_y", max_linear_speed_.value(), positive);
+  max_linear_accel_z_ = declare_parameter<double>("max_linear_accel_z", max_linear_accel_.value(), positive);
+  max_linear_speed_z_ = declare_parameter<double>("max_linear_speed_z", max_linear_speed_.value(), positive);
   subscription_ = subscribe<srf_engine::msgs::Twist>(
       cmd_vel_in_topic_.value(), [this](const srf_engine::msgs::Twist& message) { on_cmd_vel(message); }, srf_engine::QOS_COMMAND);
   timer_ = create_timer(1.0 / frequency_.value(), [this] { tick(); });
@@ -54,6 +59,8 @@ void VelocitySmootherNode::on_cmd_vel(const srf_engine::msgs::Twist& message) {
   std::lock_guard<std::mutex> lock(mutex_);
   target_linear_ = std::clamp(message.linear.x, -max_linear_speed_.value(), max_linear_speed_.value());
   target_angular_ = std::clamp(message.angular.z, -max_angular_speed_.value(), max_angular_speed_.value());
+  target_y_ = std::clamp(message.linear.y, -max_linear_speed_y_.value(), max_linear_speed_y_.value());
+  target_z_ = std::clamp(message.linear.z, -max_linear_speed_z_.value(), max_linear_speed_z_.value());
   last_input_ = now();
 }
 
@@ -67,6 +74,8 @@ void VelocitySmootherNode::tick() {
   if (current - last_input_ > input_timeout_.value()) {
     target_linear_ = 0.0;
     target_angular_ = 0.0;
+    target_y_ = 0.0;
+    target_z_ = 0.0;
   }
   output_linear_ = approach(output_linear_, target_linear_, max_linear_accel_.value() * dt);
   output_angular_ = approach(output_angular_, target_angular_, max_angular_accel_.value() * dt);
@@ -76,8 +85,18 @@ void VelocitySmootherNode::tick() {
   if (std::abs(output_angular_) < 1e-4 && target_angular_ == 0.0) {
     output_angular_ = 0.0;
   }
+  output_y_ = approach(output_y_, target_y_, max_linear_accel_y_.value() * dt);
+  output_z_ = approach(output_z_, target_z_, max_linear_accel_z_.value() * dt);
+  if (std::abs(output_y_) < 1e-4 && target_y_ == 0.0) {
+    output_y_ = 0.0;
+  }
+  if (std::abs(output_z_) < 1e-4 && target_z_ == 0.0) {
+    output_z_ = 0.0;
+  }
   srf_engine::msgs::Twist output;
   output.linear.x = output_linear_;
+  output.linear.y = output_y_;
+  output.linear.z = output_z_;
   output.angular.z = output_angular_;
   publish(cmd_vel_out_topic_.value(), output, srf_engine::QOS_COMMAND);
 }

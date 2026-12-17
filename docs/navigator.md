@@ -142,7 +142,7 @@ State: `navigator.active()`, `path_size()`.
 
 - Unknown cells (−1) are not traversable, so during SLAM it won't plan into areas not yet seen.
 - When a new map arrives (possibly every second during mapping), **the goal in progress is canceled**. For driving while mapping, use [frontier_explorer](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/frontier_explorer.md) + nav2.
-- Without a pose (`map → base_footprint` TF), it rejects the goal with "no map pose (2D Pose Estimate first)".
+- Without a pose (`map → base_footprint` TF), it rejects the goal with "no map pose (Initialpose Estimate first)".
 - It never drives backward.
 
 ## Related docs

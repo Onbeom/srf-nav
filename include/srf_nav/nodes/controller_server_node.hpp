@@ -24,6 +24,9 @@ namespace srf_nav {
 
 // nav2 controller_server 흉내: follow_path 액션으로 경로를 받아 controller_frequency마다 cmd_vel을 낸다.
 // local_costmap(CostmapNode)은 별도 노드에서 받는다. 경로가 새로 오면 진행 중인 goal은 물러난다.
+// 3D (드론): 경로 자세의 z 를 들고 다니고, max_vel_z > 0 이면 altitude_lookahead_dist 앞 경로 점의 높이로 linear.z = altitude_gain * 높이 차
+//   (±max_vel_z) 를 낸다. 높이 차가 general_goal_checker.z_goal_tolerance 보다 크면 앞으로는 가지 않고 먼저 오르내린다 (그 높이에서 앞이 막혀 있을 수 있다).
+//   목표 도착은 xy · yaw 에 더해 높이도 본다. 플러그인이 내는 linear_y (holonomic) 는 cmd_vel linear.y 로 그대로 나간다.
 class ControllerServerNode final : public srf_engine::Node {
  public:
   explicit ControllerServerNode(srf_engine::Context& context, CostmapNode& local_costmap,
@@ -55,7 +58,7 @@ class ControllerServerNode final : public srf_engine::Node {
   void on_tick();
   void on_odom(const srf_engine::msgs::Odometry& odom);
   void stop();
-  void publish_command(double linear, double angular, const std::vector<Pose2>& local_plan,
+  void publish_command(Velocity command, const std::vector<Pose2>& local_plan,
                        double distance, const std::string& frame,
                        srf_engine::ServerGoalHandle<srf_nav::FollowPathGoal, srf_nav::FollowPathFeedback>* handle,
                        std::int64_t tick);
@@ -79,6 +82,11 @@ class ControllerServerNode final : public srf_engine::Node {
   srf_engine::Parameter<double> xy_goal_tolerance_;
   srf_engine::Parameter<double> yaw_goal_tolerance_;
   srf_engine::Parameter<double> startup_wait_;
+  // 고도 (드론): max_vel_z > 0 이면 경로 높이를 linear.z 로 따라간다. 0 (기본) = 지상 로봇, 높이를 보지 않는다
+  srf_engine::Parameter<double> max_vel_z_;
+  srf_engine::Parameter<double> altitude_gain_;
+  srf_engine::Parameter<double> altitude_lookahead_dist_;
+  srf_engine::Parameter<double> z_goal_tolerance_;
 
   ProgressChecker progress_checker_;
   mutable std::mutex velocity_mutex_;

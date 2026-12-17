@@ -189,7 +189,7 @@ void NavigationPlugin::initialize(VizHost& host) {
 
   // ---- 위치 ----
   section(0, "위치 (Localization)");
-  pose_button_ = new QPushButton("2D Pose Estimate", panel);
+  pose_button_ = new QPushButton("Initialpose Estimate", panel);
   auto* cancel = new QPushButton("취소 / 정지", panel);
   grid->addWidget(pose_button_, 1, 0, 1, 2);
   grid->addWidget(cancel, 1, 2, 1, 2);
@@ -201,6 +201,8 @@ void NavigationPlugin::initialize(VizHost& host) {
     update_multi_label();
     std::string error;
     actions_->cancel_navigation(error);
+    host_->scene().set_goal(std::nullopt);  // 목표 표식 (놓아 둔 것 포함) 도 지운다
+    host_->map_view().set_goal(std::nullopt);
     status_->setText(error.empty() ? "cancel requested" : QString::fromStdString(error));
     update_buttons();
   });
@@ -211,14 +213,17 @@ void NavigationPlugin::initialize(VizHost& host) {
   move_button_ = new QPushButton("이동", panel);
   grid->addWidget(preview_button_, 3, 0, 1, 2);
   grid->addWidget(move_button_, 3, 2, 1, 2);
-  connect(preview_button_, &QPushButton::clicked, this, [this] {
-    single_preview_ = true;
-    set_tool(active_tool_ == "goal" ? "" : "goal");
-  });
-  connect(move_button_, &QPushButton::clicked, this, [this] {
-    single_preview_ = false;
-    set_tool(active_tool_ == "goal" ? "" : "goal");
-  });
+  // 3D 탭에 놓아 둔 목표 (draft: 누르고 끌기 = 놓기 + 방향, 표식 끌기 = 옮기기 · Shift 높이 · Ctrl 방향) 가 있으면 같은 버튼이 그것을 보낸다
+  const auto single = [this](bool preview) {
+    single_preview_ = preview;
+    if (const auto& goal = host_->scene().goal(); goal && goal->draft) {
+      send_draft();
+    } else {
+      set_tool(active_tool_ == "goal" ? "" : "goal");
+    }
+  };
+  connect(preview_button_, &QPushButton::clicked, this, [single] { single(true); });
+  connect(move_button_, &QPushButton::clicked, this, [single] { single(false); });
 
   // ---- 멀티 목표 ----
   section(4, "멀티 목표 (웨이포인트)");
@@ -287,6 +292,8 @@ void NavigationPlugin::initialize(VizHost& host) {
   connect(&host.map_view(), &MapView2D::tool_pose, this,
           [this](double x, double y, double yaw) { handle_tool_pose(x, y, yaw, true); });
   connect(&host.scene(), &SceneView::tool_changed, this, [this](const QString&) { update_buttons(); });
+  connect(&host.scene(), &SceneView::goal_draft_changed, this, [this] { update_buttons(); });
+  connect(&host.scene(), &SceneView::goal_send_requested, this, [this] { send_draft(); });
   connect(&host.map_view(), &MapView2D::tool_changed, this, [this](const QString&) { update_buttons(); });
   qApp->installEventFilter(this);
   active_ = true;
@@ -364,7 +371,7 @@ void NavigationPlugin::update_buttons() {
     button->setText(text + (active ? " *" : ""));
     button->setStyleSheet(active ? "background:#8a5a1a;" : "");
   };
-  style(pose_button_, "2D Pose Estimate", active_tool_ == "initialpose");
+  style(pose_button_, "Initialpose Estimate", active_tool_ == "initialpose");
   const bool goal_tool = active_tool_ == "goal";
   style(preview_button_, "경로 미리보기", goal_tool && single_preview_);
   style(move_button_, "이동", goal_tool && !single_preview_);
@@ -457,7 +464,7 @@ void NavigationPlugin::handle_tool_pose(double x, double y, double yaw, bool fro
       yaw = std::atan2(std::sin(offset + yaw), std::cos(offset + yaw));
       from_map = true;
     } catch (const srf_tf::TransformException&) {
-      status_->setText("no map TF (2D Pose Estimate first)");
+      status_->setText("no map TF (Initialpose Estimate first)");
       return;
     }
   }
@@ -470,7 +477,7 @@ void NavigationPlugin::handle_tool_pose(double x, double y, double yaw, bool fro
   }
   if (active_tool_ == "initialpose") {
     if (slam_status_text() == "idle") {
-      status_->setText("지도를 먼저 load 하세요 (localization) — idle에서는 2D Pose 무효");
+      status_->setText("지도를 먼저 load 하세요 (localization) — idle에서는 Initialpose Estimate 무효");
       set_tool("");
       return;
     }
@@ -498,24 +505,37 @@ void NavigationPlugin::publish_initial_pose(double x, double y, double yaw) {
                        .arg(yaw * 180.0 / 3.141592653589793));
 }
 
-void NavigationPlugin::send_goal(double x, double y, double yaw, bool preview) {
+void NavigationPlugin::send_draft() {
+  const auto goal = host_->scene().goal();
+  if (goal && goal->draft && send_goal(goal->x, goal->y, goal->yaw, single_preview_, goal->z)) {
+    if (single_preview_) {
+      host_->scene().set_goal(goal);  // 미리보기: 경로만 보고 목표는 놓인 채 남는다 (이어서 [이동] 으로 보낸다)
+    }
+    set_tool("");
+  }
+}
+
+bool NavigationPlugin::send_goal(double x, double y, double yaw, bool preview, double z) {
   if (slam_status_text() != "localization") {
     status_->setText("load a map first (localization)");
-    return;
+    return false;
   }
   srf_engine::msgs::PoseStamped message;
   message.header = srf_engine::msgs::Header{host_->model().node().now(), "map"};
-  message.pose.position = {x, y, 0.0};
+  message.pose.position = {x, y, z};
   message.pose.orientation = srf_engine::math::from_yaw(yaw);
   std::string error;
   const bool ok = preview ? actions_->compute_path_to_pose(message, error)
                           : actions_->navigate_to_pose(message, error);
   if (!ok) {
     status_->setText(QString::fromStdString(error));
-    return;
+    return false;
   }
+  host_->scene().set_goal(SceneView::GoalMarker{x, y, z, yaw, false});  // 도착 표식 (방향 포함) — 2D · 3D
+  host_->map_view().set_goal(std::tuple<double, double, double>{x, y, yaw});
   status_->setText(preview ? QString("미리보기 (%.2f, %.2f)").arg(x).arg(y)
                            : QString("이동 (%.2f, %.2f)").arg(x).arg(y));
+  return true;
 }
 
 void NavigationPlugin::publish_multi(bool preview) {
