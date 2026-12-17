@@ -15,18 +15,29 @@ namespace srf_nav {
 
 namespace {
 // 높이 층 costmap 을 화면용 점 구름으로 (Viz 3D 탭): 칸 가운데에 점, 색은 2D costmap 팔레트 (낮음 파랑 → 높음 빨강 · 몸 안 청록 · 벽 자홍).
+//   장애물 (lethal) 은 겉 칸만 보낸다 (여섯 이웃 중 장애물이 아닌 칸이 있다 — 속은 안 보인다): 화면이 껍질로 그린다.
+//   rgb 의 맨 위 바이트 (점마다 16 번째 바이트) = 비용 (1 ~ 253), 장애물은 254, 위가 뚫린 장애물 (지붕 · 꼭대기) 은 255 — 화면이 불투명한 껍질 · 옅어지는 둘레로 나눠 그린다
 // shortcut: 점이 kMaxVoxelPoints 를 넘으면 팽창 꼬리를 빼고 (몸 안 · 벽만), 그래도 넘으면 건너뛰며 보낸다 (메시지 한 장 4 MiB 한계) — 큰 지도에서 성기면 둘레만 잘라 보낸다
 srf_engine::msgs::PointCloud2 voxel_cloud(const Costmap& costmap, const std::string& frame, double stamp) {
   constexpr std::size_t kMaxVoxelPoints = 120000;
   std::vector<std::array<float, 3>> points;
   std::vector<std::array<std::uint8_t, 3>> colors;
+  std::vector<std::uint8_t> kinds;
+  const auto lethal = [&costmap](int i, int j, int k) {  // 지도 밖 · 바닥 아래는 장애물로 친다 (지도 가장자리 · 밑면을 껍질로 안 보낸다), 맨 위 층의 위는 뚫린 것으로
+    if (k >= costmap.z_voxels) return false;
+    if (i < 0 || j < 0 || k < 0 || i >= costmap.width || j >= costmap.height) return true;
+    return costmap.voxel_cost(i, j, k) == LETHAL_OBSTACLE;
+  };
   for (const std::uint8_t least : {std::uint8_t{1}, INSCRIBED_INFLATED_OBSTACLE}) {
-    points.clear(), colors.clear();
+    points.clear(), colors.clear(), kinds.clear();
     for (int k = 0; k < costmap.z_voxels; ++k)
       for (int j = 0; j < costmap.height; ++j)
         for (int i = 0; i < costmap.width; ++i) {
           const std::uint8_t cost = costmap.voxel_cost(i, j, k);
           if (cost < least || cost == NO_INFORMATION) continue;
+          const bool open_top = !lethal(i, j, k + 1);
+          if (cost == LETHAL_OBSTACLE && !open_top && lethal(i - 1, j, k) && lethal(i + 1, j, k) && lethal(i, j - 1, k) && lethal(i, j + 1, k) && lethal(i, j, k - 1)) continue;  // 속
+          kinds.push_back(cost == LETHAL_OBSTACLE ? (open_top ? 255 : 254) : std::min<std::uint8_t>(cost, 253));
           const auto [x, y] = costmap.map_to_world(i, j);
           points.push_back({static_cast<float>(x), static_cast<float>(y), static_cast<float>(costmap.map_to_z(k))});
           const auto t = static_cast<std::uint8_t>(255 * std::min<int>(cost, 252) / 252);
@@ -37,10 +48,13 @@ srf_engine::msgs::PointCloud2 voxel_cloud(const Costmap& costmap, const std::str
   }
   if (const std::size_t step = points.size() / kMaxVoxelPoints + 1; step > 1) {
     std::size_t kept = 0;
-    for (std::size_t index = 0; index < points.size(); index += step, ++kept) points[kept] = points[index], colors[kept] = colors[index];
-    points.resize(kept), colors.resize(kept);
+    for (std::size_t index = 0; index < points.size(); index += step, ++kept) points[kept] = points[index], colors[kept] = colors[index], kinds[kept] = kinds[index];
+    points.resize(kept), colors.resize(kept), kinds.resize(kept);
   }
-  return srf_engine::make_cloud(points, colors, frame, stamp);
+  auto cloud = srf_engine::make_cloud(points, colors, frame, stamp);
+  if (cloud.point_step >= 16)
+    for (std::size_t index = 0; index < kinds.size(); ++index) cloud.data[index * cloud.point_step + 15] = kinds[index];
+  return cloud;
 }
 
 bool valid_layer(const std::string& name) {

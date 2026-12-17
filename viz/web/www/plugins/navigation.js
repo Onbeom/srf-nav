@@ -33,11 +33,15 @@ const in3d = (draw) => (ctx, info) => {
   draw();
 };
 
-// 높이 층 costmap (<name>/costmap_voxels — 드론): 3D 탭에 그 높이의 색 점으로. 받은 장마다 한 번 푼다
-// WebGL (info.drawPoints) 이 없으면 CPU 로: 점마다 투영해 같은 색끼리 한 번에 칠한다 (느리지만 나온다)
+// 높이 층 costmap (<name>/costmap_voxels — 드론) 을 3D 탭에 부피로: 장애물은 불투명한 껍질 (위가 뚫린 면은 밝게, 옆면은 높이에 따라 어둡게 → 모양이 읽힌다),
+// 팽창은 그 둘레의 안개 — 비용이 낮을수록 (바깥) 옅고, 점이 칸보다 커서 겹치므로 20 cm 층 경계가 안 보인다. 받은 장마다 한 번 푼다.
+//   점의 16 번째 바이트 = 종류 (costmap_node 의 voxel_cloud): 비용 1 ~ 253 · 장애물 254 · 위가 뚫린 장애물 255. 0 (옛 로봇) 이면 색으로 가른다.
+// WebGL (info.drawPoints) 이 없으면 CPU 로: 점마다 투영해 같은 색끼리 한 번에 칠한다 (느리고 껍질 · 안개 없이 색 점)
+// shortcut: 높이 자르기 · 투명도 조절은 없다 (플러그인에 슬라이더를 다는 길이 없다) — 속이 안 보여 답답하면 코어에 설정 칸을 낸다
 function drawVoxels3d(name, info) {
   const cloud = host.latest(name);
-  if (!cloud || !cloud.fields) return;
+  const resolution = host.latest(name.replace('_voxels', ''))?.resolution;  // 바닥 칸 크기 — 같이 오는 2D costmap 에서
+  if (!cloud || !cloud.fields || !resolution) return;
   if (cloud._voxels === undefined) {
     cloud._voxels = null;
     const field = (key) => cloud.fields.find((f) => f.name === key);
@@ -45,26 +49,54 @@ function drawVoxels3d(name, info) {
     const count = cloud.width * cloud.height, step = cloud.point_step;
     if (fx && fy && fz && frgb && step && cloud.data.length >= count * step) {
       const view = new DataView(cloud.data.buffer, cloud.data.byteOffset, cloud.data.byteLength);
-      const xyz = new Float32Array(count * 3), color = new Uint8Array(count * 3);
+      const kindOf = (rgb) => (rgb >>> 24) || (((rgb >> 16) & 255) === 255 && (rgb & 255) === 255 ? 254 : (rgb & 255) === 255 && ((rgb >> 8) & 255) === 255 ? 253 : Math.max(1, (rgb >> 16) & 255));
+      let solid = 0, low = Infinity, high = -Infinity;
+      const heights = new Set();
       for (let i = 0; i < count; ++i) {
-        const at = i * step, rgb = view.getUint32(at + frgb.offset, true);
-        xyz[i * 3] = view.getFloat32(at + fx.offset, true);
-        xyz[i * 3 + 1] = view.getFloat32(at + fy.offset, true);
-        xyz[i * 3 + 2] = view.getFloat32(at + fz.offset, true);
-        color[i * 3] = (rgb >> 16) & 255, color[i * 3 + 1] = (rgb >> 8) & 255, color[i * 3 + 2] = rgb & 255;
+        const z = view.getFloat32(i * step + fz.offset, true);
+        if (kindOf(view.getUint32(i * step + frgb.offset, true)) >= 254) ++solid;
+        low = Math.min(low, z), high = Math.max(high, z), heights.add(Math.round(z * 1000));
       }
-      cloud._voxels = { xyz, color, count };
+      const levels = [...heights].sort((a, b) => a - b);
+      let layer = Infinity;
+      for (let i = 1; i < levels.length; ++i) layer = Math.min(layer, (levels[i] - levels[i - 1]) / 1000);
+      if (!Number.isFinite(layer)) layer = 0.2;
+      // 층 (20 cm) 이 바닥 칸보다 두꺼우면 층 하나를 위아래 여러 점으로 나눈다 → 점이 정육면체처럼 고르게 놓여 층 줄무늬가 없다
+      const parts = Math.max(1, Math.min(4, Math.round(layer / resolution)));
+      solid *= parts;
+      const xyz = new Float32Array(count * parts * 3), color = new Uint8Array(count * parts * 4);
+      let shell = 0, haze = solid;  // 껍질 먼저, 안개는 그 뒤 (drawPoints 의 solid)
+      for (let i = 0; i < count; ++i) for (let part = 0; part < parts; ++part) {
+        const at = i * step, rgb = view.getUint32(at + frgb.offset, true);
+        let kind = kindOf(rgb);
+        if (kind === 255 && part < parts - 1) kind = 254;  // 지붕은 맨 위 조각만
+        const o = kind >= 254 ? shell++ : haze++, z = view.getFloat32(at + fz.offset, true) + ((part + 0.5) / parts - 0.5) * layer;
+        xyz[o * 3] = view.getFloat32(at + fx.offset, true);
+        xyz[o * 3 + 1] = view.getFloat32(at + fy.offset, true);
+        xyz[o * 3 + 2] = z;
+        if (kind >= 254) {  // 껍질: 자홍, 지붕은 밝게 · 벽은 아래로 갈수록 어둡게
+          const light = kind === 255 ? 1 : 0.45 + 0.35 * (high > low ? (z - low) / (high - low) : 1);
+          color[o * 4] = 255 * light, color[o * 4 + 1] = 70 * light, color[o * 4 + 2] = 225 * light, color[o * 4 + 3] = 255;
+        } else {            // 안개: 몸이 닿는 곳 (253) 은 청록, 그 밖은 주황 → 바깥으로 옅게
+          const t = kind / 253;
+          color[o * 4] = kind === 253 ? 0 : 255, color[o * 4 + 1] = kind === 253 ? 230 : 120 + 100 * t, color[o * 4 + 2] = kind === 253 ? 255 : 40;
+          color[o * 4 + 3] = kind === 253 ? 12 : 3 + 20 * t * t;  // 여러 겹이 쌓여 짙어진다 — 한 점은 아주 옅게 (껍질이 비쳐 보여야 한다)
+        }
+      }
+      cloud._voxels = { xyz, color, count: count * parts, solid, cell: layer / parts };
     }
   }
   const frame = host.frameTransform(cloud.header.frame);
   if (!cloud._voxels || !frame) return;
-  const { xyz, color, count } = cloud._voxels;
-  if (info.drawPoints?.({ key: name, xyz, color, channels: 3, count, frame, size: [18, 2, 5] })) return;
+  const { xyz, color, count, solid } = cloud._voxels;
+  const cell = Math.max(cloud._voxels.cell, resolution);  // 점 사이 간격 (m)
+  const px = Math.min(info.width, info.height) * 0.95 * cell;  // 깊이 1 에서 칸 한 변의 화면 크기 (코어의 투영과 같다)
+  if (info.drawPoints?.({ key: name, xyz, color, channels: 4, count, solid, frame, size: [px * 1.6, 2, 160] })) return;
   const c = Math.cos(frame.yaw), s = Math.sin(frame.yaw), paths = new Map();
   for (let i = 0; i < count; ++i) {
     const at = project3d(frame.x + c * xyz[i * 3] - s * xyz[i * 3 + 1], frame.y + s * xyz[i * 3] + c * xyz[i * 3 + 1], xyz[i * 3 + 2]);
     if (!at) continue;
-    const key = ((color[i * 3] >> 4) << 8) | ((color[i * 3 + 1] >> 4) << 4) | (color[i * 3 + 2] >> 4);
+    const key = ((color[i * 4] >> 4) << 8) | ((color[i * 4 + 1] >> 4) << 4) | (color[i * 4 + 2] >> 4);
     let path = paths.get(key);
     if (!path) paths.set(key, (path = new Path2D()));
     path.rect(at.x - 1.5, at.y - 1.5, 3, 3);
