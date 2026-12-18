@@ -695,6 +695,7 @@ export function init(host) {
       : /succeed|reached|done|preview/i.test(text) ? 'ok' : 'warn';
     setLevel(status, text, level);
   });
+  window.addEventListener('robot-focus', () => { slamMode = 'idle'; setLevel(status, '-'); updateUi(); });  // 앞 로봇의 상태를 지운다
 
   // ---- costmap ----
   const costmapTitle = document.createElement('div');

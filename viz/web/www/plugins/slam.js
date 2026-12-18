@@ -163,5 +163,12 @@ export function init(host) {
       setLevel(collision, message.data || '-');
     }
   });
+  // 보는 로봇을 바꾸면 앞 로봇의 값을 지운다 — 새 로봇의 마지막 값은 코어가 곧 다시 준다
+  window.addEventListener('robot-focus', () => {
+    slamMode = 'idle';
+    for (const node of [mode, loadedName, mapStatus, collision]) setLevel(node, '-');
+    mapSelect.replaceChildren(new Option('(select map)', ''));
+    updateSlamButton();
+  });
   updateCollisionButton();
 }
