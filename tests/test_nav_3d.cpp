@@ -213,6 +213,35 @@ SRF_TEST(nav3d_planner_server_carries_start_and_goal_altitude) {
   CHECK(flat);
 }
 
+// 바퀴 로봇 (plan_3d false): costmap 에 높이 층이 있어도 2D 로 찾는다. 2D 지도의 벽은 높이 층에 없어 3D 로 찾으면 뚫고 간다
+SRF_TEST(nav3d_ground_planner_with_voxel_costmap_keeps_the_2d_map_walls) {
+  srf_engine::Context context;
+  srf_engine::Node sim(context, "sim");
+  auto map = free_map(60, 40);
+  for (int j = 0; j < 30; ++j) map.data[static_cast<std::size_t>(j) * 60 + 30] = 100;  // x = 1.5 m 벽, y 1.5 m 까지
+  sim.publish("map", map, srf_engine::QOS_LATCHED);
+  srf_nav::CostmapNode global(context, "global_costmap", {{"plugins", std::vector<std::string>{"static_layer", "voxel_layer", "inflation_layer"}},
+                                                         {"robot_radius", 0.1}, {"inflation_radius", 0.2}});
+  CHECK(eventually([&] { return global.costmap() != nullptr && global.costmap()->has_voxels(); }));
+  srf_nav::PlannerServerNode planner(context, global, "planner_server", {{"planner_plugins", std::vector<std::string>{"GridBased"}}, {"plan_3d", false}});
+  srf_nav::ComputePathToPoseGoal request;
+  request.use_start = true;
+  request.start.header = srf_engine::msgs::Header{0.0, "map"};
+  request.start.pose.position = {0.5, 0.5, 0.0};
+  request.goal.header = request.start.header;
+  request.goal.pose.position = {2.5, 0.5, 0.0};
+  const auto result = planner.compute_path(request);
+  CHECK_EQ(srf_nav::ComputePathToPoseResult::NONE, result.error_code);
+  bool around = !result.path.poses.empty(), went_above = false;
+  for (const auto& pose : result.path.poses) {
+    const auto& p = pose.pose.position;
+    if (std::abs(p.x - 1.525) < 0.05 && p.y < 1.5) around = false;  // 벽 칸을 지나가면 안 된다
+    went_above = went_above || p.y > 1.5;
+  }
+  CHECK(around);
+  CHECK(went_above);
+}
+
 SRF_TEST(nav3d_planner_server_keep_altitude_flies_a_2d_goal_at_the_start_height) {
   srf_engine::Context context;
   srf_engine::Node sim(context, "sim");

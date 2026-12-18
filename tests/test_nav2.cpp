@@ -433,4 +433,17 @@ SRF_TEST(nav2_bt_navigator_drives_and_cancels) {
       },
       2.0));
   CHECK(wait_until([&] { return std::abs(linear.load()) < 1e-9; }, 2.0));
+
+  // 달리는 중에 목표 둘이 연달아 오면: 가운데 것은 밀려나고 마지막 것만 달린다 (가운데 것이 끝까지 가면 안 된다)
+  const auto first = nav_client.send_goal(srf_nav::NavigateToPoseGoal{goal, ""});
+  CHECK(wait_until([&] { return std::abs(linear.load()) > 0.01; }, 3.0));
+  const auto middle = nav_client.send_goal(srf_nav::NavigateToPoseGoal{second, ""});
+  const auto last = nav_client.send_goal(srf_nav::NavigateToPoseGoal{goal, ""});
+  CHECK(wait_until([&] { return first->status() != srf_engine::GoalStatus::Accepted; }, 2.0));
+  CHECK(wait_until([&] { return middle->status() != srf_engine::GoalStatus::Accepted; }, 2.0));
+  std::this_thread::sleep_for(std::chrono::milliseconds(300));
+  CHECK(last->status() == srf_engine::GoalStatus::Accepted);
+  CHECK(last->cancel());
+  CHECK(wait_until([&] { return last->status() != srf_engine::GoalStatus::Accepted; }, 2.0));
+  CHECK(wait_until([&] { return std::abs(linear.load()) < 1e-9; }, 2.0));
 }

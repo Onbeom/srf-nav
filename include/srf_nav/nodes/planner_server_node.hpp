@@ -49,6 +49,7 @@ class PlannerServerNode final : public srf_engine::Node {
   std::map<std::string, std::unique_ptr<NavPlannerPlugin>> planners_;
   srf_engine::Parameter<std::vector<std::string>> planner_plugins_;
   srf_engine::Parameter<std::string> plan_topic_;
+  srf_engine::Parameter<bool> plan_3d_;  // false: 높이 층 costmap 이어도 2D 로 찾는다 (바퀴 로봇 — 3D 탐색은 높이 층에 없는 2D 지도의 벽을 모른다)
   srf_engine::Parameter<bool> keep_altitude_;  // 2D 목표를 받는 드론: 목표 높이 대신 로봇의 지금 높이를 지킨다
   srf_tf::Buffer buffer_;
   std::unique_ptr<srf_tf::TransformListener> listener_;

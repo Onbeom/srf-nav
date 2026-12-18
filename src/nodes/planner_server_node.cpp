@@ -26,6 +26,7 @@ PlannerServerNode::PlannerServerNode(srf_engine::Context& context, CostmapNode& 
           "planner_plugins", {"GridBased"}, srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true},
           [](const std::vector<std::string>& values) { return !values.empty(); })),
       plan_topic_(declare_parameter<std::string>("plan_topic", "plan")),
+      plan_3d_(declare_parameter<bool>("plan_3d", true)),
       keep_altitude_(declare_parameter<bool>("keep_altitude", false)),
       buffer_() {
   register_codecs();  // so remote peers can send these goals / calls
@@ -143,7 +144,8 @@ srf_nav::ComputePathToPoseResult PlannerServerNode::plan_path(
   if (keep_altitude_.value() && target->z == 0.0) target->z = start.z;  // 드론에 2D 목표 (z 0): 바닥으로 내려가지 않고 지금 높이로 간다
   try {
     // 높이까지 (드론): 높이 층 costmap 이면 3D 로 찾고, 아니면 2D 경로에 시작 → 목표 높이를 잇는다 (지상 로봇은 모두 0)
-    std::vector<srf_engine::msgs::Point> points = planner_it->second->create_plan_3d(*costmap, start, *target);
+    std::vector<srf_engine::msgs::Point> points = plan_3d_.value() ? planner_it->second->create_plan_3d(*costmap, start, *target)
+                                                                  : planner_it->second->NavPlannerPlugin::create_plan_3d(*costmap, start, *target);  // 2D + 높이 잇기
     if (points.empty()) {
       points.push_back(srf_engine::msgs::Point{target->x, target->y, target->z});
     }

@@ -70,6 +70,7 @@ class BtNavigatorNode final : public srf_engine::Node {
       const std::optional<srf_engine::msgs::PoseStamped>& robot) const;
   [[nodiscard]] std::shared_ptr<FollowHandle> current_follow() const;
   void set_follow(std::shared_ptr<FollowHandle> follow);
+  [[nodiscard]] bool replaced();  // 이 목표 뒤에 새 목표가 와 있다
 
   srf_engine::Parameter<double> replanning_period_;
   srf_engine::Parameter<std::int64_t> number_of_recoveries_;
@@ -94,6 +95,7 @@ class BtNavigatorNode final : public srf_engine::Node {
       through_action_;
 
   std::atomic<bool> preempt_{false};
+  std::atomic<int> waiting_{0};  // execute_mutex_ 를 기다리는 목표 수
   std::atomic<bool> cancel_requested_{false};
   // navigate_to_pose와 navigate_through_poses는 BT 하나를 공유한다. 동시에 실행되지 않게 직렬화한다.
   std::mutex execute_mutex_;

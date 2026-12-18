@@ -208,6 +208,8 @@ srf_nav::FollowPathResult ControllerServerNode::run(
   }
   const double started = now();
   preempt_.store(false);
+  // preempt_ 만 보면 경로 둘이 연달아 왔을 때 앞의 것이 여기서 플래그를 지워, 뒤의 것을 두고 끝까지 달린다 — 줄 선 경로도 본다
+  const auto replaced = [this] { return preempt_.load() || (action_ && action_->pending() > 0); };
   // Nav2 와 같이: 같은 목표의 새 경로 (BT 재계획) 는 경로만 바꾼다 — 진행 검사를 처음부터 다시 하지 않는다.
   //   (재계획마다 초기화하면 서 있어도 "움직이지 못했다" 가 영영 안 나와 복구도 안 돌았다)
   if (!path_update_) progress_checker_.reset();
@@ -226,7 +228,7 @@ srf_nav::FollowPathResult ControllerServerNode::run(
     {
       std::unique_lock<std::mutex> lock(tick_mutex_);
       tick_cv_.wait_for(lock, std::chrono::milliseconds(200), [&] {
-        return tick_seq_ != sequence || preempt_.load();
+        return tick_seq_ != sequence || replaced();
       });
     }
     if (handle && handle->is_cancel_requested()) {
@@ -236,7 +238,7 @@ srf_nav::FollowPathResult ControllerServerNode::run(
       return result;
     }
     ++loops;
-    if (preempt_.load()) {
+    if (replaced()) {
       if (computed == 0) {
         logger().warn("새 경로로 바뀌었다 — 이 경로로는 속도를 한 번도 못 냈다 (돈 횟수 %d · costmap·자세 기다림 %d · 끝 방향 돌기 %d, %.2fs)", loops, waited_costmap,
                       rotations, now() - started);

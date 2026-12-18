@@ -97,6 +97,12 @@ std::shared_ptr<BtNavigatorNode::FollowHandle> BtNavigatorNode::current_follow()
   return follow_handle_;
 }
 
+// preempt_ 하나로는 모자라다: 목표 둘이 연달아 오면 앞의 것이 시작하면서 preempt_ 를 지워, 뒤의 것을 두고 끝까지 달렸다.
+// 그래서 줄 선 목표 (아직 큐에 있거나 execute_mutex_ 를 기다리는 것) 를 직접 센다
+bool BtNavigatorNode::replaced() {
+  return preempt_.load() || waiting_.load() > 0 || action_->pending() > 0 || through_action_->pending() > 0;
+}
+
 void BtNavigatorNode::set_follow(std::shared_ptr<FollowHandle> follow) {
   std::lock_guard<std::mutex> lock(follow_mutex_);
   follow_handle_ = std::move(follow);
@@ -216,8 +222,22 @@ std::optional<srf_engine::msgs::Path> BtNavigatorNode::plan_through(
 }
 
 srf_nav::NavigateThroughPosesResult BtNavigatorNode::execute_through(ThroughHandle& handle) {
+  ++waiting_;
   std::lock_guard<std::mutex> execution(execute_mutex_);
+  --waiting_;
   srf_nav::NavigateThroughPosesResult result;
+  // 새 목표에 밀려 끝난 앞 목표의 FollowPath 는 아직 돈다 (끊김 없이 넘겨받으려고). 이 목표가 넘겨받지 못하고 끝나면 세운다
+  struct StopPrevious {
+    BtNavigatorNode& node;
+    bool armed = true;
+    ~StopPrevious() {
+      if (!armed) return;
+      if (const auto previous = node.current_follow()) {
+        previous->cancel();
+        node.set_follow(nullptr);
+      }
+    }
+  } stop_previous{*this};
   preempt_.store(false);
   cancel_requested_.store(false);
   if (handle.is_cancel_requested()) {
@@ -253,6 +273,7 @@ srf_nav::NavigateThroughPosesResult BtNavigatorNode::execute_through(ThroughHand
     return result;
   }
   set_follow(follow);
+  stop_previous.armed = false;
   publish_status("following");
   for (;;) {
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
@@ -264,8 +285,7 @@ srf_nav::NavigateThroughPosesResult BtNavigatorNode::execute_through(ThroughHand
       result.error_msg = "취소";
       return result;
     }
-    if (preempt_.load()) {
-      set_follow(nullptr);
+    if (replaced()) {
       result.error_msg = kReplaced;
       return result;
     }
@@ -381,8 +401,22 @@ srf_nav::NavigateThroughPosesFeedback BtNavigatorNode::through_feedback(
 }
 
 srf_nav::NavigateToPoseResult BtNavigatorNode::execute(NavigateHandle& handle) {
+  ++waiting_;
   std::lock_guard<std::mutex> execution(execute_mutex_);
+  --waiting_;
   srf_nav::NavigateToPoseResult result;
+  // 새 목표에 밀려 끝난 앞 목표의 FollowPath 는 아직 돈다 (끊김 없이 넘겨받으려고). 이 목표가 넘겨받지 못하고 끝나면 세운다
+  struct StopPrevious {
+    BtNavigatorNode& node;
+    bool armed = true;
+    ~StopPrevious() {
+      if (!armed) return;
+      if (const auto previous = node.current_follow()) {
+        previous->cancel();
+        node.set_follow(nullptr);
+      }
+    }
+  } stop_previous{*this};
   preempt_.store(false);
   cancel_requested_.store(false);
   if (handle.is_cancel_requested()) {
@@ -411,6 +445,7 @@ srf_nav::NavigateToPoseResult BtNavigatorNode::execute(NavigateHandle& handle) {
     return result;
   }
   set_follow(follow);
+  stop_previous.armed = false;
   publish_status("following");
   double planned_at = now();
   for (;;) {
@@ -423,8 +458,7 @@ srf_nav::NavigateToPoseResult BtNavigatorNode::execute(NavigateHandle& handle) {
       result.error_msg = "취소";
       return result;
     }
-    if (preempt_.load()) {
-      set_follow(nullptr);
+    if (replaced()) {
       result.error_code = srf_nav::NavigateToPoseResult::NONE;
       result.error_msg = kReplaced;
       return result;

@@ -262,14 +262,21 @@ void CostmapNode::on_cloud(const std::string& source, const srf_engine::msgs::Po
     return;
   }
   if (!cloud.header.frame_id.empty() && cloud.header.frame_id != global_frame_.value()) {
+    // 구름을 찍은 때의 자세로 옮긴다 (on_scan 과 같다). 최신 자세로 옮기면 카메라 지연 (수십 ms) 동안 돈 만큼 장애물이 밀려 찍힌다
+    srf_engine::msgs::Transform transform;
     try {
-      const auto transform = buffer_.lookup_transform(global_frame_.value(), cloud.header.frame_id).transform;
-      for (auto& p : points) {
-        const auto q = srf_engine::math::apply(transform, srf_engine::msgs::Point{p[0], p[1], p[2]});
-        p = {static_cast<float>(q.x), static_cast<float>(q.y), static_cast<float>(q.z)};
-      }
+      transform = buffer_.lookup_transform(global_frame_.value(), cloud.header.frame_id,
+                                           cloud.header.stamp == 0.0 ? std::nullopt : std::optional<double>(cloud.header.stamp)).transform;
     } catch (const srf_tf::TransformException&) {
-      return;  // 아직 TF 가 없다
+      try {
+        transform = buffer_.lookup_transform(global_frame_.value(), cloud.header.frame_id).transform;
+      } catch (const srf_tf::TransformException&) {
+        return;  // 아직 TF 가 없다
+      }
+    }
+    for (auto& p : points) {
+      const auto q = srf_engine::math::apply(transform, srf_engine::msgs::Point{p[0], p[1], p[2]});
+      p = {static_cast<float>(q.x), static_cast<float>(q.y), static_cast<float>(q.z)};
     }
   }
   std::lock_guard<std::mutex> lock(mutex_);
@@ -350,6 +357,12 @@ void CostmapNode::on_scan(const std::string& source, const srf_engine::msgs::Las
     }
   }
   obstacles_.insert(marks.begin(), marks.end());
+  if (rolling_window_.value()) {  // 창을 벗어난 칸은 다시 지워질 일이 없다: 두면 달리는 내내 쌓이고 rebuild 마다 통째로 복사된다
+    const int reach_i = static_cast<int>(width_.value() / resolution) + 2, reach_j = static_cast<int>(height_.value() / resolution) + 2;
+    std::erase_if(obstacles_, [&](const std::pair<int, int>& cell) {
+      return std::abs(cell.first - origin_i) > reach_i || std::abs(cell.second - origin_j) > reach_j;
+    });
+  }
 }
 
 void CostmapNode::rebuild() {
@@ -428,7 +441,7 @@ void CostmapNode::rebuild() {
     for (const auto& [source, points] : clouds) {
       (void)source;
       for (const auto& p : *points) {
-        if (p[2] < low || p[2] > high) {
+        if (!(p[2] >= low && p[2] <= high) || !std::isfinite(p[0]) || !std::isfinite(p[1])) {  // NaN 은 어느 비교에도 걸리지 않는다
           continue;
         }
         const auto cell = costmap->world_to_map(p[0], p[1]);
