@@ -49,11 +49,19 @@ flowchart LR
 1. **Plugin setup**: for each id in `controller_plugins`, creates the plugin from `<id>.plugin`, passes it the server registry (`set_registry`, used by Rotation Shim to create its primary), then calls `configure(*this, id)`.
 2. **Goal start**: if `controller_id` is empty, the **first** entry of `controller_plugins` is used. Empty path → `INVALID_PATH`; if the path frame cannot be transformed into the costmap frame → `TF_ERROR`.
 3. **Cycle**: a server timer raises a tick every `1/controller_frequency`, and the execution loop waits for the tick and computes once.
-4. **Robot pose and velocity**: pose comes from the local costmap's `get_robot_pose()` (costmap frame → `robot_base_frame` TF); velocity comes from the `twist` of the `odom` topic (linear x, angular z).
+4. **Robot pose and velocity**: pose comes from the local costmap's `get_robot_pose()` (costmap frame → `robot_base_frame` TF); velocity comes from the `twist` of the `odom` topic (linear x, y, z, angular z).
 5. **Arrival check**: based on the distance and yaw difference between the robot and the last path point (the goal checker is built into the server).
 6. **Final rotation**: if position is within tolerance but heading is off, the server rotates with its own P control without calling the plugin.
 7. **Progress checker**: when the robot moves at least `required_movement_radius` or turns at least `required_angle` from the reference pose, a new reference is taken. If that doesn't happen within `movement_time_allowance` seconds of taking a reference, the goal fails.
 8. **Speed limit**: follows the `speed_limit` topic (published by the costmap's `speed_filter`). Applies to linear velocity only.
+
+### Altitude and sideways motion
+
+- `linear.y` produced by a plugin (DWB with `max_vel_y`, MPPI `Omni`) is published with the same speed limit, acceleration limit and end-of-path slowdown as `linear.x`.
+- `max_vel_z > 0` enables altitude following (default `0`: height is ignored). `linear.z = altitude_gain × height error`, clamped to ±`max_vel_z`, towards the path point `altitude_lookahead_dist` ahead (3D distance).
+- If that height error exceeds `general_goal_checker.z_goal_tolerance`, the robot only climbs or descends (no forward motion) until it is back within it.
+- Arrival then also needs the height within tolerance, and vertical movement counts as progress.
+- With a `voxel_layer` local costmap, plugins check collision in the layer at the robot's height.
 
 ## Interface
 
@@ -99,6 +107,10 @@ Result error codes (`FollowPathResult`): `NONE`=0, `UNKNOWN`=100, `INVALID_CONTR
 | `max_angular_accel` | double | `0.0` | ≥ 0 | 0 = no acceleration limit (rad/s²) |
 | `general_goal_checker.xy_goal_tolerance` | double | `0.25` | > 0 | Arrival distance (m) |
 | `general_goal_checker.yaw_goal_tolerance` | double | `0.25` | > 0 | Arrival angle (rad) |
+| `max_vel_z` | double | `0.0` | ≥ 0 | Max `linear.z` (m/s); 0 = no altitude control |
+| `altitude_gain` | double | `1.0` | > 0 | P gain on height error |
+| `altitude_lookahead_dist` | double | `0.5` | ≥ 0 | How far ahead on the path to take the target height (m) |
+| `general_goal_checker.z_goal_tolerance` | double | `0.15` | > 0 | Height tolerance (m), used when `max_vel_z > 0` |
 | `progress_checker.required_movement_radius` | double | `0.5` | > 0 | Moving this far counts as "progress" (m) |
 | `progress_checker.movement_time_allowance` | double | `10.0` | > 0 | How long to tolerate no progress (s) |
 | `progress_checker.required_angle` | double | `0.5` | > 0 | Turning this far also counts as "progress" (rad) |
@@ -136,6 +148,7 @@ To follow a path to the end on the same thread without the action, call `control
 
 ## Caveats and limitations
 
+- A newer path still waiting in the queue also preempts the running one.
 - When preempted by a new goal, it does not publish `cmd_vel` 0 (because the new goal will continue publishing velocity right away). If that new goal then fails immediately, the failure publishes the 0.
 - If `odom` doesn't arrive, the plugin receives zero velocity (which can make DWB, which uses acceleration limits, or RPP's rotation behave oddly).
 - The arrival check is based on the **last path point**. Without planner_server, which sets the path's end yaw to the goal yaw, the heading check may not behave as intended.

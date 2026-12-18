@@ -1,6 +1,6 @@
 # costmap — CostmapNode, layers, and filters
 
-> **Summary**: Layers the map (`map`), laser (`scan`), and map marker zones (`map_markers`) in turn to build a grid with a **0~255 cost per cell**, and publishes it on `<name>/costmap`. planner_server and controller_server read this node's `costmap()` directly.
+> **Summary**: Layers the map (`map`), laser (`scan`), point clouds (`voxel_layer`), and map marker zones (`map_markers`) in turn to build a grid with a **0~255 cost per cell**, and publishes it on `<name>/costmap`. planner_server and controller_server read this node's `costmap()` directly.
 
 ## When to use
 
@@ -33,8 +33,9 @@ flowchart TD
     G2["local (rolling_window=true)<br/>width×height window centered on the robot<br/>if static_layer is present and the map frame matches, copies the window area from the map"]
   end
   BASE --> OB["2. obstacle_layer<br/>obstacle cells remembered from the laser = 254"]
-  OB --> KO["3. keepout_filter<br/>cells inside kind 'keepout' zones = 254"]
-  KO --> IN["4. inflation_layer<br/>spread cost around 254 cells"]
+  OB --> VX["3. voxel_layer<br/>cloud points in the height band = 254<br/>(2D grid + optional height layers)"]
+  VX --> KO["4. keepout_filter<br/>cells inside kind 'keepout' zones = 254"]
+  KO --> IN["5. inflation_layer<br/>spread cost around 254 cells"]
   IN --> PUB["swap costmap_ → publish 'node_name/costmap' (latched)"]
   SP["speed_filter (separate, periodic)<br/>if the robot is inside a kind 'speed' zone<br/>publish speed_limit"]
 ```
@@ -45,7 +46,7 @@ When it repaints:
 flowchart LR
   M["map received"] --> R["rebuild()"]
   K["map_markers received<br/>(with keepout_filter)"] --> R
-  T["timer 1/update_frequency<br/>(with rolling_window or obstacle_layer)"] --> R
+  T["timer 1/update_frequency<br/>(with rolling_window, obstacle_layer or voxel_layer)"] --> R
   S["scan received"] --> O["update only the obstacle cell set<br/>(painted on the next rebuild)"]
 ```
 
@@ -63,6 +64,21 @@ Converts `map` (OccupancyGrid) cell by cell: **65 or above → 254**, 0~64 → 0
   - if the hit point is within `obstacle_max_range`, that cell is **remembered as an obstacle**.
 - The memory is a set of grid coordinates relative to (0, 0) in `global_frame`, so it persists as the rolling window moves. It does not fade over time; cells are cleared **only when a beam passes through them**.
 - With `scan_period > 0`, scans arriving more often than that are dropped.
+- On a rolling costmap, remembered cells that have left the window are forgotten.
+
+### voxel_layer
+
+Point cloud obstacles, for robots with altitude (drones) or 3D sensors. Add `voxel_layer` to `plugins`.
+
+- Subscribes to `<source>.topic` (`PointCloud2`, `QOS_SENSOR_DATA`) for each source in `point_cloud_sources` (default `map_surface`; a lidar `points` topic works too).
+- A cloud in another frame is moved into `global_frame` with the TF at its stamp (latest TF if that fails; dropped if there is none).
+- **Each message is the whole current obstacle set of that source**: the previous points are discarded. There is no ray clearing and no expiry.
+- Points with `min_obstacle_height ≤ z ≤ max_obstacle_height` (z in `global_frame`) become 254 in the 2D grid. With `z_voxels > 0` they are also marked in their height layer: layer `k` covers `[origin_z + k·z_resolution, origin_z + (k+1)·z_resolution)`.
+- The 2D map (`static_layer`) has no height, so only its **unknown** cells are copied to the height layers. Map walls are not in them; walls must come from the clouds. `keepout_filter` applies to all layers.
+- `z_voxels = 0` keeps a pure 2D costmap (the cloud is only projected).
+- Inflation runs per layer; cells within the inscribed radius above or below a wall become 253.
+- With height layers, controllers and behaviors check collision at the robot's altitude (a height outside the layers counts as blocked), and Navfn, Theta\* and Smac 2D can plan in 3D ([planners.md](planners.md#3d-planning)).
+- It also publishes `<node_name>/costmap_voxels` (`PointCloud2`, latched): one coloured point per costed voxel. Only the outer voxels of obstacles are sent, byte 16 of each point is the kind (1–253 cost, 254 obstacle, 255 obstacle with open top), and above 120 000 points the inflation tail is dropped, then points are subsampled.
 
 ### keepout_filter
 
@@ -70,7 +86,7 @@ For each zone in `map_markers` with `kind == "keepout"`, it transforms the groun
 
 ### inflation_layer
 
-Stamps a circular kernel only from **edge** 254 cells (those with a non-254 cell above, below, left, or right). For distance `d`:
+Stamps a circular kernel (inscribed radius = `robot_radius`, or the nearest footprint edge) only from **edge** 254 cells (those with a non-254 cell above, below, left, or right). For distance `d`:
 
 - `d ≤ robot_radius` → 253 (inscribed radius = body touches)
 - `robot_radius < d ≤ inflation_radius` → `252 · exp(−cost_scaling_factor · (d − robot_radius))`
@@ -88,7 +104,7 @@ Every `update_frequency` period it checks the robot pose (`global_frame → robo
 
 ### footprint
 
-The robot's shape is represented **only by the radius `robot_radius`**. There is no polygon footprint parameter. The 253 band from inflation is exactly "the area a circular robot touches", and controllers and planners check cost only at the robot's **center point**.
+`footprint` is a polygon string `"[[x, y], ...]"` in `robot_base_frame`; empty or `"[]"` (default) means a circle of `robot_radius`. With a footprint, inflation uses its inscribed radius (nearest edge), controllers, Rotation Shim and behaviors check the polygon outline at each pose against 254, and planners still check only the center cell.
 
 ## Interface
 
@@ -98,10 +114,14 @@ The robot's shape is represented **only by the radius `robot_radius`**. There is
 |---|---|---|---|---|
 | In | `map` (`map_topic`) | `nav_msgs/OccupancyGrid` | `QOS_LATCHED` | `static_layer` |
 | In | `<source>.topic` (default `scan`) | `sensor_msgs/LaserScan` | `QOS_SENSOR_DATA` | `obstacle_layer` |
+| In | `<source>.topic` (default `map_surface`) | `sensor_msgs/PointCloud2` | `QOS_SENSOR_DATA` | `voxel_layer` |
 | In | `map_markers` (`markers_topic`) | `srf_msgs/MapMarkers` | `QOS_LATCHED` | `keepout_filter` or `speed_filter` |
 | In | `tf`, `tf_static` | | | always |
 | Out | `<node_name>/costmap` | `nav_msgs/OccupancyGrid` | `QOS_LATCHED` | every rebuild |
+| Out | `<node_name>/costmap_voxels` | `sensor_msgs/PointCloud2` | `QOS_LATCHED` | every rebuild with height layers |
 | Out | `speed_limit` (`speed_limit_topic`) | `nav2_msgs/SpeedLimit` | `QOS_LATCHED` | `speed_filter`, when the value changes |
+
+Service `<node_name>/set_publish` (`std_srvs/SetBool`): `false` publishes one empty grid and stops publishing `costmap` (the costmap is still computed and used); `true` publishes again.
 
 ### Parameters
 
@@ -109,8 +129,9 @@ The robot's shape is represented **only by the radius `robot_radius`**. There is
 |---|---|---|---|---|
 | `global_frame` | string | `"map"` | | Costmap frame (`odom` for local) |
 | `robot_base_frame` | string | `"base_footprint"` | | |
-| `plugins` | string[] | `["static_layer", "inflation_layer"]` | Only `static_layer` · `obstacle_layer` · `inflation_layer` · `keepout_filter` · `speed_filter` | Layers and filters to enable (paint order is fixed as in the diagram above) (read-only) |
+| `plugins` | string[] | `["static_layer", "inflation_layer"]` | Only `static_layer` · `obstacle_layer` · `voxel_layer` · `inflation_layer` · `keepout_filter` · `speed_filter` | Layers and filters to enable (paint order is fixed as in the diagram above) (read-only) |
 | `robot_radius` | double | `0.1` | > 0 | Robot radius = inscribed radius (m) |
+| `footprint` | string | `"[]"` | `[]` or a polygon | See [footprint](#footprint) |
 | `inflation_radius` | double | `0.55` | > 0 | Inflation end distance (m) |
 | `cost_scaling_factor` | double | `3.0` | > 0 | Inflation decay rate |
 | `track_unknown_space` | bool | `true` | | Whether map −1 becomes 255 (unknown) or 0 (free) |
@@ -126,6 +147,18 @@ The robot's shape is represented **only by the radius `robot_radius`**. There is
 | `raytrace_max_range` | double | `3.0` | > 0 | Max length of clearing beams (m) |
 | `markers_topic` | string | `"map_markers"` | | Read-only |
 | `speed_limit_topic` | string | `"speed_limit"` | | |
+
+Declared only with `voxel_layer` (the height values repaint at once when changed):
+
+| Name | Type | Default | Validation | Description |
+|---|---|---|---|---|
+| `point_cloud_sources` | string[] | `["map_surface"]` | | Source names (read-only) |
+| `<source>.topic` | string | source name | | Read-only |
+| `min_obstacle_height` | double | `0.05` | | Lower points are ignored (floor), m |
+| `max_obstacle_height` | double | `2.0` | | Higher points are ignored, m |
+| `z_voxels` | int | `16` | 0–1024 | Number of height layers, 0 = 2D only |
+| `z_resolution` | double | `0.2` | > 0 | Layer thickness, m |
+| `origin_z` | double | `0.0` | | Bottom of layer 0, m |
 
 ### C++ accessors
 
@@ -169,10 +202,10 @@ Zones come in through `map_markers`, published by the `map_marker` node. For exa
 
 - **Same**: cost values (0/253/254/255) and the `OccupancyGrid` conversion rule, the inflation formula, layer names, the `<name>/costmap` topic, and the `SpeedLimit` convention.
 - **Different**:
-  - Layers are not plugins but **a fixed set of five, enabled by name**, and the paint order is fixed too.
+  - Layers are not plugins but **a fixed set of six, enabled by name**, and the paint order is fixed too.
   - **Costmap filters are built from map marker zones, not mask images** (`keepout_filter`, `speed_filter`). There is no `filter_info` server or mask topic.
-  - Footprint is radius only. There is no `footprint` polygon parameter.
-  - Obstacle memory has no time decay, no height (z) handling, and no point cloud input (LaserScan only).
+  - Planners ignore the `footprint` polygon (center cell only).
+  - Obstacle memory has no time decay. `voxel_layer` takes each cloud as the whole obstacle set: no raytracing or voxel clearing.
   - static_layer has no intermediate costs (`unknown_cost_value`, `lethal_cost_threshold` parameters). The threshold 65 is a code constant.
   - No lifecycle and no `clear_entirely_*` services.
 
@@ -194,4 +227,4 @@ Zones come in through `map_markers`, published by the `map_marker` node. For exa
 
 - [`include/srf_nav/nodes/costmap_node.hpp`](../../include/srf_nav/nodes/costmap_node.hpp) · [`costmap_node.cpp`](../../src/nodes/costmap_node.cpp)
 - [`include/srf_nav/costmap/costmap.hpp`](../../include/srf_nav/costmap/costmap.hpp) · [`costmap.cpp`](../../src/costmap/costmap.cpp) — grid, inflation, conversion tables
-- [`tests/test_map_marker.cpp`](../../tests/test_costmap_filters.cpp) — keepout and speed filter tests
+- [`tests/test_costmap_filters.cpp`](../../tests/test_costmap_filters.cpp) — keepout and speed filter tests · [`tests/test_nav_3d.cpp`](../../tests/test_nav_3d.cpp) — voxel layer and 3D driving

@@ -1,6 +1,6 @@
 # Local controller plugins — RPP, DWB, MPPI, Rotation Shim
 
-> **Summary**: The four "current pose, velocity, path, local costmap → (linear velocity, angular velocity)" calculators that controller_server calls every cycle, and how to write your own.
+> **Summary**: The four "current pose, velocity, path, local costmap → velocity (linear x, angular, optionally linear y)" calculators that controller_server calls every cycle, and how to write your own.
 
 ## Which one to use
 
@@ -66,6 +66,7 @@ flowchart TD
 | `lookahead_time` | double | `1.5` | Velocity-scaled lookahead = \|v\|·this value |
 | `use_velocity_scaled_lookahead_dist` | bool | `false` | Use velocity-scaled lookahead |
 | `use_rotate_to_heading` | bool | `true` | Rotate in place when the carrot heading difference is large |
+| `allow_reversing` | bool | `false` | Drive backward when the carrot is behind; the carrot does not pass the path's first cusp. Needs `use_rotate_to_heading=false` (otherwise reversing is off, with a warning) |
 | `rotate_to_heading_angular_vel` | double | `1.8` | Max angular velocity for in-place rotation (rad/s) |
 | `rotate_to_heading_min_angle` | double | `0.785` | Rotate in place above this angle (rad) |
 | `max_angular_accel` | double | `3.2` | Angular acceleration limit for in-place rotation (rad/s²) |
@@ -104,6 +105,9 @@ All numeric parameters must be > 0.
 | `PathAlign.scale` · `GoalAlign.scale` | double | `32.0` · `24.0` | ≥ 0 |
 | `PathAlign.forward_point_distance` · `GoalAlign.forward_point_distance` | double | `0.325` · `0.325` | ≥ 0 |
 | `RotateToGoal.scale` | double | `32.0` | ≥ 0 — **declared but unused** |
+| `min_vel_y` · `max_vel_y` | double | `0.0` · `0.0` | holonomic sampling when max > min |
+| `acc_lim_y` · `decel_lim_y` | double | `2.5` · `-2.5` | > 0 · < 0 |
+| `vy_samples` | int | `5` | > 0 |
 
 ## MPPI
 
@@ -147,6 +151,8 @@ Critics (each weighted by `<id>.<Critic>.cost_weight`):
 | `PathFollowCritic.cost_weight` · `.threshold_to_consider` · `.offset_from_furthest` | double · double · int | `5.0` · `1.0` · `6` | |
 | `PathAngleCritic.cost_weight` · `.offset_from_furthest` · `.max_angle_to_furthest` | double · int · double | `2.0` · `4` · `0.785` | |
 | `PreferForwardCritic.cost_weight` | double | `5.0` | |
+| `motion_model` | string | `"DiffDrive"` | `DiffDrive` or `Omni` (also samples `vy`: holonomic) |
+| `vy_std` · `vy_max` | double | `0.2` · `0.5` | > 0 (used with `Omni`) |
 
 ## Rotation Shim
 
@@ -233,9 +239,9 @@ registry.add("my_pkg::MyController", [] { return std::make_unique<MyController>(
 
 - **Same**: plugin name strings, main parameter names and defaults (based on TurtleBot3 values), and the contract of receiving the parent node in `configure(parent, name)`.
 - **Different**:
-  - All are **simplified reimplementations**. For example: RPP has no cost-based slowdown (`use_cost_regulated_linear_velocity_scaling`); DWB critics are a fixed set of six (not a plugin list); MPPI adds one noise sample per candidate to the whole sequence (not per time step), and its motion model is differential drive only.
-  - Collision checking uses the **robot's center point** against the inflated costmap (≥ 253), not a footprint.
-  - Rotation Shim's collision check during rotation looks only at **the single cell the robot occupies**.
+  - All are **simplified reimplementations**. For example: RPP has no cost-based slowdown (`use_cost_regulated_linear_velocity_scaling`); DWB critics are a fixed set of six (not a plugin list); MPPI adds one noise sample per candidate to the whole sequence (not per time step), and its motion models are `DiffDrive` and `Omni`.
+  - Collision checking uses the `footprint` outline (≥ 254) when the costmap has one, otherwise the **robot's center point** (≥ 253, ignoring the first 0.1 m around the robot); with height layers, at the robot's height.
+  - Rotation Shim's collision check during rotation looks only at **the single cell the robot occupies** (the footprint outline if the costmap has one).
 
 ## Caveats and limitations
 

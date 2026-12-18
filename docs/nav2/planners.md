@@ -48,6 +48,16 @@ flowchart TD
 - Moving through unknown cells (255) is costed as 252.
 - Path heading (yaw) and handling of the last point are done by [planner_server](planner_server.md).
 
+## 3D planning
+
+planner_server calls `create_plan_3d`. When the costmap has height layers ([costmap.md › voxel_layer](costmap.md#voxel_layer)) and `plan_3d=true`, Navfn, Theta\* and Smac 2D search the voxels with 26 neighbors (no corner cutting), using their own `tolerance`, `allow_unknown` and cost weights:
+
+- Navfn: step = metres × (1 + 0.8·cost/50); heuristic only with `use_astar`.
+- Theta\*: any-angle, weights `w_euc_cost` / `w_traversal_cost`.
+- Smac 2D: A\* with `cost_travel_multiplier` and `max_iterations`; **no path smoothing** in 3D.
+
+Start or goal outside the height layers gives `START_OUTSIDE_MAP` / `GOAL_OUTSIDE_MAP`. Smac Hybrid and custom plugins that only implement `create_plan` get the 2D path with an altitude ramp.
+
 ## Navfn
 
 - Move cost = cell distance (1 or √2) × (`50 + 0.8 × cell cost`). It routes around cells near walls (high cost).
@@ -147,7 +157,7 @@ registry.add("my_pkg::StraightLine", [] { return std::make_unique<StraightLine>(
 // PlannerServerNode(context, global, name, params, registry)
 ```
 
-If you need parameters, override `configure(Node& node, const std::string& name)` and call `node.declare_parameter(name + ".x", …)`. `global_planner.hpp` provides the helpers `endpoints`, `make_passable`, `walk_back`, `to_world`, `densify`, and `line_cells_bresenham`.
+Override `create_plan_3d` as well if the planner should use the height layers (`plan_voxels` is the shared voxel search). If you need parameters, override `configure(Node& node, const std::string& name)` and call `node.declare_parameter(name + ".x", …)`. `global_planner.hpp` provides the helpers `endpoints`, `make_passable`, `walk_back`, `to_world`, `densify`, and `line_cells_bresenham`.
 
 ## Compared with ROS 2 Nav2
 
@@ -155,7 +165,7 @@ If you need parameters, override `configure(Node& node, const std::string& name)
 - **Different**: all are **simplified reimplementations**.
   - Navfn outputs the cell path of a grid Dijkstra/A\* as is, rather than the original's potential field interpolation and gradient descent.
   - Smac 2D's smoother is simple iterative smoothing, and Smac Hybrid has no analytic expansion, goal heading matching, or path smoothing.
-  - There is no footprint collision checking; only the cost of the robot's center cell (including inflation) is considered.
+  - Planners do no footprint collision checking; only the cost of the robot's center cell (including inflation) is considered.
 
 ## Caveats and limitations
 

@@ -2,9 +2,9 @@ English · [한국어](README_KO.md)
 
 # srf-nav
 
-Navigation for [srf](https://github.com/dooboostore-robotics/srf), the ROS 2–style C++ robotics framework: a **Nav2-style stack** (costmaps, global planners, local controllers, recovery behaviors and a behavior-tree navigator), the standalone **driving nodes** that sit around it (a lightweight A\* navigator, a velocity smoother and a collision monitor), the **map nodes** (map server, saver and catalog), **frontier exploration**, the nav2 **messages** with their wire codecs, and **viewer panels** for srf-viz.
+Navigation for [srf](https://github.com/dooboostore-robotics/srf), the ROS 2–style C++ robotics framework: a **Nav2-style stack** (costmaps, global planners, local controllers, recovery behaviors and a behavior-tree navigator), the standalone **driving nodes** that sit around it (a lightweight A\* navigator, a velocity smoother and a collision monitor), **frontier exploration**, the nav2 **messages** with their wire codecs, and **viewer panels** for srf-viz.
 
-It uses the same action names, messages and plugin names as ROS 2 Nav2. Everything is in the `srf_nav::srf_nav` namespace under `srf_nav/` — the path is the library is the namespace; class, message, action and service names stay Nav2's on purpose.
+The map nodes live in [srf-map](https://github.com/dooboostore-robotics/srf-map). It uses the same action names, messages and plugin names as ROS 2 Nav2. Everything is in the `srf_nav` namespace under `srf_nav/` — the path is the library is the namespace; class, message, action and service names stay Nav2's on purpose.
 
 ## Nodes
 
@@ -35,6 +35,8 @@ All names are global (no node-name prefix; one nav2 stack per `Context`).
 | `plan` | topic (latched) | planner_server, bt_navigator, navigator | `nav_msgs/Path` |
 | `local_plan` | topic | controller_server | `nav_msgs/Path` |
 | `<costmap_name>/costmap` | topic (latched) | CostmapNode | `nav_msgs/OccupancyGrid` |
+| `<costmap_name>/costmap_voxels` | topic (latched) | CostmapNode (`voxel_layer`) | `sensor_msgs/PointCloud2` |
+| `<costmap_name>/set_publish` | service | CostmapNode | `std_srvs/SetBool` |
 | `speed_limit` | topic (latched) | CostmapNode (`speed_filter`) → controller_server | `nav2_msgs/SpeedLimit` |
 | `goal_status` | topic (latched) | bt_navigator | `std_msgs/String` |
 | `goal_pose` · `goal_poses` → `cmd_vel_nav` | topics | navigator | `geometry_msgs/PoseStamped` · `nav_msgs/Path` → `geometry_msgs/Twist` |
@@ -42,9 +44,21 @@ All names are global (no node-name prefix; one nav2 stack per `Context`).
 | `cmd_vel_mux` + `scan` → `cmd_vel`, `collision_status` | topics | collision_monitor | `geometry_msgs/Twist`, `sensor_msgs/LaserScan` → `geometry_msgs/Twist`, `std_msgs/String` |
 | `explore` | action | frontier_explorer | `std_msgs/String` goal / result |
 
+### 3D driving (robots with altitude)
+
+All opt-in; with the defaults ground robots behave as before.
+
+- **Costmap**: add `voxel_layer` to `plugins`. Points of the `PointCloud2` sources (`point_cloud_sources`, default `map_surface`) between `min_obstacle_height` and `max_obstacle_height` (0.05–2.0 m) become obstacles and are also marked in height layers `z_voxels` · `z_resolution` · `origin_z` (16 · 0.2 · 0.0). One message is the whole obstacle set of its source (no ray clearing). `cloud_min_range` (0.0 m) drops points closer than that to the sensor (the robot's own gripper in a wrist camera) — for clouds in the sensor frame. 2D map walls are not in the height layers.
+- **Planner**: with height layers Navfn · Theta\* · Smac 2D search in 3D; otherwise the 2D path gets a start→goal altitude ramp. `plan_3d` (default `true`; `false` for wheeled robots), `keep_altitude` (default `false`; a goal z of 0 means "keep the current height").
+- **Controller**: `max_vel_z` > 0 follows the path height with `linear.z` (`altitude_gain` 1.0, `altitude_lookahead_dist` 0.5, `general_goal_checker.z_goal_tolerance` 0.15); a larger height error is corrected before moving forward. Sideways `linear.y`: DWB `max_vel_y`, MPPI `motion_model: Omni`.
+- **velocity_smoother · collision_monitor**: pass `linear.y` / `linear.z` (`max_linear_speed_y|z`, `max_linear_accel_y|z`).
+- **Limits**: recovery behaviors move on the ground only. `navigate_through_poses` and `compute_path_through_poses` do not keep the height for 2D waypoints (z = 0).
+
+Full parameters: [docs/nav2](docs/nav2/README.md).
+
 ### Across processes: the wire codecs
 
-`srf_nav::register_codecs()` (`srf_nav/codecs.hpp`) registers the codecs of the four navigate / compute-path actions and the LoadMap / SaveMap / DeleteMap services with srf-engine's peer network (`net::register_action_codec`, `net::register_rpc_codec`). Names and byte layout are those the engine used before the split, so older peers still talk to newer ones (`tests/test_nav_codecs.cpp` pins the bytes). It is idempotent; `BtNavigatorNode`, `PlannerServerNode`, the map nodes, `FrontierExplorerNode` and the viewer plugins call it themselves. Call it yourself in a process that only sends these goals or calls to another process.
+`srf_nav::register_codecs()` (`srf_nav/codecs.hpp`) registers the codecs of the four navigate / compute-path actions and the LoadMap / SaveMap / DeleteMap services with srf-engine's peer network (`net::register_action_codec`, `net::register_rpc_codec`). Names and byte layout are those the engine used before the split, so older peers still talk to newer ones (`tests/test_nav_codecs.cpp` pins the bytes). It is idempotent; `BtNavigatorNode`, `PlannerServerNode`, `FrontierExplorerNode` and the viewer plugins call it themselves. Call it yourself in a process that only sends these goals or calls to another process.
 
 A typical velocity chain: nav2 / navigator → `cmd_vel_nav` → `twist_mux` (srf-engine) → `velocity_smoother` → `collision_monitor` → `cmd_vel` → wheel controller. See [docs/nav2/README.md](docs/nav2/README.md) for the full data flow.
 
@@ -55,6 +69,8 @@ Copy the blocks in order. Each one was run as written on macOS and on clean Ubun
 ### 1. Prerequisites
 
 CMake 3.25 or newer, a C++20 compiler, git and zlib (for srf-engine) — nothing else.
+
+CMake also pulls in [srf-tf](https://github.com/dooboostore-robotics/srf-tf) and [srf-map](https://github.com/dooboostore-robotics/srf-map) the same way (sibling checkout, else downloaded; `SRF_TF_DIR`, `SRF_MAP_DIR`).
 
 **macOS** — the Xcode Command Line Tools (compiler, git, zlib) and [Homebrew](https://brew.sh) for CMake:
 
@@ -99,7 +115,7 @@ cmake --build build -j 4
 ctest --test-dir build --output-on-failure
 ```
 
-You should see `100% tests passed, 0 tests failed out of 1` (`srf_nav_tests`: the whole Nav2-style stack driving to goals, every planner and controller plugin, costmap filters, the wire codecs, the map nodes and frontier exploration). The concurrency stress test runs only with `SRF_STRESS=1`.
+You should see `100% tests passed, 0 tests failed out of 1` (`srf_nav_tests`: the whole Nav2-style stack driving to goals, every planner and controller plugin, costmap filters, the wire codecs, frontier exploration, parameters and 3D driving). The concurrency stress test runs only with `SRF_STRESS=1`.
 
 ### 6. Try it
 
@@ -177,7 +193,7 @@ Panels for the [srf-viz](https://github.com/dooboostore-robotics/srf-viz) viewer
 | Qt | `srf_nav::viz_qt` (`viz/qt/srf_nav_qt_plugins.hpp`) | `srf_nav::viz::register_qt_plugins(registry, options.plugins);` | `slam` (dock "SLAM / Map"), `navigation` (dock "Navigation") |
 | Web | `srf_nav::viz_web` (`viz/web/srf_nav_web_plugins.hpp`) | `srf_nav::viz::register_web_plugins(registry, {"slam", "navigation", "mapeditor"});` | `slam`, `navigation`, `mapeditor` |
 
-In the web viewer `navigation` also draws the global / local costmap, plan, local plan, the sent goal and the waypoints on the 2D and 3D views, and owns map clicks (goal, Initialpose Estimate, waypoints: `host.addMapTool`). The plugins relay what they read (costmaps, `plan`, `local_plan`, `goal_status`, `slam_status`, `map`, `map_list`, `map_name`, `map_status`, `collision_status`).
+In the web viewer `navigation` also draws the global / local costmap, plan, local plan, the sent goal and the waypoints on the 2D and 3D views, and owns map clicks (goal, Initialpose Estimate, waypoints: `host.addMapTool`). The 3D tab draws the height-layer costmap (`costmap_voxels`) as volumes, and a goal can be placed there, adjusted in height and heading, then sent (the Qt viewer too). `nav/navigate_to_pose` · `nav/compute_path_to_pose` take an optional `z`. The plugins relay what they read (costmaps, `plan`, `local_plan`, `goal_status`, `slam_status`, `map`, `map_list`, `map_name`, `map_status`, `collision_status`).
 
 The web plugins are `srf_viz::web::VizWebPlugin`s: `configure()` adds this repo's `viz/web/www` (`plugins/slam.js`, `navigation.js`, `mapeditor.js`) to the gateway's static folders and attaches the gateway RPCs their panels call — `nav/navigate_to_pose`, `nav/compute_path_to_pose`, `nav/navigate_through_poses`, `nav/compute_path_through_poses`, `nav/cancel` (navigation) and `map/load`, `map/save`, `map/delete`, `map/unload`, `map/slam_mode`, `map/image`, `map/image_put` (slam, mapeditor). The names and parameters are the ones srf-viz's core used to serve, so the core viewer's click-to-go and cancel (`www/app.js`) keep working once `navigation` is registered.
 
@@ -195,10 +211,10 @@ This repo's own `CMakeLists.txt` also ends with `add_subdirectory(viz)`. Example
 ```
 include/srf_nav/   msgs.hpp · codecs.hpp · bt_navigator · planner_server · controller_server · behavior_server
                    navigator · velocity_smoother · collision_monitor
-                   costmap/ · planners/ · controllers/ · explore/
+                   nodes/ · costmap/ · planners/ · controllers/
 src/               implementation, mirroring include/srf_nav/
 tests/             srf_nav_tests: test_nav2 · test_nav2_concurrency · test_costmap_filters · test_nav_codecs
-                   test_explore
+                   test_explore · test_nav_parameters · test_nav_3d
 benchmarks/        nav2_bench.cpp (srf_nav2_bench)
 viz/               viewer plugins: qt/ web/ (+ web/www/plugins/*.js) — see "Viewer plugins"
 docs/              nav2/ (stack overview, one page per server, plugins) · navigator · velocity_smoother · collision_monitor

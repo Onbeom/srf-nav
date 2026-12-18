@@ -2,9 +2,9 @@
 
 # srf-nav
 
-ROS 2 스타일 C++ 로보틱스 프레임워크인 [srf](https://github.com/dooboostore-robotics/srf)용 내비게이션입니다. **Nav2 스타일 스택**(costmap, global planner, local controller, recovery behavior, behavior tree navigator), 그 주변에서 동작하는 독립 **주행 node**(가벼운 A\* navigator, velocity smoother, collision monitor), **지도 node**(map server, saver, catalog), **frontier 탐색**, wire codec이 딸린 nav2 **메시지**, 그리고 srf-viz용 **뷰어 패널**이 들어 있습니다.
+ROS 2 스타일 C++ 로보틱스 프레임워크인 [srf](https://github.com/dooboostore-robotics/srf)용 내비게이션입니다. **Nav2 스타일 스택**(costmap, global planner, local controller, recovery behavior, behavior tree navigator), 그 주변에서 동작하는 독립 **주행 node**(가벼운 A\* navigator, velocity smoother, collision monitor), **frontier 탐색**, wire codec이 딸린 nav2 **메시지**, 그리고 srf-viz용 **뷰어 패널**이 들어 있습니다.
 
-action 이름, 메시지, 플러그인 이름은 ROS 2 Nav2와 같습니다. 모든 것이 `srf_nav/` 아래 `srf_nav::srf_nav` 네임스페이스에 있습니다 — 경로가 곧 라이브러리이고 곧 네임스페이스입니다. 클래스, 메시지, action, service 이름은 일부러 Nav2의 것을 그대로 씁니다.
+지도 node는 [srf-map](https://github.com/dooboostore-robotics/srf-map)에 있습니다. action 이름, 메시지, 플러그인 이름은 ROS 2 Nav2와 같습니다. 모든 것이 `srf_nav/` 아래 `srf_nav` 네임스페이스에 있습니다 — 경로가 곧 라이브러리이고 곧 네임스페이스입니다. 클래스, 메시지, action, service 이름은 일부러 Nav2의 것을 그대로 씁니다.
 
 ## Node
 
@@ -35,6 +35,8 @@ planner와 controller는 이름으로 등록되는 플러그인(`NavPlannerPlugi
 | `plan` | topic (latched) | planner_server, bt_navigator, navigator | `nav_msgs/Path` |
 | `local_plan` | topic | controller_server | `nav_msgs/Path` |
 | `<costmap_name>/costmap` | topic (latched) | CostmapNode | `nav_msgs/OccupancyGrid` |
+| `<costmap_name>/costmap_voxels` | topic (latched) | CostmapNode (`voxel_layer`) | `sensor_msgs/PointCloud2` |
+| `<costmap_name>/set_publish` | service | CostmapNode | `std_srvs/SetBool` |
 | `speed_limit` | topic (latched) | CostmapNode (`speed_filter`) → controller_server | `nav2_msgs/SpeedLimit` |
 | `goal_status` | topic (latched) | bt_navigator | `std_msgs/String` |
 | `goal_pose` · `goal_poses` → `cmd_vel_nav` | topic | navigator | `geometry_msgs/PoseStamped` · `nav_msgs/Path` → `geometry_msgs/Twist` |
@@ -42,9 +44,21 @@ planner와 controller는 이름으로 등록되는 플러그인(`NavPlannerPlugi
 | `cmd_vel_mux` + `scan` → `cmd_vel`, `collision_status` | topic | collision_monitor | `geometry_msgs/Twist`, `sensor_msgs/LaserScan` → `geometry_msgs/Twist`, `std_msgs/String` |
 | `explore` | action | frontier_explorer | `std_msgs/String` goal / result |
 
+### 3D 주행 (고도가 있는 로봇)
+
+모두 선택 기능이며 기본값에서는 지상 로봇의 동작이 그대로입니다.
+
+- **Costmap**: `plugins`에 `voxel_layer`를 넣으면 `PointCloud2`(`point_cloud_sources`, 기본 `map_surface`)의 `min_obstacle_height`~`max_obstacle_height`(0.05~2.0 m) 점이 장애물이 되고, `z_voxels`·`z_resolution`·`origin_z`(16 · 0.2 · 0.0) 높이 층에도 표시됩니다. 한 메시지가 그 소스의 장애물 전체입니다(광선 지우기 없음). `cloud_min_range`(0.0 m)보다 센서에 가까운 점은 버립니다(손목 카메라에 찍힌 자기 그리퍼) — 센서 좌표로 온 구름에 씁니다. 2D 지도의 벽은 높이 층에 들어가지 않습니다.
+- **Planner**: 높이 층이 있으면 Navfn · Theta\* · Smac 2D가 3D로 탐색하고, 그 밖에는 2D 경로에 시작→목표 높이를 잇습니다. `plan_3d`(기본 `true`; 바퀴 로봇은 `false`), `keep_altitude`(기본 `false`; 목표 z=0을 "지금 높이 유지"로 봄).
+- **Controller**: `max_vel_z`>0이면 `linear.z`로 경로 높이를 따라갑니다(`altitude_gain` 1.0, `altitude_lookahead_dist` 0.5, `general_goal_checker.z_goal_tolerance` 0.15). 높이 차가 허용치를 넘으면 먼저 오르내립니다. 옆 이동 `linear.y`: DWB `max_vel_y`, MPPI `motion_model: Omni`.
+- **velocity_smoother · collision_monitor**: `linear.y` / `linear.z`도 통과시킵니다(`max_linear_speed_y|z`, `max_linear_accel_y|z`).
+- **한계**: recovery는 지상 동작만 합니다. `navigate_through_poses`와 `compute_path_through_poses`는 2D 경유점(z=0)에서 높이를 유지하지 못합니다.
+
+파라미터 전체는 [docs/nav2](docs/nav2/README.md)를 보세요.
+
 ### 프로세스 간 통신: wire codec
 
-`srf_nav::register_codecs()`(`srf_nav/codecs.hpp`)는 navigate / compute-path action 네 개와 LoadMap / SaveMap / DeleteMap service의 codec을 srf-engine의 peer network에 등록합니다(`net::register_action_codec`, `net::register_rpc_codec`). 이름과 바이트 배치는 분리 전에 엔진이 쓰던 것과 같으므로, 예전 peer도 새 peer와 계속 통신합니다(`tests/test_nav_codecs.cpp`가 바이트를 고정해 둡니다). 여러 번 호출해도 안전하며, `BtNavigatorNode`, `PlannerServerNode`, 지도 node, `FrontierExplorerNode`, 뷰어 플러그인은 스스로 호출합니다. 이 goal이나 호출을 다른 프로세스로 보내기만 하는 프로세스에서는 직접 호출하세요.
+`srf_nav::register_codecs()`(`srf_nav/codecs.hpp`)는 navigate / compute-path action 네 개와 LoadMap / SaveMap / DeleteMap service의 codec을 srf-engine의 peer network에 등록합니다(`net::register_action_codec`, `net::register_rpc_codec`). 이름과 바이트 배치는 분리 전에 엔진이 쓰던 것과 같으므로, 예전 peer도 새 peer와 계속 통신합니다(`tests/test_nav_codecs.cpp`가 바이트를 고정해 둡니다). 여러 번 호출해도 안전하며, `BtNavigatorNode`, `PlannerServerNode`, `FrontierExplorerNode`, 뷰어 플러그인은 스스로 호출합니다. 이 goal이나 호출을 다른 프로세스로 보내기만 하는 프로세스에서는 직접 호출하세요.
 
 일반적인 속도 명령 흐름: nav2 / navigator → `cmd_vel_nav` → `twist_mux`(srf-engine) → `velocity_smoother` → `collision_monitor` → `cmd_vel` → 바퀴 controller. 전체 데이터 흐름은 [docs/nav2/README.md](docs/nav2/README.md)를 보세요.
 
@@ -55,6 +69,8 @@ planner와 controller는 이름으로 등록되는 플러그인(`NavPlannerPlugi
 ### 1. 사전 준비
 
 CMake 3.25 이상, C++20 컴파일러, git, zlib(srf-engine용) — 그 외에는 없습니다.
+
+CMake는 [srf-tf](https://github.com/dooboostore-robotics/srf-tf)와 [srf-map](https://github.com/dooboostore-robotics/srf-map)도 같은 방식(옆 폴더, 없으면 GitHub에서 받기; `SRF_TF_DIR`, `SRF_MAP_DIR`)으로 가져옵니다.
 
 **macOS** — Xcode Command Line Tools(컴파일러, git, zlib)와 CMake용 [Homebrew](https://brew.sh):
 
@@ -99,7 +115,7 @@ cmake --build build -j 4
 ctest --test-dir build --output-on-failure
 ```
 
-`100% tests passed, 0 tests failed out of 1`이 보여야 합니다(`srf_nav_tests`: 목표 지점까지 주행하는 Nav2 스타일 스택 전체, 모든 planner와 controller 플러그인, costmap filter, wire codec, 지도 node, frontier 탐색). 동시성 스트레스 테스트는 `SRF_STRESS=1`일 때만 실행됩니다.
+`100% tests passed, 0 tests failed out of 1`이 보여야 합니다(`srf_nav_tests`: 목표 지점까지 주행하는 Nav2 스타일 스택 전체, 모든 planner와 controller 플러그인, costmap filter, wire codec, frontier 탐색, parameter, 3D 주행). 동시성 스트레스 테스트는 `SRF_STRESS=1`일 때만 실행됩니다.
 
 ### 6. 실행해 보기
 
@@ -177,7 +193,7 @@ srf_nav::BtNavigatorNode navigator(context);               // 이제 navigate_to
 | Qt | `srf_nav::viz_qt` (`viz/qt/srf_nav_qt_plugins.hpp`) | `srf_nav::viz::register_qt_plugins(registry, options.plugins);` | `slam` (dock "SLAM / Map"), `navigation` (dock "Navigation") |
 | Web | `srf_nav::viz_web` (`viz/web/srf_nav_web_plugins.hpp`) | `srf_nav::viz::register_web_plugins(registry, {"slam", "navigation", "mapeditor"});` | `slam`, `navigation`, `mapeditor` |
 
-웹 뷰어에서 `navigation` 은 global / local costmap · plan · local plan · 보낸 목표 · 웨이포인트도 2D · 3D 화면에 그리고, 지도 클릭 (목표 · Initialpose Estimate · 웨이포인트: `host.addMapTool`) 을 맡는다. 플러그인이 읽는 토픽 (costmap, `plan`, `local_plan`, `goal_status`, `slam_status`, `map`, `map_list`, `map_name`, `map_status`, `collision_status`) 은 플러그인이 중계한다.
+웹 뷰어에서 `navigation` 은 global / local costmap · plan · local plan · 보낸 목표 · 웨이포인트도 2D · 3D 화면에 그리고, 지도 클릭 (목표 · Initialpose Estimate · 웨이포인트: `host.addMapTool`) 을 맡는다. 3D 탭에는 높이 층 costmap(`costmap_voxels`)이 부피로 그려지고, 목표를 놓아 높이·방향을 정한 뒤 보낼 수 있다(Qt 뷰어도 같다). `nav/navigate_to_pose` · `nav/compute_path_to_pose`는 선택 값 `z`를 받는다. 플러그인이 읽는 토픽 (costmap, `plan`, `local_plan`, `goal_status`, `slam_status`, `map`, `map_list`, `map_name`, `map_status`, `collision_status`) 은 플러그인이 중계한다.
 
 웹 플러그인은 `srf_viz::web::VizWebPlugin`입니다. `configure()`는 이 저장소의 `viz/web/www`(`plugins/slam.js`, `navigation.js`, `mapeditor.js`)를 gateway의 정적 폴더에 추가하고, 패널이 호출하는 gateway RPC를 붙입니다 — `nav/navigate_to_pose`, `nav/compute_path_to_pose`, `nav/navigate_through_poses`, `nav/compute_path_through_poses`, `nav/cancel`(navigation)과 `map/load`, `map/save`, `map/delete`, `map/unload`, `map/slam_mode`, `map/image`, `map/image_put`(slam, mapeditor). 이름과 parameter는 srf-viz 코어가 예전에 제공하던 것과 같으므로, `navigation`을 등록하면 코어 뷰어의 클릭해서 이동하기와 취소(`www/app.js`)가 계속 동작합니다.
 
@@ -195,10 +211,10 @@ target_link_libraries(my_viz_web PRIVATE srf_nav::viz_web)   # 또는 srf_nav::v
 ```
 include/srf_nav/   msgs.hpp · codecs.hpp · bt_navigator · planner_server · controller_server · behavior_server
                    navigator · velocity_smoother · collision_monitor
-                   costmap/ · planners/ · controllers/ · explore/
+                   nodes/ · costmap/ · planners/ · controllers/
 src/               implementation, mirroring include/srf_nav/
 tests/             srf_nav_tests: test_nav2 · test_nav2_concurrency · test_costmap_filters · test_nav_codecs
-                   test_explore
+                   test_explore · test_nav_parameters · test_nav_3d
 benchmarks/        nav2_bench.cpp (srf_nav2_bench)
 viz/               viewer plugins: qt/ web/ (+ web/www/plugins/*.js) — see "Viewer plugins"
 docs/              nav2/ (stack overview, one page per server, plugins) · navigator · velocity_smoother · collision_monitor

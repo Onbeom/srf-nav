@@ -120,6 +120,7 @@ CostmapNode::CostmapNode(srf_engine::Context& context, std::string name, std::ma
     const auto relayer = [this](const auto&) { rebuild(); };
     point_cloud_sources_ = declare_parameter<std::vector<std::string>>("point_cloud_sources", {"map_surface"}, srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true});
     min_obstacle_height_ = declare_parameter<double>("min_obstacle_height", 0.05, nullptr, relayer);  // 바닥 점은 장애물이 아니다
+    cloud_min_range_ = declare_parameter<double>("cloud_min_range", 0.0, [](double value) { return value >= 0.0; });
     max_obstacle_height_ = declare_parameter<double>("max_obstacle_height", 2.0, nullptr, relayer);
     z_voxels_ = declare_parameter<std::int64_t>("z_voxels", 16, [](std::int64_t value) { return value >= 0 && value <= 1024; }, relayer);
     z_resolution_ = declare_parameter<double>("z_resolution", 0.2, [](double value) { return value > 0.0; }, relayer);
@@ -260,6 +261,9 @@ void CostmapNode::on_cloud(const std::string& source, const srf_engine::msgs::Po
   std::vector<std::array<std::uint8_t, 3>> colors;
   if (!srf_engine::read_cloud(cloud, points, colors)) {
     return;
+  }
+  if (const double near = cloud_min_range_.value(); near > 0.0) {  // 센서 좌표 그대로일 때: 카메라 바로 앞 (그리퍼 · D435 최소 거리 안) 은 장애물이 아니다
+    std::erase_if(points, [near](const auto& p) { return p[0] * p[0] + p[1] * p[1] + p[2] * p[2] < near * near; });
   }
   if (!cloud.header.frame_id.empty() && cloud.header.frame_id != global_frame_.value()) {
     // 구름을 찍은 때의 자세로 옮긴다 (on_scan 과 같다). 최신 자세로 옮기면 카메라 지연 (수십 ms) 동안 돈 만큼 장애물이 밀려 찍힌다

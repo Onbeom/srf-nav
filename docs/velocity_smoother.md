@@ -26,7 +26,7 @@ xychart-beta
 
 ## How it works
 
-1. **Input**: takes `linear.x` and `angular.z` from `cmd_vel_in_topic`, clamps them to `±max_linear_speed` and `±max_angular_speed`, and stores the result as the **target**. Other components (`linear.y`, etc.) are discarded.
+1. **Input**: takes `linear.x`, `linear.y`, `linear.z` and `angular.z` from `cmd_vel_in_topic`, clamps each to its speed limit (`max_linear_speed`, `max_linear_speed_y`, `max_linear_speed_z`, `max_angular_speed`), and stores the result as the **target**. `angular.x` / `angular.y` are discarded.
 2. **Tick** (`frequency` Hz):
    - `dt` = time since the last tick (clamped to 0~0.2 s; `1/frequency` on the first tick).
    - If `input_timeout` seconds have passed since the last input, the target becomes 0.
@@ -42,7 +42,7 @@ xychart-beta
 | Direction | Name | Type | QoS | Description |
 |---|---|---|---|---|
 | In | value of `cmd_vel_in_topic` (default `cmd_vel_mux`) | `geometry_msgs/Twist` | `QOS_COMMAND` | Raw command |
-| Out | value of `cmd_vel_out_topic` (default `cmd_vel_smoothed`) | `geometry_msgs/Twist` | `QOS_COMMAND` | Smoothed command (`linear.x` and `angular.z` only) |
+| Out | value of `cmd_vel_out_topic` (default `cmd_vel_smoothed`) | `geometry_msgs/Twist` | `QOS_COMMAND` | Smoothed command (`linear.x/y/z` and `angular.z`) |
 
 ### Parameters
 
@@ -54,6 +54,8 @@ xychart-beta
 | `max_angular_accel` | double | `2.0` | > 0 | Angular acceleration limit (rad/s²) |
 | `max_linear_speed` | double | `0.26` | > 0 | Linear velocity limit (m/s) |
 | `max_angular_speed` | double | `1.82` | > 0 | Angular velocity limit (rad/s) |
+| `max_linear_accel_y` · `max_linear_accel_z` | double | `max_linear_accel` at startup | > 0 | Sideways / vertical acceleration limit |
+| `max_linear_speed_y` · `max_linear_speed_z` | double | `max_linear_speed` at startup | > 0 | Sideways / vertical speed limit |
 | `frequency` | double | `50.0` | > 0 | Output rate (Hz; a change rebuilds the timer) |
 | `input_timeout` | double | `0.5` | > 0 | Target becomes 0 after this long without input (s) |
 
@@ -77,12 +79,12 @@ nodes.push_back(std::make_unique<srf_nav::VelocitySmootherNode>(
 
 ## Differences from ROS 2
 
-- No `OPEN_LOOP`/`CLOSED_LOOP` (odometry feedback), per-axis array parameters (`max_velocity: [x, y, theta]`), separate deceleration limits, or deadband as in the nav2 version. Only the two differential-drive axes `linear.x` and `angular.z` are handled.
+- No `OPEN_LOOP`/`CLOSED_LOOP` (odometry feedback), per-axis array parameters (`max_velocity: [x, y, theta]`), separate deceleration limits, or deadband as in the nav2 version. Four axes are handled: `linear.x/y/z` and `angular.z`.
 - Default topic names differ (nav2: `cmd_vel` → `cmd_vel_smoothed`, SRF: `cmd_vel_mux` → `cmd_vel_smoothed`).
 
 ## Caveats and limitations
 
-- The two axes are limited independently, so while driving a curve the ratio of linear to angular velocity (the turning radius) can briefly change.
+- The axes are limited independently, so while driving a curve the ratio of linear to angular velocity (the turning radius) can briefly change.
 - Limits are read every tick and a `frequency` change rebuilds the timer, so runtime changes apply immediately; only the input topic is fixed (read-only).
 
 ## Related docs

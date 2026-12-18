@@ -118,6 +118,20 @@ sequenceDiagram
 
 ("새 경로로 바뀌었다" is the `error_msg` the controller returns when preempted; it means "switched to a new path".)
 
+## 3D (robots with altitude)
+
+All opt-in; ground robots behave as before with the defaults.
+
+| Where | Setting |
+|---|---|
+| [costmap](costmap.md#voxel_layer) (global and local) | add `voxel_layer`; set `z_voxels`, `z_resolution`, `origin_z`, `min/max_obstacle_height`, `point_cloud_sources` |
+| [planner_server](planner_server.md) | `plan_3d` (default on), `keep_altitude=true` for 2D goals |
+| [controller_server](controller_server.md) | `max_vel_z > 0` to follow path height |
+| [controllers](controllers.md) | holonomic `linear.y`: DWB `max_vel_y`, MPPI `motion_model=Omni` |
+| [velocity_smoother](../velocity_smoother.md) · [collision_monitor](../collision_monitor.md) | pass `linear.y` / `linear.z` |
+
+Recovery behaviors and `navigate_through_poses` remain ground-oriented.
+
 ## Action and topic names
 
 All action names are **global names without a node-name prefix** (one nav2 stack per `Context`).
@@ -133,6 +147,7 @@ All action names are **global names without a node-name prefix** (one nav2 stack
 | `plan` | topic (latch) | planner_server, bt_navigator | `nav_msgs/Path` |
 | `local_plan` | topic | controller_server | `nav_msgs/Path` |
 | `<costmap_name>/costmap` | topic (latch) | CostmapNode | `nav_msgs/OccupancyGrid` |
+| `<costmap_name>/costmap_voxels` | topic (latch) | CostmapNode (`voxel_layer`) | `sensor_msgs/PointCloud2` |
 | `speed_limit` | topic (latch) | CostmapNode (`speed_filter`) | `nav2_msgs/SpeedLimit` |
 | `goal_status` | topic (latch) | bt_navigator | `std_msgs/String` |
 
@@ -206,7 +221,7 @@ flowchart LR
 To use your own plugin, `add` it to the registry and pass the registry as the last argument of the server constructor.
 
 ```cpp
-srf_nav::ControllerRegistry registry = nav2::builtin_controllers();
+srf_nav::ControllerRegistry registry = srf_nav::builtin_controllers();
 registry.add("my_pkg::MyController", [] { return std::make_unique<MyController>(); });
 srf_nav::ControllerServerNode controller(context, *local, "controller_server",
     {{"FollowPath.plugin", std::string("my_pkg::MyController")}}, registry);
@@ -221,7 +236,7 @@ srf_nav::ControllerServerNode controller(context, *local, "controller_server",
 | Plugin loading | pluginlib (.so) | Static registry (`builtin_*()` + `add`) |
 | Costmap sharing | Each server owns its own costmap node | `CostmapNode` is created separately and **passed by reference** |
 | Lifecycle | lifecycle nodes + lifecycle_manager | Construction = start, destruction = stop |
-| Footprint | Polygon or radius | **Radius (`robot_radius`) only** |
+| Footprint | Polygon or radius | Polygon (`footprint`) or radius; planners check the center cell only |
 | Costmap filters | Mask images + filter info server | Reads **map marker zones** (`map_markers`) directly |
 | Velocity smoother, collision monitor | nav2 packages | Regular nodes outside nav2 (same role) |
 
@@ -241,5 +256,5 @@ srf_nav::ControllerServerNode controller(context, *local, "controller_server",
 
 - [`include/srf_nav/`](../../include/srf_nav/) — headers (servers, costmap, controllers, planners)
 - [`src/`](../../src/) — implementations
-- [`include/srf_nav/msgs.hpp`](https://github.com/dooboostore-robotics/srf-engine/blob/main/include/srf_nav/msgs.hpp) — action messages, error codes, action name constants
+- [`include/srf_nav/msgs.hpp`](../../include/srf_nav/msgs.hpp) — action messages, error codes, action name constants
 - [`tests/test_nav2.cpp`](../../tests/test_nav2.cpp) — full stack usage example (driving, cancellation)

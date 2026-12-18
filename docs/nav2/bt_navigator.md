@@ -35,12 +35,12 @@ stateDiagram-v2
 
 ### navigate_to_pose
 
-1. **Start**: `execute_mutex_` keeps the two actions from running at the same time, and the `preempt_` and cancel flags are cleared.
+1. **Start**: `execute_mutex_` keeps the two actions from running at the same time, and the `preempt_` and cancel flags are cleared. **The newest goal wins**: a goal that already has a newer one queued behind it is replaced at once, and the previous goal's follow keeps running until the new one takes over (it is canceled if the new one ends without sending a path).
 2. **Initial plan**: sends only `goal` to `compute_path_to_pose` (`use_start=false` → the planner picks the start from the robot TF). Waits up to 30 s for the result. On failure it publishes `goal_status="plan failed"` and returns the planner's `error_code` as is.
 3. **Follow**: sends the path to `follow_path`, with `goal_status="following"`.
 4. **Loop every 10 ms**:
    - Cancel requested → cancels the follow goal and ends with `"canceled"`, `error_code=NONE`, `error_msg="취소"` ("canceled").
-   - A new goal arrived (`preempt_`) → leaves the follow goal alone and ends with `error_msg="새 경로로 바뀌었다"` ("switched to a new path") (when the next goal sends its new path, the controller switches over on its own).
+   - A newer goal arrived or is queued → leaves the follow goal alone and ends with `error_msg="새 경로로 바뀌었다"` ("switched to a new path") (when the next goal sends its new path, the controller switches over on its own).
    - If the follow goal has finished, checks its result.
      - `NONE` and not "새 경로로 바뀌었다" → **arrived**. Publishes an empty `plan` and `"reached"`.
      - Failed with recoveries left → **recover**, then replan immediately.
@@ -135,6 +135,7 @@ planner_server, controller_server, and behavior_server must be in the same `Cont
 
 - **Same**: action names, goal/feedback/result fields, error code values, and the default BT's "periodic replanning + recover and replan on failure" flow.
 - **Different**:
+  - Goal height: `navigate_to_pose` passes goal z to the planner, which starts at the robot's TF height (see [planner_server](planner_server.md) `keep_altitude`).
   - It does not read BT XML. The flow is fixed in code and `behavior_tree` is ignored.
   - Recovery runs **spin → backup → wait all at once** (the Nav2 default BT rotates through them one per recovery and also includes clearing costmaps).
   - `distance_remaining` is the straight-line distance, not the path length.
@@ -145,6 +146,7 @@ planner_server, controller_server, and behavior_server must be in the same `Cont
 
 - The recovery backup asks for 0.5 m at 0.1 m/s with `time_allowance=5 s`, so in practice it often **backs up for about 5 s and ends with a timeout** (the result is ignored, so this doesn't affect the flow).
 - If someone else sends `follow_path` directly and takes over the controller's goal, bt_navigator sees that result ("새 경로로 바뀌었다") and just keeps waiting. While using nav2, only bt_navigator should send `follow_path`.
+- `navigate_through_poses` builds its start pose with z = 0 and counts waypoints by xy distance only, so it is not suited to altitude goals.
 - Without the robot TF (`global_frame → robot_base_frame`), `through_poses` fails planning and `to_pose` feedback has an empty pose.
 
 ## Related docs

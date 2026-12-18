@@ -213,6 +213,9 @@ srf_nav::FollowPathResult ControllerServerNode::run(
   // Nav2 와 같이: 같은 목표의 새 경로 (BT 재계획) 는 경로만 바꾼다 — 진행 검사를 처음부터 다시 하지 않는다.
   //   (재계획마다 초기화하면 서 있어도 "움직이지 못했다" 가 영영 안 나와 복구도 안 돌았다)
   if (!path_update_) progress_checker_.reset();
+  if (!path_update_ || (xy_reached_ && std::hypot(original.back().x - xy_reached_->x, original.back().y - xy_reached_->y) > 0.01)) {
+    xy_reached_.reset();
+  }
   path_update_ = false;
   int computed = 0, waited_costmap = 0, loops = 0, rotations = 0;  // 진단: 이 경로로 몇 번 속도를 냈나, costmap·자세를 기다린 횟수
   const double period = 1.0 / controller_frequency_.value();
@@ -286,13 +289,14 @@ srf_nav::FollowPathResult ControllerServerNode::run(
     };
     const double goal_z_error = altitude ? last_pose.z - pose.z : 0.0;
     const bool z_reached = std::abs(goal_z_error) <= z_goal_tolerance_.value();
-    if (dist_to_goal <= xy_goal_tolerance_.value() &&
-        std::abs(yaw_error) <= yaw_goal_tolerance_.value() && z_reached) {
+    // 한 번 닿으면 기억한다: 제자리에서 도는 동안 위치 추정이 흔들려 허용 거리를 벗어나면 "목표로 향하기" 와 번갈아 좌우로 흔들었다
+    if (dist_to_goal <= xy_goal_tolerance_.value()) xy_reached_ = original.back();
+    if (xy_reached_ && std::abs(yaw_error) <= yaw_goal_tolerance_.value() && z_reached) {
       stop();
       result.error_code = srf_nav::FollowPathResult::NONE;
       return result;
     }
-    if (dist_to_goal <= xy_goal_tolerance_.value()) {  // 남은 것: 끝 방향 (yaw) · 높이
+    if (xy_reached_) {  // 남은 것: 끝 방향 (yaw) · 높이
       if (!progress_checker_.check(pose, now())) {
         return fail(srf_nav::FollowPathResult::FAILED_TO_MAKE_PROGRESS,
                     std::to_string(progress_checker_.movement_time_allowance.value()) +

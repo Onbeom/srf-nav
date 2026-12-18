@@ -361,6 +361,55 @@ SRF_TEST(nav3d_controller_server_climbs_first_then_follows_and_checks_goal_altit
   CHECK_EQ(srf_nav::FollowPathResult::NONE, result.error_code);
 }
 
+// 위치에 닿은 뒤 추정이 흔들려 허용 거리를 벗어나도 끝 방향만 맞춘다 (목표로 다시 향하면 좌우로 흔들린다)
+SRF_TEST(nav3d_controller_server_keeps_the_goal_position_while_turning_to_the_goal_yaw) {
+  srf_engine::Context context;
+  srf_nav::CostmapNode local(context, "local_costmap",
+                             {{"global_frame", "odom"},
+                              {"plugins", std::vector<std::string>{"inflation_layer"}},
+                              {"rolling_window", true},
+                              {"width", 3.0},
+                              {"height", 3.0}});
+  srf_nav::ControllerServerNode controller(context, local, "controller_server", {{"cmd_vel_topic", "cmd_vel_nav"}});
+  srf_engine::Node sim(context, "sim");
+  srf_tf::TransformBroadcaster tf(sim);
+  const auto place = [&](double x, double y, double yaw) {
+    auto message = tf3("odom", "base_footprint", x, y, 0.0);
+    message.transform.rotation = srf_engine::math::from_yaw(yaw);
+    tf.send_transform(message);
+  };
+  place(2.0, 0.0, 1.0);  // 위치는 도착, 방향이 남았다
+  std::atomic<double> v{std::numeric_limits<double>::quiet_NaN()}, w{0.0};
+  sim.subscribe<srf_engine::msgs::Twist>(
+      "cmd_vel_nav",
+      [&](const srf_engine::msgs::Twist& twist) {
+        v.store(twist.linear.x);
+        w.store(twist.angular.z);
+      },
+      srf_engine::QOS_COMMAND);
+  CHECK(eventually([&] { return local.costmap() != nullptr; }));
+  srf_nav::FollowPathGoal goal;
+  goal.path.header = srf_engine::msgs::Header{0.0, "odom"};
+  for (int i = 0; i <= 40; ++i) {
+    srf_engine::msgs::PoseStamped pose;
+    pose.header = goal.path.header;
+    pose.pose.position = {0.05 * i, 0.0, 0.0};
+    pose.pose.orientation = srf_engine::math::from_yaw(0.0);
+    goal.path.poses.push_back(pose);
+  }
+  srf_nav::FollowPathResult result;
+  result.error_code = -1;
+  std::thread follower([&] { result = controller.follow_path(goal); });
+  CHECK(eventually([&] { return w.load() < -0.1; }));
+  place(2.0, -0.35, 1.0);  // 0.35 m 밖: 목표로 향하면 왼쪽 (+) 으로 돈다
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  CHECK(w.load() < -0.1);
+  CHECK(std::abs(v.load()) < 1e-9);
+  place(2.0, -0.35, 0.0);
+  follower.join();
+  CHECK_EQ(srf_nav::FollowPathResult::NONE, result.error_code);
+}
+
 SRF_TEST(nav3d_velocity_smoother_passes_lateral_and_vertical_speed) {
   srf_engine::Context context;
   srf_nav::VelocitySmootherNode smoother(context, "velocity_smoother", {{"max_linear_speed_z", 0.15}});

@@ -16,7 +16,9 @@ flowchart TD
   C -- yes --> Z1["cmd_vel 0 · '취소'"]
   C -- no --> T{"elapsed ≥ time_allowance?"}
   T -- yes --> Z2["cmd_vel 0 · TIMEOUT"]
-  T -- no --> D{"target amount reached?<br/>(spin: accumulated rotation ≥ |target_yaw|<br/>backup: accumulated distance ≥ |backup_dist|)"}
+  T -- no --> K{"body would hit a wall?<br/>(local costmap + footprint)"}
+  K -- yes --> Z4["cmd_vel 0 · COLLISION_AHEAD / COLLISION"]
+  K -- no --> D{"target amount reached?<br/>(spin: accumulated rotation ≥ |target_yaw|<br/>backup: accumulated distance ≥ |backup_dist|)"}
   D -- yes --> Z3["cmd_vel 0 · NONE"]
   D -- no --> P["publish velocity<br/>spin: w = ±max_ang<br/>backup: v = −|backup_speed|"]
   P --> O["update accumulated amount from odom · feedback"]
@@ -27,6 +29,7 @@ flowchart TD
 
 - **spin**: keeps publishing angular velocity `max_ang` in the direction of the sign of `target_yaw`. Each cycle it adds the (absolute) change in `odom` yaw and stops when the total reaches `|target_yaw|`.
 - **backup**: publishes linear velocity `−|backup_speed|`. It adds up the distance moved in `odom` position and stops when it reaches `|backup_dist|`.
+- **collision check** (spin, backup): only when the node was built with the local costmap **and** that costmap has a `footprint`. It simulates the motion for up to `simulate_ahead_time` (but no further than the remaining angle or distance) and aborts if the outline touches a 254 cell (in the robot's height layer, if any).
 - **wait**: publishes only feedback (`time_left`) for `wait_duration` seconds, then publishes `cmd_vel` 0 once.
 - In every case (success, timeout, cancel), it publishes `cmd_vel` 0 when it ends.
 
@@ -36,8 +39,8 @@ flowchart TD
 
 | Name | Type | Goal (default) | Feedback | Error codes |
 |---|---|---|---|---|
-| `spin` | `nav2_msgs/Spin` | `target_yaw` (π), `time_allowance` (10 s) | `angular_distance_traveled`, `total_elapsed_time` | `NONE`=0, `TIMEOUT`=402 |
-| `backup` | `nav2_msgs/BackUp` | `backup_dist` (0.3 m), `backup_speed` (0.1 m/s), `time_allowance` (10 s) | `distance_traveled`, `total_elapsed_time` | `NONE`=0, `TIMEOUT`=412 |
+| `spin` | `nav2_msgs/Spin` | `target_yaw` (π), `time_allowance` (10 s) | `angular_distance_traveled`, `total_elapsed_time` | `NONE`=0, `TIMEOUT`=402, `COLLISION_AHEAD`=403 |
+| `backup` | `nav2_msgs/BackUp` | `backup_dist` (0.3 m), `backup_speed` (0.1 m/s), `time_allowance` (10 s) | `distance_traveled`, `total_elapsed_time` | `NONE`=0, `TIMEOUT`=412, `COLLISION`=413 |
 | `wait` | `nav2_msgs/Wait` | `wait_duration` (1 s) | `time_left` | `NONE`=0 |
 
 Cancellation ends with action status `Canceled` and `error_msg="취소"` ("canceled").
@@ -57,6 +60,9 @@ Cancellation ends with action status `Canceled` and `error_msg="취소"` ("cance
 | `odom_topic` | string | `"odom"` | | Read-only |
 | `max_ang` | double | `1.0` | > 0 | spin angular velocity (rad/s) |
 | `max_lin` | double | `0.1` | > 0 | Declared but **unused** (backup uses the goal's `backup_speed`) |
+| `simulate_ahead_time` | double | `2.0` | ≥ 0 | Collision look-ahead (s) |
+
+Pass the local costmap to enable the check: `BehaviorServerNode(context, local_costmap, "behavior_server", params)`.
 
 ## Example
 
@@ -81,7 +87,7 @@ spin.send_goal(goal)->result(10.0);
 - **Same**: action names, fields, and error code values.
 - **Different**:
   - In Nav2 recovery behaviors are plugins (`behavior_plugins`); here the three are **fixed** (no drive_on_heading or assisted_teleop).
-  - **No collision checking**. The `BackUpResult::COLLISION` code is defined but never used. In the real app, `collision_monitor` downstream does the blocking.
+  - Collision checking needs both the local costmap constructor and a `footprint`; with only `robot_radius` there is none (`collision_monitor` downstream still blocks).
   - Progress is measured from the `odom` topic, not TF.
 
 ## Caveats and limitations

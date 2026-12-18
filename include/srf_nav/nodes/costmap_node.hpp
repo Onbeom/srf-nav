@@ -93,6 +93,7 @@ class CostmapNode final : public srf_engine::Node {
   // voxel_layer 가 plugins 에 있을 때만 선언한다
   srf_engine::Parameter<std::vector<std::string>> point_cloud_sources_;
   srf_engine::Parameter<double> min_obstacle_height_;
+  srf_engine::Parameter<double> cloud_min_range_;  // 센서에서 이보다 가까운 구름 점은 버린다 (자기 몸 · 그리퍼)
   srf_engine::Parameter<double> max_obstacle_height_;
   srf_engine::Parameter<std::int64_t> z_voxels_;
   srf_engine::Parameter<double> z_resolution_;

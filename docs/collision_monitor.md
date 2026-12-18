@@ -57,8 +57,10 @@ flowchart TD
    - If a front zone (one with points where x > 0) blocks and the command is **reverse**, reversing is allowed at `reverse_escape_ratio`.
    - If the command is an **in-place rotation** (linear velocity ≈ 0) and the nearest point is at least `rotation_clearance` away, rotation is allowed at angular velocity × `rotation_escape_ratio`.
    (These let a robot that stopped in front of a wall get out.)
-5. **Pick the result**: among all zone results, publishes the one with the smallest absolute linear velocity (on a tie, the smaller angular velocity). Only `linear.x` and `angular.z` are published.
-6. **Teleop bypass**: with `ignore_collision_during_teleop=true`, checking is turned off while `teleop_topic` has received a command within the last `teleop_timeout` seconds (the command itself still comes from `cmd_vel_in_topic`; the teleop topic is used only to know that "a human is driving").
+5. **Pick the result**: among all zone results, publishes the one with the smallest absolute linear velocity (on a tie, the smaller angular velocity).
+   - **Sideways commands** (`linear.y ≠ 0`): the points are rotated so the direction of travel counts as "forward", and the resulting speed ratio applies to `linear.x` and `linear.y`. The zones are not rotated, so this is approximate for elongated ones.
+   - `linear.z` passes through unchecked (set to 0 only for "no fresh observation").
+6. **Teleop bypass**: with `ignore_collision_during_teleop=true`, checking is turned off while `teleop_topic` (or a topic in `ignore_topics`) has received a command within the last `teleop_timeout` seconds (the command itself still comes from `cmd_vel_in_topic`; the teleop topic is used only to know that "a human is driving").
 7. **Status**: publishes strings such as `"enabled"`, `"disabled"`, `"enabled | PolygonStop: stop"`, `"enabled | no fresh observation: stop"`, latched, **only when they change**.
 
 ## Interface
@@ -91,6 +93,8 @@ flowchart TD
 | `rotation_escape_ratio` | double | `0.5` | 0~1 | In-place rotation ratio allowed |
 | `enabled` | bool | `true` | | When off, commands pass through as is (changeable at runtime) |
 | `ignore_collision_during_teleop` | bool | `false` | | Disable checking during human control |
+| `ignore_topics` | string[] | `[]` | | Extra `Twist` topics treated like `teleop_topic` (read-only) |
+| `slowdown_rotation` | bool | `true` | | `false`: slowdown zones do not scale in-place rotation |
 | `polygons` | string[] | `["PolygonStop", "PolygonSlow"]` | | List of zone names (read-only) |
 | `observation_sources` | string[] | `["scan"]` | | List of source names (read-only) |
 

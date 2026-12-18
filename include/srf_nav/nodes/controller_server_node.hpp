@@ -104,6 +104,7 @@ class ControllerServerNode final : public srf_engine::Node {
   std::unique_ptr<srf_engine::ActionServer<srf_nav::FollowPathGoal, srf_nav::FollowPathFeedback,
                                srf_nav::FollowPathResult>>
       action_;
+  std::optional<Pose2> xy_reached_;  // 위치에 닿은 목표 (경로 좌표계): 같은 목표면 끝 방향을 맞추는 동안 위치를 다시 따지지 않는다 (nav2 stateful)
   bool path_update_ = false;  // 지난 경로가 새 경로로 바뀌며 끝났다 → 다음 시작은 같은 목표의 경로 갱신
 };
 
