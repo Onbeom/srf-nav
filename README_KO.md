@@ -195,6 +195,10 @@ srf_nav::BtNavigatorNode navigator(context);               // 이제 navigate_to
 
 웹 뷰어에서 `navigation` 은 global / local costmap · plan · local plan · 보낸 목표 · 웨이포인트도 2D · 3D 화면에 그리고, 지도 클릭 (목표 · Initialpose Estimate · 웨이포인트: `host.addMapTool`) 을 맡는다. 3D 탭에는 높이 층 costmap(`costmap_voxels`)이 부피로 그려지고, 목표를 놓아 높이·방향을 정한 뒤 보낼 수 있다(Qt 뷰어도 같다). `nav/navigate_to_pose` · `nav/compute_path_to_pose`는 선택 값 `z`를 받는다. 플러그인이 읽는 토픽 (costmap, `plan`, `local_plan`, `goal_status`, `slam_status`, `map`, `map_list`, `map_name`, `map_status`, `collision_status`) 은 플러그인이 중계한다.
 
+**SLAM / Map** 패널은 고른 로봇의 지도 목록만 보여 주고 (`이름 · origin/id`, 불러온 지도의 id 도), **다른 로봇에서 지도 복사해 오기** 버튼이 있다. 팝업에서 다른 로봇과 그 로봇의 지도, 저장할 이름 (기본은 원래 이름, 있으면 `-2`…) 을 고르고 **복사하고 사용** (복사 → `map/load` → localization) 이나 **복사만** 을 누른다. 복사는 gateway RPC `map/copy` {from: 로봇 꼬리표, name, as} 가 `get_map_file` / `put_map_file` ([srf-map](https://github.com/dooboostore-robotics/srf-map/blob/main/docs/map_catalog.md#map-ids-mapid)) 로 한다. `map_ids` 도 중계한다.
+
+![SLAM / Map 패널: 다른 로봇의 지도 복사](docs/images/slam-map-copy.png)
+
 웹 플러그인은 `srf_viz::web::VizWebPlugin`입니다. `configure()`는 이 저장소의 `viz/web/www`(`plugins/slam.js`, `navigation.js`, `mapeditor.js`)를 gateway의 정적 폴더에 추가하고, 패널이 호출하는 gateway RPC를 붙입니다 — `nav/navigate_to_pose`, `nav/compute_path_to_pose`, `nav/navigate_through_poses`, `nav/compute_path_through_poses`, `nav/cancel`(navigation)과 `map/load`, `map/save`, `map/delete`, `map/unload`, `map/slam_mode`, `map/image`, `map/image_put`(slam, mapeditor). 이름과 parameter는 srf-viz 코어가 예전에 제공하던 것과 같으므로, `navigation`을 등록하면 코어 뷰어의 클릭해서 이동하기와 취소(`www/app.js`)가 계속 동작합니다.
 
 각 라이브러리는 해당 srf-viz target과 `srf_nav::srf_nav`가 있는 곳에서만 빌드됩니다. 뷰어 앱은 srf-viz 빌드 안에서 빌드되므로, 앱 뷰어가 직접 `viz/`를 추가합니다 — 여러 번 추가해도 안전합니다:

@@ -197,6 +197,10 @@ In the web viewer `navigation` also draws the global / local costmap, plan, loca
 
 The web plugins are `srf_viz::web::VizWebPlugin`s: `configure()` adds this repo's `viz/web/www` (`plugins/slam.js`, `navigation.js`, `mapeditor.js`) to the gateway's static folders and attaches the gateway RPCs their panels call — `nav/navigate_to_pose`, `nav/compute_path_to_pose`, `nav/navigate_through_poses`, `nav/compute_path_through_poses`, `nav/cancel` (navigation) and `map/load`, `map/save`, `map/delete`, `map/unload`, `map/slam_mode`, `map/image`, `map/image_put` (slam, mapeditor). The names and parameters are the ones srf-viz's core used to serve, so the core viewer's click-to-go and cancel (`www/app.js`) keep working once `navigation` is registered.
 
+The **SLAM / Map** panel lists the maps of the robot it is pointed at (`name · origin/id`, with the id of the loaded map) and has a **copy from another robot** button: a popup picks another robot and one of its maps, a name to save it under (the original name by default, `-2`… if it exists), and then **copy and use** (copy, then `map/load` → localization) or **copy only**. The gateway RPC `map/copy` {from: robot tag, name, as} does the copy through `get_map_file` / `put_map_file` ([srf-map](https://github.com/dooboostore-robotics/srf-map/blob/main/docs/map_catalog.md#map-ids-mapid)); the plugin also relays `map_ids`.
+
+![SLAM / Map panel: copy a map from another robot](docs/images/slam-map-copy.png)
+
 Each library is built only where its srf-viz target and `srf_nav::srf_nav` exist. The viewer apps are built inside the srf-viz build, so an app viewer adds `viz/` itself — adding it more than once is safe:
 
 ```cmake
