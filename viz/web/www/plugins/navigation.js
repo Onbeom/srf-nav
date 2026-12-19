@@ -527,18 +527,18 @@ function addNavigationDisplays(viewerHost) {
 
   for (const name of ['global_costmap/costmap_voxels', 'local_costmap/costmap_voxels']) host.onTopic(name, () => {}, { kind: 21, qos: 'latched' });  // 로봇이 낼 때만 온다 (voxel_layer)
   host.addOverlay({
-    key: 'global_costmap', label: 'Global costmap', color: COSTMAP_LEGEND, visible: false, order: 20,
+    key: 'global_costmap', topics: ['global_costmap/costmap', 'global_costmap/costmap_voxels'], label: 'Global costmap', color: COSTMAP_LEGEND, visible: false, order: 20,
     draw2d() { host.draw.grid2d('global_costmap/costmap', costmapCanvas, 0.55); },
     draw3d(ctx, info) { host.draw.grid3d('global_costmap/costmap', costmapCanvas, 0.6); drawVoxels3d('global_costmap/costmap_voxels', info); },
   });
   host.addOverlay({
-    key: 'local_costmap', label: 'Local costmap', color: COSTMAP_LEGEND, visible: false, order: 21,
+    key: 'local_costmap', topics: ['local_costmap/costmap', 'local_costmap/costmap_voxels'], label: 'Local costmap', color: COSTMAP_LEGEND, visible: false, order: 21,
     draw2d() { host.draw.grid2d('local_costmap/costmap', costmapCanvas, 0.6); },
     draw3d(ctx, info) { host.draw.grid3d('local_costmap/costmap', costmapCanvas, 0.7); drawVoxels3d('local_costmap/costmap_voxels', info); },
   });
   // 밝은 지도 위에서도 보이게 굵게 (파랑은 지도 · 셀 선과 묻혔다)
-  host.addOverlay({ key: 'path', label: 'Plan', color: PLAN_COLOR, order: 30, draw2d: in2d(() => drawPath(host.latest('plan'), PLAN_COLOR, 3, true)), draw3d: in3d(() => draw3dPath(host.latest('plan'), PLAN_COLOR, 3)) });
-  host.addOverlay({ key: 'local_plan', label: 'Local plan', color: '#54d18c', order: 31, draw2d: in2d(() => drawPath(host.latest('local_plan'), '#54d18c', 1.5)), draw3d: in3d(() => draw3dPath(host.latest('local_plan'), '#54d18c', 1.5)) });
+  host.addOverlay({ key: 'path', topics: ['plan'], label: 'Plan', color: PLAN_COLOR, order: 30, draw2d: in2d(() => drawPath(host.latest('plan'), PLAN_COLOR, 3, true)), draw3d: in3d(() => draw3dPath(host.latest('plan'), PLAN_COLOR, 3)) });
+  host.addOverlay({ key: 'local_plan', topics: ['local_plan'], label: 'Local plan', color: '#54d18c', order: 31, draw2d: in2d(() => drawPath(host.latest('local_plan'), '#54d18c', 1.5)), draw3d: in3d(() => draw3dPath(host.latest('local_plan'), '#54d18c', 1.5)) });
   host.addOverlay({ order: 50, order3d: 50, draw2d: in2d(() => { drawGoal(); drawWaypoints2d(); }), draw3d: in3d(draw3dWaypoints) });
   host.addOverlay({ order3d: 70, draw3d: in3d(draw3dGoal) });
   // localization 인데 아직 map→odom 이 없다: 위에 안내
