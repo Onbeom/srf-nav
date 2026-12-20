@@ -213,9 +213,9 @@ This repo's own `CMakeLists.txt` also ends with `add_subdirectory(viz)`. Example
 ## Layout
 
 ```
-include/srf_nav/   msgs.hpp · codecs.hpp · bt_navigator · planner_server · controller_server · behavior_server
-                   navigator · velocity_smoother · collision_monitor
-                   nodes/ · costmap/ · planners/ · controllers/
+include/srf_nav/   msgs.hpp · codecs.hpp
+                   nodes/ (bt_navigator · planner_server · controller_server · behavior_server · costmap · navigator · velocity_smoother · collision_monitor · frontier_explorer)
+                   costmap/ · planners/ · controllers/
 src/               implementation, mirroring include/srf_nav/
 tests/             srf_nav_tests: test_nav2 · test_nav2_concurrency · test_costmap_filters · test_nav_codecs
                    test_explore · test_nav_parameters · test_nav_3d

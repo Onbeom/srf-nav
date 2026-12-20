@@ -76,6 +76,7 @@ Point cloud obstacles, for robots with altitude (drones) or 3D sensors. Add `vox
 - Points with `min_obstacle_height ≤ z ≤ max_obstacle_height` (z in `global_frame`) become 254 in the 2D grid. With `z_voxels > 0` they are also marked in their height layer: layer `k` covers `[origin_z + k·z_resolution, origin_z + (k+1)·z_resolution)`.
 - The 2D map (`static_layer`) has no height, so only its **unknown** cells are copied to the height layers. Map walls are not in them; walls must come from the clouds. `keepout_filter` applies to all layers.
 - `z_voxels = 0` keeps a pure 2D costmap (the cloud is only projected).
+- `cloud_min_range` (default 0.0 m) drops points closer to the sensor than that — the robot's own gripper in front of a wrist camera, inside the camera's minimum range. It applies only to clouds still in the sensor frame.
 - Inflation runs per layer; cells within the inscribed radius above or below a wall become 253.
 - With height layers, controllers and behaviors check collision at the robot's altitude (a height outside the layers counts as blocked), and Navfn, Theta\* and Smac 2D can plan in 3D ([planners.md](planners.md#3d-planning)).
 - It also publishes `<node_name>/costmap_voxels` (`PointCloud2`, latched): one coloured point per costed voxel. Only the outer voxels of obstacles are sent, byte 16 of each point is the kind (1–253 cost, 254 obstacle, 255 obstacle with open top), and above 120 000 points the inflation tail is dropped, then points are subsampled.
@@ -159,6 +160,7 @@ Declared only with `voxel_layer` (the height values repaint at once when changed
 | `z_voxels` | int | `16` | 0–1024 | Number of height layers, 0 = 2D only |
 | `z_resolution` | double | `0.2` | > 0 | Layer thickness, m |
 | `origin_z` | double | `0.0` | | Bottom of layer 0, m |
+| `cloud_min_range` | double | `0.0` | ≥ 0 | Points closer to the sensor than this are dropped (m); for clouds in the sensor frame |
 
 ### C++ accessors
 
@@ -221,7 +223,7 @@ Zones come in through `map_markers`, published by the `map_marker` node. For exa
 ## Related docs
 
 - [nav2 overview](README.md) · [planner_server](planner_server.md) · [controller_server](controller_server.md)
-- [Node list](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/README.md) — map_marker (creating zones) · map_server
+- [map_marker](https://github.com/dooboostore-robotics/srf-map/blob/main/docs/map_marker.md) (creating zones) · [map_server](https://github.com/dooboostore-robotics/srf-map/blob/main/docs/map_server.md)
 
 ## Source locations
 

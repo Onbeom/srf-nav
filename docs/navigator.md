@@ -100,7 +100,7 @@ An empty `goal_poses` (0 poses) clears the goals and stops ("no goals").
 
 | Name | Type | Default | Validation | Description |
 |---|---|---|---|---|
-| `map_topic` and the other 11 topic names | string | see table above | | The six subscribed ones (`map_topic`, `goal_topic`, `goals_topic`, `preview_goal_topic`, `preview_goals_topic`, `cancel_topic`) are read-only; the published ones are read on each publish |
+| `map_topic` and the other 10 topic names | string | see table above | | The six subscribed ones (`map_topic`, `goal_topic`, `goals_topic`, `preview_goal_topic`, `preview_goals_topic`, `cancel_topic`) are read-only; the published ones are read on each publish |
 | `map_frame` | string | `"map"` | | |
 | `robot_frame` | string | `"base_footprint"` | | |
 | `controller_frequency` | double | `20.0` | > 0 | Control rate (Hz; a change rebuilds the timer) |
@@ -148,7 +148,7 @@ State: `navigator.active()`, `path_size()`.
 ## Related docs
 
 - [twist_mux](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/twist_mux.md) — mixes `cmd_vel_nav` (priority 10) with human control
-- [cartographer](https://github.com/dooboostore-robotics/srf-cartographer#readme) · [map_server](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/map_server.md) — map and pose
+- [cartographer](https://github.com/dooboostore-robotics/srf-cartographer#readme) · [map_server](https://github.com/dooboostore-robotics/srf-map/blob/main/docs/map_server.md) — map and pose
 - [nav2](nav2/README.md) — the full navigation stack
 
 ## Source locations
