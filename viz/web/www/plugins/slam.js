@@ -1,12 +1,35 @@
 import { button, buttonRow, row, select, setLevel } from './util.js';
 
 export function init(host) {
-  const body = host.addPanel('SLAM / Map');
+  // SLAM 시작/정지 · load · unload · 충돌 토글 = 대상 모두에게, save · delete · 지도 복사 = 기준 ★ 에게만
+  const body = host.addPanel('SLAM / Map', { route: 'targets', routeNote: 'save · delete · 복사는 ★ 에게만' });
   let lastLoadedToast = '';
   const mode = row(body, 'SLAM');
   const loadedName = row(body, 'loaded map');
   const mapStatus = row(body, 'map');
   const collision = row(body, 'collision');
+  // 대상이 여럿이면 로봇마다 한 줄 (SLAM 상태 · 불러온 지도) — 위 칸들은 기준 ★ 것
+  const perTarget = document.createElement('div');
+  perTarget.className = 'muted';
+  perTarget.style.cssText = 'font-size:11px;white-space:pre;margin:2px 0 6px';
+  body.append(perTarget);
+  const slamOf = new Map();  // 꼬리표 → slam_status
+  const mapOf = new Map();   // 꼬리표 → map_name
+  const renderPerTarget = () => {
+    const targets = host.targets?.() ?? [];
+    perTarget.hidden = targets.length < 2;
+    perTarget.textContent = targets.map((origin) => `${origin === host.reference() ? '★' : '·'} ${host.robotLabel(origin)}  ${slamOf.get(origin) || '-'}  ${mapOf.get(origin) || ''}`).join('\n');
+  };
+  host.onTopic('slam_status', (message, origin) => { slamOf.set(origin, String(message.data || 'idle')); renderPerTarget(); }, { allOrigins: true });
+  host.onTopic('map_name', (message, origin) => { mapOf.set(origin, String(message.data || '')); renderPerTarget(); }, { allOrigins: true });
+  window.addEventListener('robot-targets', renderPerTarget);
+  // 대상 모두에게 같은 rpc — 실패한 로봇만 모아 알린다
+  const toTargets = async (method, params, ok = () => true) => {
+    const replies = await host.rpcTargets(method, params);
+    const failed = replies.filter((reply) => reply.error || !ok(reply.value));
+    if (failed.length) throw new Error(failed.map((reply) => `${host.robotLabel(reply.origin) || 'robot'}: ${reply.error?.message || JSON.stringify(reply.value)}`).join(' · '));
+    return replies;
+  };
 
   const mapRow = document.createElement('div');
   mapRow.className = 'field';
@@ -93,6 +116,7 @@ export function init(host) {
       for (const node of actions.querySelectorAll('button')) node.disabled = true;
       status.textContent = '복사하는 중 ... (큰 지도는 시간이 걸린다)';
       try {
+        host.noteReferenceOnly('지도 복사');
         const copied = await host.rpc('map/copy', { from: robotPick.value, name: mapPick.value, as }, 180000);
         if (!copied.ok) throw new Error(copied.message || '');
         // 복사한 지도를 목록에서 골라 둔다 — "복사하고 사용" 이면 바로 load
@@ -130,7 +154,7 @@ export function init(host) {
   const slamButton = button(buttons, 'start SLAM', async () => {
     const target = slamMode === 'mapping' ? 'idle' : 'mapping';
     try {
-      await host.rpc('map/slam_mode', { mode: target });
+      await toTargets('map/slam_mode', { mode: target });
       setLevel(mode, `slam_mode: ${target}`, 'warn');
     } catch (error) {
       setLevel(mode, `slam_mode 실패: ${error.message}`, 'bad');
@@ -145,17 +169,14 @@ export function init(host) {
     if (!mapSelect.value) { host.toast('map을 고른다'); return; }
     const name = mapSelect.value;
     try {
-      const response = await host.rpc('map/load', { name });
-      if (response.result !== 0) {
-        setLevel(mapStatus, `load 실패: ${name} (${response.result})`, 'bad');
-      }
+      await toTargets('map/load', { name }, (value) => value.result === 0);
     } catch (error) {
       setLevel(mapStatus, `load 실패: ${error.message}`, 'bad');
     }
   });
   button(buttons, 'unload', async () => {
     try {
-      await host.rpc('map/unload', {});
+      await toTargets('map/unload', {});
     } catch (error) {
       setLevel(mapStatus, `unload 실패: ${error.message}`, 'bad');
     }
@@ -163,6 +184,7 @@ export function init(host) {
   // 저장/삭제는 로봇 링크가 잠깐 끊겨도 유실되지 않게 몇 번 재시도한다.
   async function sendPending(kind, name) {
     const method = kind === 'save' ? 'map/save' : 'map/delete';
+    host.noteReferenceOnly(kind === 'save' ? '지도 저장' : '지도 삭제');
     setLevel(mapStatus, kind === 'save' ? `saving ${name} ...` : `deleting ${name} ...`, 'warn');
     for (let tries = 1; tries <= 3; tries += 1) {
       try {
@@ -197,16 +219,10 @@ export function init(host) {
   const collisionButton = button(buttons, 'collision ON', async () => {
     const next = !collisionEnabled;
     try {
-      const response = await host.rpc('params/set', {
-        node: 'collision_monitor',
-        parameters: { enabled: next },
-      });
-      if (response.results?.every((item) => item.successful)) {
-        collisionEnabled = next;
-        updateCollisionButton();
-      } else {
-        setLevel(collision, response.results?.[0]?.reason || 'collision 설정 실패', 'bad');
-      }
+      await toTargets('params/set', { node: 'collision_monitor', parameters: { enabled: next } },
+        (value) => value.results?.every((item) => item.successful));
+      collisionEnabled = next;
+      updateCollisionButton();
     } catch (error) {
       setLevel(collision, `collision 실패: ${error.message}`, 'bad');
     }

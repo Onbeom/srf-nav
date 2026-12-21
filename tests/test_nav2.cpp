@@ -187,6 +187,26 @@ SRF_TEST(nav2_controller_plugins_choose_motion) {
   CHECK(!mppi.local_plan().empty());
 }
 
+// 웨이포인트에서 되돌아오는 경로: 가장 가까운 점은 앞으로만 간다 (전체에서 찾으면 돌아오는 쪽을 잡아 제자리에서 흔들렸다)
+SRF_TEST(nav2_controller_server_path_progress_does_not_jump_to_the_return_leg) {
+  using srf_nav::Pose2;
+  std::vector<Pose2> path;
+  for (int i = 0; i <= 10; ++i) path.push_back(Pose2{0.1 * i, 0.0, 0.0});         // 0..10: 동쪽으로
+  for (int i = 9; i >= 0; --i) path.push_back(Pose2{0.1 * i, 0.05, 3.14159});     // 11..20: 5 cm 옆으로 되돌아온다
+  const Pose2 near_return{0.5, 0.04, 0.0};
+  CHECK_EQ(srf_nav::closest_index(near_return, path), std::size_t{5});  // 컨트롤러도 앞 1 m 안에서만 (돌아오는 쪽 아님)
+  CHECK_EQ(srf_nav::advance_along_path(near_return, path, 0, 1.0), std::size_t{5});
+  CHECK_EQ(srf_nav::advance_along_path(Pose2{1.0, 0.0, 0.0}, path, 5, 1.0), std::size_t{10});
+  const auto back = srf_nav::advance_along_path(Pose2{0.5, 0.05, 3.14159}, path, 10, 1.0);
+  CHECK_EQ(back, std::size_t{15});
+  CHECK_EQ(srf_nav::advance_along_path(Pose2{1.0, 0.0, 0.0}, path, back, 1.0), back);  // 뒤로는 안 간다
+  CHECK_EQ(srf_nav::advance_along_path(Pose2{1.0, 0.0, 0.0}, path, 0, 0.3), std::size_t{10});  // 창보다 멀리 앞이면 따라잡는다
+  // 끝점 (0, 0.05) 은 가는 길의 시작 옆 — 남은 길이로 아직 도착이 아님을 안다 (controller_server 가 쓴다)
+  const std::vector<Pose2> remaining(path.begin() + 1, path.end());
+  CHECK(srf_nav::path_length(remaining) > 1.5);
+  CHECK(srf_nav::path_length(std::vector<Pose2>(path.end() - 2, path.end())) < 0.15);
+}
+
 SRF_TEST(nav2_rpp_allow_reversing_drives_backward_to_a_carrot_behind) {
   srf_engine::Context context;
   srf_engine::Node node(context, "rpp_reverse_host",

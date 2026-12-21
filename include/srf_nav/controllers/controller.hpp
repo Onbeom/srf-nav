@@ -34,20 +34,38 @@ class ControllerError : public std::runtime_error {
 
 inline double wrap_angle(double angle) { return std::atan2(std::sin(angle), std::cos(angle)); }
 
-inline std::size_t closest_index(const Pose2& pose, const std::vector<Pose2>& path) {
-  if (path.empty()) {
-    return 0;
-  }
-  std::size_t best = 0;
+// 지나온 경로 자르기 (nav2 의 max_robot_pose_search_dist): from 부터 경로 길이 window [m] 안에서 가장 가까운 점 (같으면 앞의 것).
+//   늘 from 이상 — 웨이포인트에서 되돌아오는 경로 (꺾임) 의 다른 쪽을 잡았다 놓았다 하며 제자리에서 흔들리지 않게
+inline std::size_t advance_along_path_once(const Pose2& pose, const std::vector<Pose2>& path, std::size_t from, double window) {
+  std::size_t best = from;
   double best_distance = std::numeric_limits<double>::infinity();
-  for (std::size_t index = 0; index < path.size(); ++index) {
-    const double distance = std::pow(path[index].x - pose.x, 2.0) + std::pow(path[index].y - pose.y, 2.0);
+  double along = 0.0;
+  for (std::size_t index = from; index < path.size(); ++index) {
+    if (index > from) along += std::hypot(path[index].x - path[index - 1].x, path[index].y - path[index - 1].y);
+    if (along > window) break;
+    const double distance = std::hypot(path[index].x - pose.x, path[index].y - pose.y);
     if (distance < best_distance) {
       best_distance = distance;
       best = index;
     }
   }
   return best;
+}
+
+// 창 끝이 가장 가까우면 로봇이 더 앞에 있다: 멈출 때까지 다시 찾는다 (경로 중간에서 시작해도 한 번에 따라잡는다)
+inline std::size_t advance_along_path(const Pose2& pose, const std::vector<Pose2>& path, std::size_t from, double window) {
+  for (std::size_t next = advance_along_path_once(pose, path, from, window); next != from; next = advance_along_path_once(pose, path, from, window)) from = next;
+  return from;
+}
+
+// 경로에서 로봇에 가장 가까운 점: 앞 1 m (경로 길이) 안에서만 — controller_server 가 지나온 곳을 잘라 넘기므로 앞이 로봇 자리다.
+//   전체에서 찾으면 웨이포인트에서 되돌아오는 쪽을 잡아 웨이포인트 앞에서 돌아섰다
+inline std::size_t closest_index(const Pose2& pose, const std::vector<Pose2>& path) { return advance_along_path(pose, path, 0, 1.0); }
+
+inline double path_length(const std::vector<Pose2>& path) {
+  double length = 0.0;
+  for (std::size_t index = 1; index < path.size(); ++index) length += std::hypot(path[index].x - path[index - 1].x, path[index].y - path[index - 1].y);
+  return length;
 }
 
 inline std::pair<double, double> to_robot(const Pose2& pose, double x, double y) {

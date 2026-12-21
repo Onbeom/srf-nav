@@ -1,0 +1,394 @@
+#include "mapeditor_plugin.hpp"
+
+#include <QComboBox>
+#include <QHBoxLayout>
+#include <QInputDialog>
+#include <QLabel>
+#include <QMessageBox>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QSignalBlocker>
+#include <QSpinBox>
+#include <QTimer>
+#include <QVBoxLayout>
+#include <QWheelEvent>
+#include <QWidget>
+
+#include <algorithm>
+#include <cmath>
+#include <sstream>
+
+#include "srf_engine/msgs.hpp"
+#include "srf_engine/util/base64.hpp"
+#include "srf_engine/util/json.hpp"
+#include "srf_map/map_srv.hpp"
+#include "srf_nav/codecs.hpp"
+#include "srf_viz/qt/viz_model.hpp"
+#include "srf_viz/qt/viz_window.hpp"
+
+namespace srf_nav::viz {
+
+using namespace srf_viz::qt;
+
+namespace {
+constexpr int kChunk = 30000;  // 원본 바이트 (base64 로 40000자 < 서비스 문자열 한도 64KB)
+constexpr std::size_t kUndoLimit = 30;
+}  // namespace
+
+// 지도 그림판: 왼쪽 드래그 = 칠하기 (한 획이 undo 한 단계) 또는 출발 위치 (클릭 = 위치, 끌기 = 방향),
+// 휠 = 커서 자리 확대·축소, 가운데·오른쪽 드래그 = 이동.
+class MapCanvas final : public QWidget {
+ public:
+  enum class Tool { Occupied, Free, Unknown, Start };
+  struct Start { double x = 0, y = 0, yaw = 0; };
+
+  explicit MapCanvas(QWidget* parent) : QWidget(parent) {
+    setMinimumSize(320, 240);
+    setCursor(Qt::CrossCursor);
+    setMouseTracking(false);
+  }
+
+  void load(Pgm pgm, MapGeo geo, std::optional<Start> start) {
+    pgm_ = std::move(pgm);
+    geo_ = geo;
+    start_ = start;
+    start_changed_ = dirty_ = false;
+    undo_.clear();
+    rebuild();
+    fit();
+  }
+  void clear() { pgm_.reset(); start_.reset(); dirty_ = start_changed_ = false; update(); }
+  void set_geo(MapGeo geo) { geo_ = geo; update(); }
+  void set_tool(Tool tool) { tool_ = tool; }
+  void set_brush(int radius) { brush_ = radius; }
+  [[nodiscard]] bool has_map() const { return pgm_.has_value(); }
+  [[nodiscard]] bool dirty() const { return dirty_; }
+  void mark_saved() { dirty_ = start_changed_ = false; }
+  [[nodiscard]] const Pgm& pgm() const { return *pgm_; }
+  [[nodiscard]] const std::optional<Start>& start() const { return start_; }
+  [[nodiscard]] bool start_changed() const { return start_changed_; }
+  void undo() {
+    if (!pgm_ || undo_.empty()) return;
+    pgm_->data = std::move(undo_.back());
+    undo_.pop_back();
+    dirty_ = true;
+    rebuild();
+  }
+  void zoom_by(double factor, QPointF at) {
+    if (!pgm_) return;
+    const double next = std::clamp(zoom_ * factor, 0.5, 32.0);
+    const QPointF image_point = (at - pan_) / zoom_;
+    zoom_ = next;
+    pan_ = at - image_point * zoom_;
+    update();
+  }
+  void fit() {
+    if (!pgm_) return;
+    zoom_ = std::clamp(std::min(width() / double(pgm_->width), height() / double(pgm_->height)), 0.5, 32.0);
+    pan_ = {(width() - pgm_->width * zoom_) / 2, (height() - pgm_->height * zoom_) / 2};
+    update();
+  }
+
+ protected:
+  void paintEvent(QPaintEvent*) override {
+    QPainter p(this);
+    p.fillRect(rect(), QColor(0x88, 0x88, 0x88));
+    if (!pgm_) return;
+    p.translate(pan_);
+    p.scale(zoom_, zoom_);
+    p.drawImage(0, 0, image_);
+    if (start_) {  // 출발 위치: 점 + 방향 화살표
+      double px = 0, py = 0;
+      geo_.to_pixel(pgm_->height, start_->x, start_->y, px, py);
+      px += 0.5; py += 0.5;
+      const double len = 0.25 / geo_.res;
+      p.setPen(QPen(QColor(0x2e, 0xe6, 0xa6), std::max(1.0, 2 / zoom_)));
+      p.setBrush(QColor(0x2e, 0xe6, 0xa6));
+      p.drawEllipse(QPointF(px, py), std::max(1.5, 5 / zoom_), std::max(1.5, 5 / zoom_));
+      p.drawLine(QPointF(px, py), QPointF(px + std::cos(start_->yaw) * len, py - std::sin(start_->yaw) * len));
+    }
+  }
+  void mousePressEvent(QMouseEvent* e) override {
+    if (!pgm_) return;
+    if (e->button() != Qt::LeftButton) { pan_from_ = e->position() - pan_; panning_ = true; return; }
+    painting_ = true;
+    last_.reset();
+    if (tool_ == Tool::Start) { place_start(e->position(), true); return; }
+    undo_.push_back(pgm_->data);
+    if (undo_.size() > kUndoLimit) undo_.erase(undo_.begin());
+    paint_at(e->position());
+  }
+  void mouseMoveEvent(QMouseEvent* e) override {
+    if (panning_) { pan_ = e->position() - pan_from_; update(); return; }
+    if (!painting_) return;
+    if (tool_ == Tool::Start) place_start(e->position(), false); else paint_at(e->position());
+  }
+  void mouseReleaseEvent(QMouseEvent*) override { painting_ = panning_ = false; }
+  void wheelEvent(QWheelEvent* e) override { zoom_by(e->angleDelta().y() > 0 ? 1.25 : 0.8, e->position()); }
+
+ private:
+  [[nodiscard]] QPoint to_cell(const QPointF& screen) const {
+    const QPointF p = (screen - pan_) / zoom_;
+    return {static_cast<int>(std::floor(p.x())), static_cast<int>(std::floor(p.y()))};
+  }
+  void rebuild() {
+    image_ = QImage(pgm_->width, pgm_->height, QImage::Format_Grayscale8);
+    for (int y = 0; y < pgm_->height; ++y) {
+      std::copy_n(pgm_->data.begin() + static_cast<std::ptrdiff_t>(y) * pgm_->width, pgm_->width, image_.scanLine(y));
+    }
+    update();
+  }
+  void place_start(const QPointF& screen, bool first) {
+    const QPoint c = to_cell(screen);
+    double x = 0, y = 0;
+    geo_.to_world(pgm_->height, c.x(), c.y(), x, y);
+    if (first) start_ = Start{x, y, start_ ? start_->yaw : 0.0};
+    else start_->yaw = std::atan2(y - start_->y, x - start_->x);
+    start_changed_ = dirty_ = true;
+    update();
+  }
+  void paint_at(const QPointF& screen) {
+    const QPoint c = to_cell(screen);
+    const std::uint8_t value = tool_ == Tool::Occupied ? kPgmOccupied : tool_ == Tool::Free ? kPgmFree : kPgmUnknown;
+    const QPoint from = last_.value_or(c);  // 이전 점과 이어 칠한다 (빠르게 끌어도 끊기지 않게)
+    const int steps = std::max({std::abs(c.x() - from.x()), std::abs(c.y() - from.y()), 1});
+    const int r = brush_ - 1;
+    for (int s = 0; s <= steps; ++s) {
+      const int cx = static_cast<int>(std::lround(from.x() + double(c.x() - from.x()) * s / steps));
+      const int cy = static_cast<int>(std::lround(from.y() + double(c.y() - from.y()) * s / steps));
+      for (int dy = -r; dy <= r; ++dy) {
+        for (int dx = -r; dx <= r; ++dx) {
+          const int x = cx + dx, y = cy + dy;
+          if (dx * dx + dy * dy <= r * r + r && x >= 0 && y >= 0 && x < pgm_->width && y < pgm_->height) {
+            pgm_->data[static_cast<std::size_t>(y) * pgm_->width + x] = value;
+          }
+        }
+      }
+    }
+    last_ = c;
+    dirty_ = true;
+    rebuild();
+  }
+
+  std::optional<Pgm> pgm_;
+  MapGeo geo_;
+  std::optional<Start> start_;
+  QImage image_;
+  std::vector<std::vector<std::uint8_t>> undo_;
+  std::optional<QPoint> last_;
+  QPointF pan_{0, 0}, pan_from_;
+  double zoom_ = 4;
+  int brush_ = 3;
+  Tool tool_ = Tool::Occupied;
+  bool painting_ = false, panning_ = false, dirty_ = false, start_changed_ = false;
+};
+
+MapEditorPlugin::MapEditorPlugin() : VizPlugin({"mapeditor", "Map Editor", "1.0", {"map_list"}}) {}
+MapEditorPlugin::~MapEditorPlugin() { shutdown(); }
+
+void MapEditorPlugin::set_status(const QString& text) { status_->setText(text); }
+
+void MapEditorPlugin::initialize(VizHost& host) {
+  if (active_) return;
+  host_ = &host;
+  register_codecs();  // map_catalog calls go to a robot over the peer network
+  tab_ = new QWidget();
+  auto* layout = new QVBoxLayout(tab_);
+  auto* bar = new QHBoxLayout();
+  layout->addLayout(bar);
+
+  map_combo_ = new QComboBox(tab_);
+  map_combo_->setMinimumWidth(180);
+  bar->addWidget(new QLabel("map", tab_));
+  bar->addWidget(map_combo_);
+  auto button = [&](const QString& text, auto&& on_click) {
+    auto* b = new QPushButton(text, tab_);
+    connect(b, &QPushButton::clicked, this, on_click);
+    bar->addWidget(b);
+    return b;
+  };
+  button("open", [this] { open_map(); });
+
+  canvas_ = new MapCanvas(tab_);
+  auto* tool = new QComboBox(tab_);
+  tool->addItems({"장애물 (검정)", "빈 곳 (흰색)", "모름 (회색)", "로봇 출발 위치 (클릭 = 위치, 끌기 = 방향)"});
+  connect(tool, &QComboBox::currentIndexChanged, this, [this](int i) { canvas_->set_tool(static_cast<MapCanvas::Tool>(i)); });
+  auto* brush = new QSpinBox(tab_);
+  brush->setRange(1, 15);
+  brush->setValue(3);
+  brush->setPrefix("brush ");
+  connect(brush, &QSpinBox::valueChanged, this, [this](int v) { canvas_->set_brush(v); });
+  bar->addWidget(tool);
+  bar->addWidget(brush);
+  button("undo", [this] { canvas_->undo(); });
+  button("zoom +", [this] { canvas_->zoom_by(1.5, QPointF(canvas_->width() / 2.0, canvas_->height() / 2.0)); });
+  button("zoom −", [this] { canvas_->zoom_by(1 / 1.5, QPointF(canvas_->width() / 2.0, canvas_->height() / 2.0)); });
+  button("fit", [this] { canvas_->fit(); });
+  button("save (덮어쓰기)", [this] {
+    if (!canvas_->has_map()) { set_status("지도를 먼저 연다"); return; }
+    if (QMessageBox::question(tab_, "save", QString("\"%1\" 을(를) 덮어쓸까? (원본은 map.pgm.bak 에 남는다)").arg(QString::fromStdString(name_))) == QMessageBox::Yes) {
+      save(name_, true);
+    }
+  });
+  button("save as…", [this] { save_as(); });
+  button("delete map", [this] { delete_map(); });
+  bar->addStretch();
+
+  yaml_ = new QPlainTextEdit(tab_);
+  yaml_->setPlaceholderText("map.yaml (resolution · origin · thresholds) — 지도와 한 몸이라 같이 저장된다");
+  yaml_->setMaximumHeight(130);
+  yaml_->setFont(QFont("monospace"));
+  connect(yaml_, &QPlainTextEdit::textChanged, this, [this] {
+    yaml_dirty_ = true;
+    canvas_->set_geo(MapGeo::from_yaml(yaml_->toPlainText().toStdString()));
+  });
+  status_ = new QLabel("지도를 고른다", tab_);
+  layout->addWidget(canvas_, 1);
+  layout->addWidget(yaml_);
+  layout->addWidget(status_);
+
+  host.add_tab(tab_, "Map Editor");
+  timer_ = new QTimer(this);
+  connect(timer_, &QTimer::timeout, this, &MapEditorPlugin::refresh_list);
+  timer_->start(1000);
+  active_ = true;
+  refresh_list();
+}
+
+void MapEditorPlugin::shutdown() {
+  if (!active_) return;
+  active_ = false;
+  if (timer_ != nullptr) timer_->stop();
+  if (tab_ != nullptr) { tab_->deleteLater(); tab_ = nullptr; }
+}
+
+void MapEditorPlugin::refresh_list() {
+  const auto list = host_->model().map_list();
+  const std::string text = list ? list->data : std::string();
+  if (text == list_text_) return;
+  list_text_ = text;
+  const QString keep = map_combo_->currentText();
+  QSignalBlocker blocker(map_combo_);
+  map_combo_->clear();
+  std::istringstream stream(text);
+  for (std::string line; std::getline(stream, line);) {
+    if (!line.empty()) map_combo_->addItem(QString::fromStdString(line));
+  }
+  const int index = map_combo_->findText(keep);
+  if (index >= 0) map_combo_->setCurrentIndex(index);
+}
+
+void MapEditorPlugin::open_map() {
+  const QString name = map_combo_->currentText();
+  if (name.isEmpty()) return;
+  if ((canvas_->dirty() || yaml_dirty_) &&
+      QMessageBox::question(tab_, "open", "저장하지 않은 수정이 있다. 버리고 열까?") != QMessageBox::Yes) {
+    return;
+  }
+  try {
+    // 서비스 문자열이 64KB 까지라 조각으로 받는다
+    std::vector<std::uint8_t> all;
+    srf_engine::Json first;
+    for (std::int64_t total = -1; total < 0 || static_cast<std::int64_t>(all.size()) < total;) {
+      srf_engine::Json request = srf_engine::Json::object();
+      request["name"] = name.toStdString();
+      request["offset"] = static_cast<std::int64_t>(all.size());
+      request["length"] = kChunk;
+      const auto reply = srf_engine::Json::parse(
+          host_->model().node().call_service<srf_engine::msgs::String, srf_engine::msgs::String>(
+              "map_catalog/get_map_image", srf_engine::msgs::String{request.dump()}).data).value_or(srf_engine::Json::object());
+      if (!reply["ok"].as_bool()) throw std::runtime_error(reply["message"].as_string("응답 없음"));
+      if (total < 0) { first = reply; total = reply["total"].as_int(); }
+      const auto part = srf_engine::base64::decode(reply["pgm"].as_string());
+      if (!part || part->empty()) throw std::runtime_error("지도가 중간에 끊겼다");
+      all.insert(all.end(), part->begin(), part->end());
+    }
+    auto pgm = parse_pgm(all);
+    if (!pgm) throw std::runtime_error("P5 pgm 이 아니다");
+    std::optional<MapCanvas::Start> start;
+    if (first.contains("start") && first["start"].is_object()) {
+      start = MapCanvas::Start{first["start"]["x"].as_double(), first["start"]["y"].as_double(), first["start"]["yaw"].as_double()};
+    }
+    const std::string yaml = first["yaml"].as_string();
+    QSignalBlocker blocker(yaml_);
+    yaml_->setPlainText(QString::fromStdString(yaml));
+    yaml_dirty_ = false;
+    name_ = name.toStdString();
+    const int w = pgm->width, h = pgm->height;
+    canvas_->load(std::move(*pgm), MapGeo::from_yaml(yaml), start);
+    set_status(QString("%1 %2×%3").arg(name).arg(w).arg(h));
+  } catch (const std::exception& error) {
+    set_status(QString("열기 실패: %1").arg(error.what()));
+  }
+}
+
+void MapEditorPlugin::save(const std::string& name, bool overwrite) {
+  if (!canvas_->has_map()) { set_status("지도를 먼저 연다"); return; }
+  const auto bytes = pgm_bytes(canvas_->pgm());
+  set_status(QString("저장 중 %1 ...").arg(QString::fromStdString(name)));
+  try {
+    srf_engine::Json reply = srf_engine::Json::object();
+    for (std::size_t at = 0; at < bytes.size(); at += kChunk) {
+      srf_engine::Json request = srf_engine::Json::object();
+      request["name"] = name;
+      request["from"] = overwrite ? std::string() : name_;
+      request["offset"] = static_cast<std::int64_t>(at);
+      request["total"] = static_cast<std::int64_t>(bytes.size());
+      request["yaml"] = yaml_->toPlainText().toStdString();
+      if (canvas_->start_changed() && canvas_->start()) {
+        srf_engine::Json start = srf_engine::Json::object();
+        start["x"] = canvas_->start()->x;
+        start["y"] = canvas_->start()->y;
+        start["yaw"] = canvas_->start()->yaw;
+        request["start"] = start;
+      }
+      request["pgm"] = srf_engine::base64::encode(bytes.data() + at, std::min<std::size_t>(kChunk, bytes.size() - at));
+      reply = srf_engine::Json::parse(
+          host_->model().node().call_service<srf_engine::msgs::String, srf_engine::msgs::String>(
+              "map_catalog/put_map_image", srf_engine::msgs::String{request.dump()}).data).value_or(srf_engine::Json::object());
+      if (!reply["ok"].as_bool()) break;
+    }
+    const bool ok = reply["ok"].as_bool();
+    set_status(QString("%1: %2").arg(ok ? QString::fromStdString(name) : "저장 실패", QString::fromStdString(reply["message"].as_string())));
+    if (ok) {
+      canvas_->mark_saved();
+      yaml_dirty_ = false;
+      if (!overwrite) name_ = name;
+    }
+  } catch (const std::exception& error) {
+    set_status(QString("저장 실패: %1").arg(error.what()));
+  }
+}
+
+void MapEditorPlugin::save_as() {
+  if (!canvas_->has_map()) { set_status("지도를 먼저 연다"); return; }
+  bool ok = false;
+  const QString name = QInputDialog::getText(tab_, "save as", "새 지도 이름", QLineEdit::Normal,
+                                             QString::fromStdString(name_ + "_edit"), &ok).trimmed();
+  if (!ok || name.isEmpty()) return;
+  // 이미 있는 이름이면 새로 만드는 것이 아니라 그 지도를 덮어쓰는 것이니 그렇게 알린다 (원본은 .bak 에 남는다)
+  const bool exists = map_combo_->findText(name) >= 0;
+  const QString question = exists ? QString("\"%1\" 지도가 이미 있다. 덮어쓸까? (원본은 map.pgm.bak 에 남는다)").arg(name)
+                                  : QString("\"%1\" 이름으로 새 지도를 저장할까?").arg(name);
+  if (QMessageBox::question(tab_, "save as", question) == QMessageBox::Yes) save(name.toStdString(), false);
+}
+
+void MapEditorPlugin::delete_map() {
+  const QString name = map_combo_->currentText();
+  if (name.isEmpty() ||
+      QMessageBox::question(tab_, "delete map", QString("지도 \"%1\" 폴더(지도·map.yaml·마커)를 통째로 지울까? 되돌릴 수 없다.").arg(name)) != QMessageBox::Yes) {
+    return;
+  }
+  try {
+    const auto response = host_->model().node().call_service<srf_map::DeleteMapRequest, srf_map::DeleteMapResponse>(
+        "map_catalog/delete_map", srf_map::DeleteMapRequest{name.toStdString()});
+    set_status(response.result ? QString("%1 삭제").arg(name) : QString("삭제 실패: %1").arg(QString::fromStdString(response.message)));
+    if (response.result && name_ == name.toStdString()) { canvas_->clear(); yaml_->clear(); name_.clear(); yaml_dirty_ = false; }
+  } catch (const std::exception& error) {
+    set_status(QString("삭제 실패: %1").arg(error.what()));
+  }
+}
+
+}  // namespace srf_nav::viz

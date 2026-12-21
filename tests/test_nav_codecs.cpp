@@ -1,5 +1,5 @@
-// Wire codecs of the nav2 actions and map services (srf_nav::register_codecs): the bytes must not change, so an
-// older peer still talks to a newer one, and goals / results survive a trip between two peers.
+// Wire codecs of the nav2 actions and map services (srf_nav::register_codecs): the bytes must not change
+// without a peer protocol version bump, and goals / results survive a trip between two peers.
 
 #include <any>
 #include <atomic>

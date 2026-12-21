@@ -35,7 +35,7 @@ const in3d = (draw) => (ctx, info) => {
 
 // 높이 층 costmap (<name>/costmap_voxels — 드론) 을 3D 탭에 부피로: 장애물은 불투명한 껍질 (위가 뚫린 면은 밝게, 옆면은 높이에 따라 어둡게 → 모양이 읽힌다),
 // 팽창은 그 둘레의 안개 — 비용이 낮을수록 (바깥) 옅고, 점이 칸보다 커서 겹치므로 20 cm 층 경계가 안 보인다. 받은 장마다 한 번 푼다.
-//   점의 16 번째 바이트 = 종류 (costmap_node 의 voxel_cloud): 비용 1 ~ 253 · 장애물 254 · 위가 뚫린 장애물 255. 0 (옛 로봇) 이면 색으로 가른다.
+//   점의 16 번째 바이트 = 종류 (costmap_node 의 voxel_cloud): 비용 1 ~ 253 · 장애물 254 · 위가 뚫린 장애물 255.
 // WebGL (info.drawPoints) 이 없으면 CPU 로: 점마다 투영해 같은 색끼리 한 번에 칠한다 (느리고 껍질 · 안개 없이 색 점)
 // shortcut: 높이 자르기 · 투명도 조절은 없다 (플러그인에 슬라이더를 다는 길이 없다) — 속이 안 보여 답답하면 코어에 설정 칸을 낸다
 function drawVoxels3d(name, info) {
@@ -49,7 +49,7 @@ function drawVoxels3d(name, info) {
     const count = cloud.width * cloud.height, step = cloud.point_step;
     if (fx && fy && fz && frgb && step && cloud.data.length >= count * step) {
       const view = new DataView(cloud.data.buffer, cloud.data.byteOffset, cloud.data.byteLength);
-      const kindOf = (rgb) => (rgb >>> 24) || (((rgb >> 16) & 255) === 255 && (rgb & 255) === 255 ? 254 : (rgb & 255) === 255 && ((rgb >> 8) & 255) === 255 ? 253 : Math.max(1, (rgb >> 16) & 255));
+      const kindOf = (rgb) => Math.max(1, rgb >>> 24);
       let solid = 0, low = Infinity, high = -Infinity;
       const heights = new Set();
       for (let i = 0; i < count; ++i) {
@@ -396,6 +396,7 @@ function draw3dGoal() {
 
 function sendGoal(x, y, yaw = 0, preview = false, z = 0) {
   nav.lastGoal = { x, y, yaw, preview, z };
+  host.noteReferenceOnly(preview ? '경로 미리보기' : '목표');
   return host.rpc(preview ? 'nav/compute_path_to_pose' : 'nav/navigate_to_pose', { x, y, yaw, z })
     .then((response) => {
       if (!response.accepted) throw new Error(response.error || 'goal rejected');
@@ -417,6 +418,7 @@ function sendInitialPose(x, y, yaw = 0) {
   for (let index = 0; index < 36; ++index) {
     writer.f64(index === 0 ? 0.25 : index === 7 ? 0.25 : index === 35 ? 0.0685 : 0.0);
   }
+  host.noteReferenceOnly('initialpose');
   return host.sendBinary('initialpose', 13, writer.data);
 }
 
@@ -429,15 +431,20 @@ nav.sendDraft = (preview = nav.lastGoal?.preview) => {
   if (preview) nav.lastGoal = { ...goal, preview, draft: true };
   if (nav.mode) nav.onSent();
 };
-nav.sendWaypoints = (preview) => host.rpc(preview ? 'nav/compute_path_through_poses' : 'nav/navigate_through_poses', {
-  poses: nav.waypoints.map(({ x, y, yaw }) => ({ x, y, yaw })),
-}).then((response) => {
-  if (!response.accepted) throw new Error(response.error || 'goal rejected');
-  return response;
-});
-nav.cancel = () => host.rpc('nav/cancel').catch((error) => {
-  host.toast(`cancel: ${error.message}`);
-  return { ok: false };
+nav.sendWaypoints = (preview) => {
+  host.noteReferenceOnly('경유점');
+  return host.rpc(preview ? 'nav/compute_path_through_poses' : 'nav/navigate_through_poses', {
+    poses: nav.waypoints.map(({ x, y, yaw }) => ({ x, y, yaw })),
+  }).then((response) => {
+    if (!response.accepted) throw new Error(response.error || 'goal rejected');
+    return response;
+  });
+};
+// 취소 · 정지는 대상 모두에게
+nav.cancel = () => host.rpcTargets('nav/cancel').then((replies) => {
+  const failed = replies.filter((reply) => reply.error);
+  if (failed.length) host.toast(`cancel: ${failed.map((reply) => `${host.robotLabel(reply.origin) || 'robot'} ${reply.error.message}`).join(' · ')}`);
+  return { ok: !failed.length };
 });
 
 function addNavigationDisplays(viewerHost) {
@@ -558,8 +565,21 @@ function addNavigationDisplays(viewerHost) {
 
 export function init(host) {
   addNavigationDisplays(host);
-  const body = host.addPanel('Navigation');
+  const body = host.addPanel('Navigation', { route: 'targets', routeNote: '목표 · initialpose · 경유점은 ★ 에게만' });
   const status = row(body, 'goal');
+  // 대상이 여럿이면 로봇마다 goal 상태 한 줄 — 위 칸은 기준 ★ 것
+  const perTarget = document.createElement('div');
+  perTarget.className = 'muted';
+  perTarget.style.cssText = 'font-size:11px;white-space:pre;margin:2px 0 6px';
+  body.append(perTarget);
+  const goalOf = new Map();
+  const renderPerTarget = () => {
+    const targets = host.targets?.() ?? [];
+    perTarget.hidden = targets.length < 2;
+    perTarget.textContent = targets.map((origin) => `${origin === host.reference() ? '★' : '·'} ${host.robotLabel(origin)}  ${goalOf.get(origin) || '-'}`).join('\n');
+  };
+  host.onTopic('goal_status', (message, origin) => { goalOf.set(origin, String(message.data || '-')); renderPerTarget(); }, { allOrigins: true });
+  window.addEventListener('robot-targets', renderPerTarget);
   // 지금 쓰는 경로 계획기 · 주행 제어기 (planner_server · controller_server 파라미터에서 읽는다)
   const plannerRow = row(body, 'planner');
   const controllerRow = row(body, 'controller');

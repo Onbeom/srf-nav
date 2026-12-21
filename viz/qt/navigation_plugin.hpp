@@ -49,7 +49,10 @@ class NavigationPlugin final : public QObject, public srf_viz::qt::VizPlugin {
   void publish_multi(bool preview);
   void apply_costmap_params();
   void refresh_costmap_state();
-  void load_costmap_params();
+  bool load_costmap_params();  // 읽었으면 true (아직 서비스가 안 보이면 false — 타이머가 다시 부른다)
+  bool load_plugin_names();  // planner_server · controller_server 가 지금 쓰는 플러그인
+  void tick();  // 300 ms: 안내 글 · goal_status · 웨이포인트 줄 (SLAM 모드) · 못 읽은 파라미터 다시
+  void update_hint();
   [[nodiscard]] std::string slam_status_text() const;
 
   struct Actions;  // navigate_to_pose / navigate_through_poses / compute_path_* clients
@@ -60,6 +63,8 @@ class NavigationPlugin final : public QObject, public srf_viz::qt::VizPlugin {
   QLabel* status_ = nullptr;
   QLabel* multi_label_ = nullptr;
   QLabel* costmap_label_ = nullptr;
+  QLabel* plugins_label_ = nullptr;
+  QLabel* hint_ = nullptr;
   QPushButton* pose_button_ = nullptr;
   QPushButton* preview_button_ = nullptr;
   QPushButton* move_button_ = nullptr;
@@ -74,15 +79,16 @@ class NavigationPlugin final : public QObject, public srf_viz::qt::VizPlugin {
   QDoubleSpinBox* local_scaling_ = nullptr;
   QDoubleSpinBox* local_width_ = nullptr;
   QDoubleSpinBox* local_height_ = nullptr;
-  QTimer* costmap_timer_ = nullptr;
+  QTimer* timer_ = nullptr;
   std::vector<std::tuple<double, double, double>> multi_goals_;
   std::string active_tool_;
   bool single_preview_ = false;
   bool active_ = false;
+  bool costmap_loaded_ = false, plugins_loaded_ = false;
+  std::string last_goal_status_;
   mutable std::mutex costmap_mutex_;
   std::string costmap_state_;
   bool costmap_dirty_ = false;
-  srf_engine::Subscription<srf_engine::msgs::String> costmap_subscription_;
 };
 
 }  // namespace srf_nav::viz

@@ -99,8 +99,10 @@ if(SRF_NAV_BUILD_TESTS)
     tests/test_explore.cpp
     tests/test_nav_parameters.cpp
     tests/test_nav_3d.cpp
+    tests/test_viz_map_image.cpp
+    tests/test_viz_nav_text.cpp
     ${SRF_ENGINE_SOURCE_DIR}/tests/test_main.cpp)
-  target_include_directories(srf_nav_tests PRIVATE ${SRF_ENGINE_SOURCE_DIR}/tests)
+  target_include_directories(srf_nav_tests PRIVATE ${SRF_ENGINE_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/viz/core)  # viz/core/map_image.hpp · nav_text.hpp (no Qt)
   target_link_libraries(srf_nav_tests PRIVATE srf_nav::srf_nav)
   target_compile_options(srf_nav_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME srf_nav_tests COMMAND srf_nav_tests)

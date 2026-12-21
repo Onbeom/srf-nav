@@ -190,7 +190,8 @@ Panels for the [srf-viz](https://github.com/dooboostore-robotics/srf-viz) viewer
 
 | Viewer | Library (`viz/`) | Register in the viewer's main | Plugin ids |
 |---|---|---|---|
-| Qt | `srf_nav::viz_qt` (`viz/qt/srf_nav_qt_plugins.hpp`) | `srf_nav::viz::register_qt_plugins(registry, options.plugins);` | `slam` (dock "SLAM / Map"), `navigation` (dock "Navigation") |
+| Qt | `srf_nav::viz_qt` (`viz/qt/srf_nav_qt_plugins.hpp`) | `srf_nav::viz::register_qt_plugins(registry, options.plugins);` | `slam` (dock "SLAM / Map"), `navigation` (dock "Navigation"), `mapeditor` (tab "Map Editor") |
+| Terminal | `srf_nav::viz_tui` (`viz/tui/slam_plugin.hpp` · `navigation_plugin.hpp`; models in `viz/core` = `srf_nav::viz_core`) | `registry.add("slam", [] { return std::make_unique<srf_nav::viz::SlamTuiPlugin>(); });` (and `NavigationTuiPlugin`) | `slam` (mode · maps · save · status), `navigation` (goal x y yaw · preview · go · cancel · progress) |
 | Web | `srf_nav::viz_web` (`viz/web/srf_nav_web_plugins.hpp`) | `srf_nav::viz::register_web_plugins(registry, {"slam", "navigation", "mapeditor"});` | `slam`, `navigation`, `mapeditor` |
 
 In the web viewer `navigation` also draws the global / local costmap, plan, local plan, the sent goal and the waypoints on the 2D and 3D views, and owns map clicks (goal, Initialpose Estimate, waypoints: `host.addMapTool`). The 3D tab draws the height-layer costmap (`costmap_voxels`) as volumes, and a goal can be placed there, adjusted in height and heading, then sent (the Qt viewer too). `nav/navigate_to_pose` · `nav/compute_path_to_pose` take an optional `z`. The plugins relay what they read (costmaps, `plan`, `local_plan`, `goal_status`, `slam_status`, `map`, `map_list`, `map_name`, `map_status`, `collision_status`).

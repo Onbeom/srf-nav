@@ -221,6 +221,7 @@ srf_nav::FollowPathResult ControllerServerNode::run(
   const double period = 1.0 / controller_frequency_.value();
   std::optional<std::tuple<double, double, double, double>> cached_key;
   std::vector<Pose2> cached_path = original;
+  std::size_t progress = 0;  // 이 경로에서 지나온 곳 (그 앞은 버린다)
   std::int64_t tick = 0;
   for (;;) {
     std::uint64_t sequence = 0;
@@ -279,6 +280,8 @@ srf_nav::FollowPathResult ControllerServerNode::run(
         return fail(srf_nav::FollowPathResult::TF_ERROR, error.what());
       }
     }
+    progress = advance_along_path(pose, path, std::min(progress, path.size() - 1), 1.0);  // shortcut: 1 m 고정 창 — 위치가 1 m 넘게 튀면 못 따라잡는다, 그러면 파라미터로
+    path.erase(path.begin(), path.begin() + static_cast<std::ptrdiff_t>(progress));
     const Pose2& last_pose = path.back();
     const double dist_to_goal = std::hypot(last_pose.x - pose.x, last_pose.y - pose.y);
     const double yaw_error = wrap_angle(last_pose.yaw - pose.yaw);
@@ -290,7 +293,8 @@ srf_nav::FollowPathResult ControllerServerNode::run(
     const double goal_z_error = altitude ? last_pose.z - pose.z : 0.0;
     const bool z_reached = std::abs(goal_z_error) <= z_goal_tolerance_.value();
     // 한 번 닿으면 기억한다: 제자리에서 도는 동안 위치 추정이 흔들려 허용 거리를 벗어나면 "목표로 향하기" 와 번갈아 좌우로 흔들었다
-    if (dist_to_goal <= xy_goal_tolerance_.value()) xy_reached_ = original.back();
+    // 남은 경로도 짧아야: 웨이포인트에서 되돌아오는 경로는 가는 길에 끝점 옆을 지나 (끝점이 그 길 위) 첫 웨이포인트 전에 "도착" 했다
+    if (dist_to_goal <= xy_goal_tolerance_.value() && path_length(path) <= 2.0 * xy_goal_tolerance_.value()) xy_reached_ = original.back();
     if (xy_reached_ && std::abs(yaw_error) <= yaw_goal_tolerance_.value() && z_reached) {
       stop();
       result.error_code = srf_nav::FollowPathResult::NONE;

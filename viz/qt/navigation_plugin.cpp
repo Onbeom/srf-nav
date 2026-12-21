@@ -8,7 +8,11 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QPainter>
+#include <QPointer>
 #include <QPushButton>
+#include <QStatusBar>
+#include <QMainWindow>
 #include <QTimer>
 #include <QStringList>
 #include <QWidget>
@@ -17,6 +21,7 @@
 #include <map>
 #include <sstream>
 
+#include "core/nav_text.hpp"
 #include "srf_engine/action.hpp"
 #include "srf_nav/codecs.hpp"
 #include "srf_nav/msgs.hpp"
@@ -172,6 +177,8 @@ void NavigationPlugin::initialize(VizHost& host) {
   actions_ = std::make_unique<Actions>(host.model().node().context());
   dock_ = new QDockWidget("Navigation", &host.window());
   dock_->setObjectName("navigationDock");
+  dock_->setProperty("srfRoute", "targets");  // 패널 머리 줄: 취소 / 정지는 대상 모두
+  dock_->setProperty("srfRouteNote", "목표 · initialpose · 경유점은 ★ 에게만");
   dock_->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
   dock_->setFeatures(QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable |
                      QDockWidget::DockWidgetClosable);
@@ -193,14 +200,21 @@ void NavigationPlugin::initialize(VizHost& host) {
   auto* cancel = new QPushButton("취소 / 정지", panel);
   grid->addWidget(pose_button_, 1, 0, 1, 2);
   grid->addWidget(cancel, 1, 2, 1, 2);
-  connect(pose_button_, &QPushButton::clicked, this,
-          [this] { set_tool(active_tool_ == "initialpose" ? "" : "initialpose"); });
+  connect(pose_button_, &QPushButton::clicked, this, [this] {
+    if (active_tool_ != "initialpose" && slam_status_text() == "idle") {  // web 과 같다: 켜기 전에 막는다
+      status_->setText("지도를 먼저 load 하세요 (localization) — idle에서는 Initialpose Estimate가 적용되지 않습니다");
+      set_tool("");
+      return;
+    }
+    set_tool(active_tool_ == "initialpose" ? "" : "initialpose");
+  });
   connect(cancel, &QPushButton::clicked, this, [this] {
     multi_goals_.clear();
     sync_waypoints();
     update_multi_label();
     std::string error;
-    actions_->cancel_navigation(error);
+    actions_->cancel_navigation(error);  // 이 viz 가 보낸 목표 (★ 에게)
+    host_->model().publish_cmd_vel(0.0, 0.0);  // 정지는 대상 모두에게
     host_->scene().set_goal(std::nullopt);  // 목표 표식 (놓아 둔 것 포함) 도 지운다
     host_->map_view().set_goal(std::nullopt);
     status_->setText(error.empty() ? "cancel requested" : QString::fromStdString(error));
@@ -257,9 +271,13 @@ void NavigationPlugin::initialize(VizHost& host) {
   status_->setWordWrap(true);
   status_->setMinimumHeight(28);
   grid->addWidget(status_, 8, 0, 1, 4);
+  hint_ = new QLabel(panel);  // web 과 같다: 고른 모드에서 지도 · 3D 탭을 어떻게 누르는지
+  hint_->setWordWrap(true);
+  hint_->setStyleSheet("color:#8f9bb0;");
+  grid->addWidget(hint_, 9, 0, 1, 4);
 
   // ---- costmap ----
-  section(9, "COSTMAP (inflation / scaling)");
+  section(10, "COSTMAP (inflation / scaling)");
   const auto add_spin = [&](int row, int column, const QString& text, double value,
                             double minimum, double maximum, double step) {
     grid->addWidget(new QLabel(text, panel), row, column);
@@ -271,18 +289,21 @@ void NavigationPlugin::initialize(VizHost& host) {
     grid->addWidget(spin, row, column + 1);
     return spin;
   };
-  global_inflation_ = add_spin(10, 0, "g infl (m)", 0.55, 0.05, 2.0, 0.05);
-  global_scaling_ = add_spin(10, 2, "g scale", 3.0, 0.5, 10.0, 0.5);
-  local_inflation_ = add_spin(11, 0, "l infl (m)", 0.55, 0.05, 2.0, 0.05);
-  local_scaling_ = add_spin(11, 2, "l scale", 3.0, 0.5, 10.0, 0.5);
-  local_width_ = add_spin(12, 0, "l width (m)", 4.0, 1.0, 20.0, 0.5);
-  local_height_ = add_spin(12, 2, "l height (m)", 4.0, 1.0, 20.0, 0.5);
+  global_inflation_ = add_spin(11, 0, "g infl (m)", 0.55, 0.05, 2.0, 0.05);
+  global_scaling_ = add_spin(11, 2, "g scale", 3.0, 0.5, 10.0, 0.5);
+  local_inflation_ = add_spin(12, 0, "l infl (m)", 0.55, 0.05, 2.0, 0.05);
+  local_scaling_ = add_spin(12, 2, "l scale", 3.0, 0.5, 10.0, 0.5);
+  local_width_ = add_spin(13, 0, "l width (m)", 4.0, 1.0, 20.0, 0.5);
+  local_height_ = add_spin(13, 2, "l height (m)", 4.0, 1.0, 20.0, 0.5);
   costmap_apply_ = new QPushButton("Apply costmap", panel);
-  grid->addWidget(costmap_apply_, 13, 0, 1, 4);
+  grid->addWidget(costmap_apply_, 14, 0, 1, 4);
   connect(costmap_apply_, &QPushButton::clicked, this, [this] { apply_costmap_params(); });
   costmap_label_ = new QLabel("-", panel);
   costmap_label_->setWordWrap(true);
-  grid->addWidget(costmap_label_, 14, 0, 1, 4);
+  grid->addWidget(costmap_label_, 15, 0, 1, 4);
+  plugins_label_ = new QLabel("planner / controller: -", panel);
+  plugins_label_->setWordWrap(true);
+  grid->addWidget(plugins_label_, 16, 0, 1, 4);
 
   dock_->setWidget(panel);
   host.add_dock(dock_, Qt::RightDockWidgetArea);
@@ -295,15 +316,108 @@ void NavigationPlugin::initialize(VizHost& host) {
   connect(&host.scene(), &SceneView::goal_draft_changed, this, [this] { update_buttons(); });
   connect(&host.scene(), &SceneView::goal_send_requested, this, [this] { send_draft(); });
   connect(&host.map_view(), &MapView2D::tool_changed, this, [this](const QString&) { update_buttons(); });
+  // web 과 같다: localization 인데 아직 map→odom 이 없으면 2D 지도 왼쪽 위에 안내 (플러그인이 먼저 사라져도 overlay 는 남으니 QPointer 로 본다)
+  host.map_view().add_overlay([self = QPointer<NavigationPlugin>(this)](QPainter& painter, const auto&, double) {
+    if (!self || !self->active_ || self->slam_status_text() != "localization" ||
+        self->host_->model().tf_buffer().can_transform("map", "odom")) {
+      return;
+    }
+    QFont font = painter.font();
+    font.setPixelSize(13);
+    painter.setFont(font);
+    painter.setPen(QColor(255, 179, 107, 242));
+    painter.drawText(QPointF(14, 24), "위치 잡는 중… Initialpose Estimate로 즉시 지정할 수 있습니다");
+  });
   qApp->installEventFilter(this);
   active_ = true;
   update_buttons();
-  load_costmap_params();
+  timer_ = new QTimer(this);
+  connect(timer_, &QTimer::timeout, this, &NavigationPlugin::tick);
+  timer_->start(300);
+  tick();
 }
 
-void NavigationPlugin::load_costmap_params() {
-  if (host_ == nullptr) {
+void NavigationPlugin::tick() {
+  if (host_ == nullptr || !active_) {
     return;
+  }
+  // web 은 응답이 올 때까지 기다린다 — 여기서는 서비스가 보일 때까지 다시 부른다 (한 번 읽으면 그만)
+  costmap_loaded_ = costmap_loaded_ || load_costmap_params();
+  plugins_loaded_ = plugins_loaded_ || load_plugin_names();
+  if (const auto goal = host_->model().goal_status(); goal && goal->data != last_goal_status_) {
+    last_goal_status_ = goal->data;
+    status_->setText(QString::fromStdString(goal->data));  // web 의 goal 줄: 버튼 결과와 goal_status 를 같은 자리에
+  }
+  update_multi_label();
+  update_hint();
+}
+
+void NavigationPlugin::update_hint() {
+  if (hint_ == nullptr) {
+    return;
+  }
+  if (active_tool_ == "initialpose") {
+    hint_->setText("맵을 누른 채 드래그 = 로봇 위치 + 방향 (1회) · 3D 탭에서도 같다");
+  } else if (active_tool_ == "goal") {
+    hint_->setText(QString(single_preview_ ? "맵을 클릭 = 경로만 계산해 표시 (로봇 안 움직임)" : "맵을 클릭 = 그 목표로 이동 시작") +
+                   " · 3D 탭: 누르고 끌기 = 지금 높이에 놓기 + 방향, 표식 끌기 = 옮기기 (Shift 높이 · Ctrl 방향), [이동] 한 번 더 (Enter) = 보내기");
+  } else if (active_tool_ == "multi") {
+    hint_->setText("맵 클릭 = 웨이포인트 추가 · 드래그 = 방향 · Backspace = 마지막 취소");
+  } else {
+    hint_->setText("모드를 고르세요: 위치 / 단일(미리보기·이동) / 멀티(웨이포인트)");
+  }
+}
+
+// web 과 같다: planner_server 는 목표의 planner_id 가 비면 이름 순 첫 플러그인 (std::map 의 begin) 을 쓴다.
+bool NavigationPlugin::load_plugin_names() {
+  if (host_ == nullptr || plugins_label_ == nullptr) {
+    return false;
+  }
+  const auto* peer = host_->model().node().context().peer_network();
+  if (peer != nullptr) {  // peer discovery 전에 동기 RPC 로 UI 를 막지 않는다
+    const auto services = peer->remote_services();
+    if (std::find(services.begin(), services.end(), "planner_server/get_parameters") == services.end()) {
+      return false;
+    }
+  }
+  const auto list = [this](const std::string& node, const std::string& key) {
+    std::vector<std::string> ids;
+    const auto value = host_->model().get_parameter(node, key);
+    if (value && std::holds_alternative<std::vector<std::string>>(*value)) {
+      ids = std::get<std::vector<std::string>>(*value);
+    }
+    return ids;
+  };
+  const auto plugin_of = [this](const std::string& node, const std::string& id) {
+    const auto value = host_->model().get_parameter(node, id + ".plugin");
+    std::string name = value && std::holds_alternative<std::string>(*value) ? std::get<std::string>(*value) : "-";
+    return algorithm_text(name);
+  };
+  const auto planners = list("planner_server", "planner_plugins");
+  QString text = "planner: ";
+  if (planners.empty()) {
+    text += "-";
+  } else {
+    const std::string fallback = *std::min_element(planners.begin(), planners.end());
+    std::string all;
+    for (const auto& id : planners) all += (all.empty() ? "" : ", ") + id;
+    text += QString::fromStdString(fallback + " (" + plugin_of("planner_server", fallback) + ") — 목록: " + all);
+  }
+  text += "\ncontroller: ";
+  const auto controllers = list("controller_server", "controller_plugins");
+  for (std::size_t i = 0; i < controllers.size(); ++i) {
+    text += QString::fromStdString((i ? ", " : "") + controllers[i] + ": " + plugin_of("controller_server", controllers[i]));
+  }
+  if (controllers.empty()) {
+    text += "-";
+  }
+  plugins_label_->setText(text);
+  return true;
+}
+
+bool NavigationPlugin::load_costmap_params() {
+  if (host_ == nullptr) {
+    return false;
   }
   // peer discovery가 끝나기 전에 동기 RPC로 UI를 막지 않는다.
   const auto* peer = host_->model().node().context().peer_network();
@@ -312,7 +426,7 @@ void NavigationPlugin::load_costmap_params() {
     if (services.empty() ||
         std::find(services.begin(), services.end(), "global_costmap/get_parameters") ==
             services.end()) {
-      return;
+      return false;
     }
   }
   const auto apply = [this](QDoubleSpinBox* spin, const std::string& node,
@@ -331,6 +445,7 @@ void NavigationPlugin::load_costmap_params() {
   apply(local_scaling_, "local_costmap", "cost_scaling_factor");
   apply(local_width_, "local_costmap", "width");
   apply(local_height_, "local_costmap", "height");
+  return true;
 }
 
 void NavigationPlugin::shutdown() {
@@ -339,10 +454,9 @@ void NavigationPlugin::shutdown() {
   }
   active_ = false;
   qApp->removeEventFilter(this);
-  if (costmap_timer_ != nullptr) {
-    costmap_timer_->stop();
+  if (timer_ != nullptr) {
+    timer_->stop();
   }
-  costmap_subscription_.cancel();
   if (host_ != nullptr) {
     set_tool("");
     multi_goals_.clear();
@@ -382,6 +496,7 @@ void NavigationPlugin::update_buttons() {
     multi_go_button_->setEnabled(has);
     clear_button_->setEnabled(has);
   }
+  update_hint();
 }
 
 void NavigationPlugin::sync_waypoints() {
@@ -396,8 +511,11 @@ void NavigationPlugin::update_multi_label() {
   if (multi_label_ == nullptr) {
     return;
   }
+  // web 과 같다: localization 이 아니면 SLAM 모드를 붙인다 (보내기가 막히는 까닭)
+  const std::string slam = slam_status_text();
+  const QString suffix = slam == "localization" ? QString() : QString(" · SLAM: %1").arg(QString::fromStdString(slam));
   if (multi_goals_.empty()) {
-    multi_label_->setText("웨이포인트: 0개");
+    multi_label_->setText("웨이포인트: 0개" + suffix);
     return;
   }
   QStringList parts;
@@ -407,7 +525,7 @@ void NavigationPlugin::update_multi_label() {
                  .arg(std::get<0>(multi_goals_[index]), 0, 'f', 2)
                  .arg(std::get<1>(multi_goals_[index]), 0, 'f', 2);
   }
-  multi_label_->setText(QString("웨이포인트: %1개  %2").arg(multi_goals_.size()).arg(parts.join("  ")));
+  multi_label_->setText(QString("웨이포인트: %1개%2  %3").arg(multi_goals_.size()).arg(suffix, parts.join("  ")));
 }
 
 void NavigationPlugin::remove_last_multi_goal() {
@@ -432,7 +550,7 @@ bool NavigationPlugin::eventFilter(QObject* watched, QEvent* event) {
   QWidget* focus = QApplication::focusWidget();
   const bool text_input = qobject_cast<QLineEdit*>(focus) != nullptr ||
                           qobject_cast<QAbstractSpinBox*>(focus) != nullptr;
-  if (text_input || multi_goals_.empty()) {
+  if (text_input || active_tool_ != "multi" || multi_goals_.empty()) {  // web 과 같다: 웨이포인트 모드에서만
     return false;
   }
   remove_last_multi_goal();
@@ -488,6 +606,17 @@ void NavigationPlugin::handle_tool_pose(double x, double y, double yaw, bool fro
   set_tool("");
 }
 
+namespace {
+// 대상이 여럿일 때: 목표 · initialpose · 경유점은 ★ 에게만 간다 — 상태 글에 붙이고 창 상태 줄에도 (웹 noteReferenceOnly)
+QString reference_only(VizHost& host, const QString& text) {
+  auto& model = host.model();
+  if (model.targets().size() < 2) return text;
+  const QString note = QString("%1 → ★ %2 에게만").arg(text, QString::fromStdString(model.app_label(model.focus_robot())));
+  host.window().statusBar()->showMessage(note, 4000);
+  return note;
+}
+}  // namespace
+
 void NavigationPlugin::publish_initial_pose(double x, double y, double yaw) {
   srf_engine::msgs::Pose pose;
   pose.position = {x, y, 0.0};
@@ -499,10 +628,10 @@ void NavigationPlugin::publish_initial_pose(double x, double y, double yaw) {
   message.pose.covariance[7] = 0.25;
   message.pose.covariance[35] = 0.0685;
   host_->model().node().publish("initialpose", message, srf_engine::QOS_DEFAULT);
-  status_->setText(QString("initialpose (%.2f, %.2f, %.0fdeg)")
-                       .arg(x)
-                       .arg(y)
-                       .arg(yaw * 180.0 / 3.141592653589793));
+  status_->setText(reference_only(*host_, QString("initialpose (%1, %2, %3deg)")
+                                              .arg(x, 0, 'f', 2)
+                                              .arg(y, 0, 'f', 2)
+                                              .arg(yaw * 180.0 / 3.141592653589793, 0, 'f', 0)));
 }
 
 void NavigationPlugin::send_draft() {
@@ -533,18 +662,17 @@ bool NavigationPlugin::send_goal(double x, double y, double yaw, bool preview, d
   }
   host_->scene().set_goal(SceneView::GoalMarker{x, y, z, yaw, false});  // 도착 표식 (방향 포함) — 2D · 3D
   host_->map_view().set_goal(std::tuple<double, double, double>{x, y, yaw});
-  status_->setText(preview ? QString("미리보기 (%.2f, %.2f)").arg(x).arg(y)
-                           : QString("이동 (%.2f, %.2f)").arg(x).arg(y));
+  status_->setText(reference_only(*host_, QString(preview ? "미리보기 (%1, %2)" : "이동 (%1, %2)").arg(x, 0, 'f', 2).arg(y, 0, 'f', 2)));
   return true;
 }
 
 void NavigationPlugin::publish_multi(bool preview) {
   if (multi_goals_.empty()) {
-    status_->setText("웨이포인트가 없다");
+    status_->setText("웨이포인트가 없다 — [웨이포인트 추가] 후 맵을 클릭");
     return;
   }
-  if (!preview && slam_status_text() != "localization") {
-    status_->setText("load a map first (localization)");
+  if (slam_status_text() != "localization") {  // web 과 같다: 미리보기도 막는다
+    status_->setText("지도를 먼저 load 하세요 (localization)");
     return;
   }
   if (host_->model().fixed_frame() != "map") {
@@ -567,8 +695,8 @@ void NavigationPlugin::publish_multi(bool preview) {
     status_->setText(QString::fromStdString(error));
     return;
   }
-  status_->setText(preview ? QString("미리보기 %1개 (주행 안 함)").arg(multi_goals_.size())
-                           : QString("이동 시작: %1개").arg(multi_goals_.size()));
+  status_->setText(reference_only(*host_, preview ? QString("미리보기 %1개 (주행 안 함)").arg(multi_goals_.size())
+                                                  : QString("이동 시작: %1개").arg(multi_goals_.size())));
 }
 
 void NavigationPlugin::apply_costmap_params() {
