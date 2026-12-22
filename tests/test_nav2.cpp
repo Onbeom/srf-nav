@@ -1,9 +1,11 @@
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <vector>
@@ -465,5 +467,109 @@ SRF_TEST(nav2_bt_navigator_drives_and_cancels) {
   CHECK(last->status() == srf_engine::GoalStatus::Accepted);
   CHECK(last->cancel());
   CHECK(wait_until([&] { return last->status() != srf_engine::GoalStatus::Accepted; }, 2.0));
+  CHECK(wait_until([&] { return std::abs(linear.load()) < 1e-9; }, 2.0));
+}
+
+// 관제 (다른 App) 가 보낸 목표는 그 App 과의 연결이 끊기면 로봇이 스스로 거둔다 (cancel_on_sender_loss).
+// 로봇 안에서 낸 목표는 연결과 상관없이 그대로 달린다
+SRF_TEST(nav2_bt_navigator_cancels_a_goal_when_its_sender_disconnects) {
+  srf_engine::Context::Options robot_options;
+  robot_options.network.name = "sender_loss_robot";
+  robot_options.network.host = "127.0.0.1";
+  robot_options.network.port = 0;
+  robot_options.network.announce = false;
+  srf_engine::Context context(robot_options);
+  srf_nav::CostmapNode global(
+      context, "global_costmap",
+      {{"plugins", std::vector<std::string>{"static_layer", "inflation_layer"}},
+       {"robot_radius", 0.1},
+       {"inflation_radius", 0.3},
+       {"cost_scaling_factor", 3.0}});
+  srf_nav::CostmapNode local(
+      context, "local_costmap",
+      {{"global_frame", "odom"},
+       {"robot_base_frame", "base_footprint"},
+       {"plugins", std::vector<std::string>{"obstacle_layer", "inflation_layer"}},
+       {"rolling_window", true},
+       {"width", 2.0},
+       {"height", 2.0},
+       {"resolution", kMapResolution}});
+  srf_nav::PlannerServerNode planner(context, global, "planner_server",
+                                     {{"planner_plugins", std::vector<std::string>{"GridBased"}}});
+  srf_nav::ControllerServerNode controller(
+      context, local, "controller_server",
+      {{"controller_plugins", std::vector<std::string>{"FollowPath"}},
+       {"cmd_vel_topic", "cmd_vel_nav"},
+       {"controller_frequency", 20.0},
+       {"max_linear_accel", 0.0},
+       {"max_angular_accel", 0.0}});
+  srf_nav::BehaviorServerNode behavior(context);
+  srf_nav::BtNavigatorNode bt(
+      context, "bt_navigator",
+      {{"replanning_period", 10.0}, {"number_of_recoveries", 1}, {"cancel_on_sender_loss", true}});
+
+  srf_engine::Node monitor(context, "monitor");
+  std::atomic<double> linear{0.0};
+  std::atomic<bool> got_costmap{false};
+  std::mutex status_mutex;
+  std::string last_status;
+  monitor.subscribe<srf_engine::msgs::Twist>(
+      "cmd_vel_nav", [&](const srf_engine::msgs::Twist& message) { linear.store(message.linear.x); },
+      srf_engine::QOS_COMMAND);
+  monitor.subscribe<srf_engine::msgs::OccupancyGrid>(
+      "global_costmap/costmap",
+      [&](const srf_engine::msgs::OccupancyGrid& message) { got_costmap.store(message.info.width > 0); });
+  monitor.subscribe<srf_engine::msgs::String>("goal_status", [&](const srf_engine::msgs::String& message) {
+    std::lock_guard<std::mutex> lock(status_mutex);
+    last_status = message.data;
+  });
+  const auto status_is = [&](const std::string& text) {
+    std::lock_guard<std::mutex> lock(status_mutex);
+    return last_status == text;
+  };
+
+  srf_engine::Node sim(context, "sim");
+  srf_tf::StaticTransformBroadcaster static_tf(sim);
+  srf_tf::TransformBroadcaster dynamic_tf(sim);
+  sim.publish("map", make_map(), srf_engine::QOS_LATCHED);
+  static_tf.send_transform(transform("map", "odom", 0.0, 0.0, 0.0));
+  dynamic_tf.send_transform(transform("odom", "base_footprint", 0.3, 1.2, 0.0));
+  CHECK(wait_until([&] { return got_costmap.load(); }, 2.0));
+
+  srf_engine::msgs::PoseStamped goal;
+  goal.header = srf_engine::msgs::Header{sim.now(), "map"};
+  goal.pose.position = {2.5, 1.2, 0.0};
+  using NavClient = srf_engine::ActionClient<srf_nav::NavigateToPoseGoal, srf_nav::NavigateToPoseFeedback,
+                                             srf_nav::NavigateToPoseResult>;
+
+  // 관제: 로봇에 붙어 목표를 보낸 뒤 꺼진다
+  srf_engine::Context::Options control_options;
+  control_options.network.name = "sender_loss_control";
+  control_options.network.servers = {"127.0.0.1:" + std::to_string(context.peer_network()->port())};
+  srf_engine::Context control(control_options);
+  NavClient remote(control, srf_nav::NAVIGATE_TO_POSE_ACTION);
+  CHECK(wait_until(
+      [&] {
+        const auto services = control.peer_network()->remote_services();
+        return std::count(services.begin(), services.end(),
+                          std::string(srf_nav::NAVIGATE_TO_POSE_ACTION) + "/send_goal") == 1;
+      },
+      3.0));
+  const auto sent = remote.send_goal(srf_nav::NavigateToPoseGoal{goal, ""});
+  CHECK(sent->accepted());
+  CHECK(wait_until([&] { return std::abs(linear.load()) > 0.01; }, 3.0));
+  remote.shutdown();
+  control.shutdown();
+  CHECK(wait_until([&] { return status_is("canceled"); }, 3.0));
+  CHECK(wait_until([&] { return std::abs(linear.load()) < 1e-9; }, 2.0));
+
+  // 로봇 안에서 낸 목표: 붙은 App 이 없어도 달린다
+  NavClient inside(context, srf_nav::NAVIGATE_TO_POSE_ACTION);
+  const auto own = inside.send_goal(srf_nav::NavigateToPoseGoal{goal, ""});
+  CHECK(own->accepted());
+  CHECK(wait_until([&] { return std::abs(linear.load()) > 0.01; }, 3.0));
+  std::this_thread::sleep_for(std::chrono::milliseconds(300));
+  CHECK(status_is("following"));
+  CHECK(own->cancel());
   CHECK(wait_until([&] { return std::abs(linear.load()) < 1e-9; }, 2.0));
 }

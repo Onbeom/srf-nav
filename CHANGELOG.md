@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `bt_navigator` `cancel_on_sender_loss` (bool, default `false`): a `navigate_to_pose` / `navigate_through_poses` goal sent by another App (a controller PC, a fleet manager) is canceled when the link to that App is gone, so the robot does not keep driving to the last goal of a controller that went away. Goals sent inside the robot's own App are left alone. Uses `ServerGoalHandle::origin()` from srf-engine.
 - 3D navigation for robots with altitude (drones), all opt-in — ground robots behave exactly as before by default:
   costmap `voxel_layer` (PointCloud2 sources such as `map_surface`, `min_obstacle_height` / `max_obstacle_height` band projected to 2D, `z_voxels` / `z_resolution` / `origin_z` height layers in `Costmap::voxels`; each message replaces that source's obstacles);
   Navfn · Smac 2D · Theta\* search the height layers in 3D (`create_plan_3d`), other planners get a start → goal altitude ramp; planner server keeps start / goal `z` (`keep_altitude`: a 2D goal is flown at the robot's current height);

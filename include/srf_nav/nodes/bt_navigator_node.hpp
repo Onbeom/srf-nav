@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -22,6 +23,7 @@ namespace srf_nav {
 // nav2 기본 BT(navigate_to_pose_w_replanning_and_recovery)의 흐름을 코드로 고정했다:
 // replanning_period마다 다시 계획해 새 경로를 보내고, controller가 실패하면 number_of_recoveries번까지
 // behavior_server(spin → backup → wait)로 회복한 뒤 다시 계획한다. 새 goal이 오면 지금 goal은 물러난다.
+// cancel_on_sender_loss: 다른 App (관제 PC 등) 이 보낸 goal 은 그 App 과의 연결이 끊기면 거둔다 (기본 끔).
 class BtNavigatorNode final : public srf_engine::Node {
  public:
   explicit BtNavigatorNode(srf_engine::Context& context, std::string name = "bt_navigator",
@@ -71,6 +73,8 @@ class BtNavigatorNode final : public srf_engine::Node {
   [[nodiscard]] std::shared_ptr<FollowHandle> current_follow() const;
   void set_follow(std::shared_ptr<FollowHandle> follow);
   [[nodiscard]] bool replaced();  // 이 목표 뒤에 새 목표가 와 있다
+  [[nodiscard]] bool connected(std::uint64_t app) const;  // 그 App 과 바로 이어진 연결이 있다 (PeerNetwork::peers())
+  [[nodiscard]] std::uint64_t watched_sender(std::uint64_t origin) const;  // 끊기면 거둘 보낸 App (0 = 지켜보지 않는다)
 
   srf_engine::Parameter<double> replanning_period_;
   srf_engine::Parameter<std::int64_t> number_of_recoveries_;
@@ -78,6 +82,7 @@ class BtNavigatorNode final : public srf_engine::Node {
   srf_engine::Parameter<std::string> global_frame_;
   srf_engine::Parameter<std::string> robot_base_frame_;
   srf_engine::Parameter<std::string> status_topic_;
+  srf_engine::Parameter<bool> cancel_on_sender_loss_;
 
   srf_tf::Buffer buffer_;
   std::unique_ptr<srf_tf::TransformListener> listener_;

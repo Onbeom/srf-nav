@@ -10,6 +10,7 @@
 #include <utility>
 
 #include "srf_engine/math.hpp"
+#include "srf_engine/net/net_peer.hpp"
 #include "srf_engine/qos.hpp"
 
 namespace srf_nav {
@@ -45,7 +46,8 @@ BtNavigatorNode::BtNavigatorNode(srf_engine::Context& context, std::string name,
       recovery_backup_(declare_parameter<bool>("recovery_backup", true)),
       global_frame_(declare_parameter<std::string>("global_frame", "map")),
       robot_base_frame_(declare_parameter<std::string>("robot_base_frame", "base_footprint")),
-      status_topic_(declare_parameter<std::string>("status_topic", "goal_status")) {
+      status_topic_(declare_parameter<std::string>("status_topic", "goal_status")),
+      cancel_on_sender_loss_(declare_parameter<bool>("cancel_on_sender_loss", false)) {
   register_codecs();  // so remote peers can send these goals / calls
   listener_ = std::make_unique<srf_tf::TransformListener>(buffer_, *this);
   planner_ = std::make_unique<PlannerClient>(context, srf_nav::COMPUTE_PATH_TO_POSE_ACTION);
@@ -101,6 +103,21 @@ std::shared_ptr<BtNavigatorNode::FollowHandle> BtNavigatorNode::current_follow()
 // 그래서 줄 선 목표 (아직 큐에 있거나 execute_mutex_ 를 기다리는 것) 를 직접 센다
 bool BtNavigatorNode::replaced() {
   return preempt_.load() || waiting_.load() > 0 || action_->pending() > 0 || through_action_->pending() > 0;
+}
+
+bool BtNavigatorNode::connected(std::uint64_t app) const {
+  const auto* network = context().peer_network();
+  if (network == nullptr) return false;
+  for (const auto& peer : network->peers()) {
+    if (peer.id == app) return true;
+  }
+  return false;
+}
+
+// 보낸 App 이 지금 바로 이어져 있을 때만 지켜본다: 이 App 안에서 낸 goal (0) 과, 다른 App 의 메시지 콜백 안에서
+// 낸 goal 처럼 보낸 App 이 바로 이어진 peer 가 아닌 것은 건드리지 않는다 (처음부터 없으면 "끊김" 과 가릴 수 없다)
+std::uint64_t BtNavigatorNode::watched_sender(std::uint64_t origin) const {
+  return cancel_on_sender_loss_.value() && origin != 0 && connected(origin) ? origin : 0;
 }
 
 void BtNavigatorNode::set_follow(std::shared_ptr<FollowHandle> follow) {
@@ -275,8 +292,13 @@ srf_nav::NavigateThroughPosesResult BtNavigatorNode::execute_through(ThroughHand
   set_follow(follow);
   stop_previous.armed = false;
   publish_status("following");
+  const std::uint64_t sender = watched_sender(handle.origin());
   for (;;) {
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    if (sender != 0 && !handle.is_cancel_requested() && !connected(sender)) {
+      logger().warn("navigate_through_poses: 목표를 보낸 App 과 연결이 끊겨 취소한다");
+      handle.request_cancel();  // 아래 취소 길을 그대로 탄다 (결과 상태 = Canceled)
+    }
     if (cancel_requested_.load() || handle.is_cancel_requested()) {
       follow->cancel();
       set_follow(nullptr);
@@ -447,9 +469,14 @@ srf_nav::NavigateToPoseResult BtNavigatorNode::execute(NavigateHandle& handle) {
   set_follow(follow);
   stop_previous.armed = false;
   publish_status("following");
+  const std::uint64_t sender = watched_sender(handle.origin());
   double planned_at = now();
   for (;;) {
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    if (sender != 0 && !handle.is_cancel_requested() && !connected(sender)) {
+      logger().warn("navigate_to_pose: 목표를 보낸 App 과 연결이 끊겨 취소한다");
+      handle.request_cancel();  // 아래 취소 길을 그대로 탄다 (따라가기를 멈추고 goal_status = canceled)
+    }
     if (cancel_requested_.load() || handle.is_cancel_requested()) {
       follow->cancel();
       set_follow(nullptr);

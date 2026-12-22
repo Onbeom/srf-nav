@@ -23,7 +23,7 @@ stateDiagram-v2
   Recovering --> Replan: spin → backup → wait
   Replan --> Following: replan succeeds
   Replan --> Fail: replan fails
-  Following --> Canceled: cancel requested
+  Following --> Canceled: cancel requested<br/>or the sender's link is gone (cancel_on_sender_loss)
   Following --> Preempted: new goal arrived
   Reached --> [*]
   Fail --> [*]
@@ -39,6 +39,7 @@ stateDiagram-v2
 2. **Initial plan**: sends only `goal` to `compute_path_to_pose` (`use_start=false` → the planner picks the start from the robot TF). Waits up to 30 s for the result. On failure it publishes `goal_status="plan failed"` and returns the planner's `error_code` as is.
 3. **Follow**: sends the path to `follow_path`, with `goal_status="following"`.
 4. **Loop every 10 ms**:
+   - With `cancel_on_sender_loss`, a goal sent by another App whose link is gone (no longer in `PeerNetwork::peers()`) is canceled here as if the sender had asked: the robot does not keep driving to the last goal of a controller that went away.
    - Cancel requested → cancels the follow goal and ends with `"canceled"`, `error_code=NONE`, `error_msg="취소"` ("canceled").
    - A newer goal arrived or is queued → leaves the follow goal alone and ends with `error_msg="새 경로로 바뀌었다"` ("switched to a new path") (when the next goal sends its new path, the controller switches over on its own).
    - If the follow goal has finished, checks its result.
@@ -59,6 +60,7 @@ stateDiagram-v2
 2. Publishes the merged path on the `plan` topic (latched) and sends it as a single `follow_path`.
 3. When the robot comes **within 0.25 m** of the current waypoint, `current_waypoint` is incremented (for feedback).
 4. If the follow ends with `NONE`, `"reached"`; otherwise `"failed"`. **No recovery or replanning.**
+5. Cancel and `cancel_on_sender_loss` work as in `navigate_to_pose`.
 
 ## Interface
 
@@ -115,6 +117,7 @@ stateDiagram-v2
 | `global_frame` | string | `"map"` | | Frame for the robot pose and the empty path |
 | `robot_base_frame` | string | `"base_footprint"` | | Robot frame |
 | `status_topic` | string | `"goal_status"` | | Status text topic |
+| `cancel_on_sender_loss` | bool | `false` | | Cancel a goal sent by another App when the link to that App is gone (the goal's sender, `ServerGoalHandle::origin()`, is no longer in `PeerNetwork::peers()`). Goals sent inside this App, and goals whose sender was not a directly linked App when following started, are left alone. Checked while following (every 10 ms), not during planning or a recovery run |
 
 ## Example
 
@@ -141,6 +144,7 @@ planner_server, controller_server, and behavior_server must be in the same `Cont
   - `distance_remaining` is the straight-line distance, not the path length.
   - Failures have action status `Succeeded`, not `Aborted`.
   - `navigate_through_poses` plans each waypoint only once, with no replanning or recovery.
+  - `cancel_on_sender_loss` has no Nav2 counterpart: a ROS 2 action server keeps a goal whose client went away.
 
 ## Caveats and limitations
 
