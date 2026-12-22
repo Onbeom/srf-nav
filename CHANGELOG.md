@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The map nodes moved to [srf-map](https://github.com/dooboostore-robotics/srf-map): `srf_nav::MapServerNode` · `MapSaverNode` · `MapCatalogNode` → `srf_map::…` (`srf_map/nodes/map_*_node.hpp`), `srf_nav/map_srv.hpp` → `srf_map/map_srv.hpp` (`srf_map::LoadMapRequest`, …), their codecs → `srf_map::register_codecs()` (still called by `srf_nav::register_codecs()`). Node names, services, wire names and parameters are unchanged. The costmap stays here.
 - Node classes and their files end in `Node`: `BtNavigator`, `Navigator`, `PlannerServer`, `ControllerServer`, `BehaviorServer`, `VelocitySmoother`, `CollisionMonitor`, `MapServer`, `MapSaver`, `MapCatalog`, `FrontierExplorer` → `…Node` (`nodes/map_server.hpp` → `nodes/map_server_node.hpp`, …); `nodes/costmap.hpp` → `nodes/costmap_node.hpp`. Node names, topics, services and parameters are unchanged.
 - Web `navigation` plugin now draws the costmaps, plan, local plan, goal and waypoints and handles goal / 2D Pose / waypoint map clicks (moved from the srf-viz core); the web plugins relay the nav and map topics they read.
+- Web `navigation` panel: another plugin can light its **이동** (move) button with the window event `nav-external` (`detail = { hint }`, `null` to end) while that plugin takes the map clicks, and **취소 / 정지** also dispatches `nav-cancel` (for example a multi-robot RTS panel that keeps the panel's reference ★ in step with the robots it picked).
 
 ### Added
 

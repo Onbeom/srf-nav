@@ -589,6 +589,11 @@ export function init(host) {
 
   let slamMode = 'idle';
   let mode = '';  // '', 'pose', 'preview', 'move', 'waypoint'
+  // 다른 플러그인 (예: 여러 로봇을 고르는 RTS 조작) 이 고른 로봇을 알린다: window 이벤트 'nav-external' (detail = { hint } · 없으면 null).
+  //   그동안 [이동] 에 불을 켜고 안내를 그 플러그인 것으로 바꾼다 — 지도 클릭은 그 플러그인이 받는다. [이동] 을 누르면 이 패널의 이동 (기준 ★ 로봇 하나) 으로 돌아온다.
+  //   [취소 / 정지] 는 window 이벤트 'nav-cancel' 도 낸다 — 그 플러그인이 자기가 보낸 목표를 거둔다
+  let external = null;
+  window.addEventListener('nav-external', (event) => { external = event.detail || null; updateUi(); });
 
   // ---- 위치 ----
   const poseTitle = document.createElement('div');
@@ -601,6 +606,7 @@ export function init(host) {
     nav.waypoints = [];
     nav.lastGoal = null;  // 목표 표식 (놓아 둔 것 포함) 도 지운다
     await nav.cancel();
+    window.dispatchEvent(new CustomEvent('nav-cancel'));
     setLevel(status, 'cancel requested', 'warn');
   }, 'danger');
 
@@ -675,7 +681,7 @@ export function init(host) {
   function updateUi() {
     poseButton.className = mode === 'pose' ? 'primary' : '';
     previewButton.className = mode === 'preview' ? 'primary' : '';
-    moveButton.className = mode === 'move' ? 'primary' : '';
+    moveButton.className = mode === 'move' || (mode === '' && external) ? 'primary' : '';
     waypointButton.className = mode === 'waypoint' ? 'primary' : '';
     const count = nav.waypoints.length;
     multiPreview.disabled = count === 0;
@@ -690,6 +696,8 @@ export function init(host) {
       hint.textContent = '맵을 클릭 = 그 목표로 이동 시작 · 3D 탭: 누르고 끌기 = 지금 높이에 놓기 + 방향, 표식 끌기 = 옮기기 (Shift 높이 · Ctrl 방향), [이동] 한 번 더 (Enter) = 보내기';
     } else if (mode === 'waypoint') {
       hint.textContent = '맵 클릭 = 웨이포인트 추가 · 드래그 = 방향 · Backspace = 마지막 취소';
+    } else if (external) {
+      hint.textContent = external.hint || '다른 패널에서 고른 로봇이 지도 클릭으로 움직인다';
     } else {
       hint.textContent = '모드를 고르세요: 위치 / 단일(미리보기·이동) / 멀티(웨이포인트)';
     }

@@ -199,7 +199,7 @@ srf_nav::BtNavigatorNode navigator(context);               // 이제 navigate_to
 
 ![SLAM / Map 패널: 다른 로봇의 지도 복사](docs/images/slam-map-copy.png)
 
-웹 플러그인은 `srf_viz::web::VizWebPlugin`입니다. `configure()`는 이 저장소의 `viz/web/www`(`plugins/slam.js`, `navigation.js`, `mapeditor.js`)를 gateway의 정적 폴더에 추가하고, 패널이 호출하는 gateway RPC를 붙입니다 — `nav/navigate_to_pose`, `nav/compute_path_to_pose`, `nav/navigate_through_poses`, `nav/compute_path_through_poses`, `nav/cancel`(navigation)과 `map/load`, `map/save`, `map/delete`, `map/unload`, `map/slam_mode`, `map/image`, `map/image_put`(slam, mapeditor). 이름과 parameter는 srf-viz 코어가 예전에 제공하던 것과 같으므로, `navigation`을 등록하면 코어 뷰어의 클릭해서 이동하기와 취소(`www/app.js`)가 계속 동작합니다.
+웹 플러그인은 `srf_viz::web::VizWebPlugin`입니다. `configure()`는 이 저장소의 `viz/web/www`(`plugins/slam.js`, `navigation.js`, `mapeditor.js`)를 gateway의 정적 폴더에 추가하고, 패널이 호출하는 gateway RPC를 붙입니다 — `nav/navigate_to_pose`, `nav/compute_path_to_pose`, `nav/navigate_through_poses`, `nav/compute_path_through_poses`, `nav/cancel`(navigation)과 `map/load`, `map/save`, `map/delete`, `map/unload`, `map/slam_mode`, `map/image`, `map/image_put`(slam, mapeditor). 이름과 parameter는 srf-viz 코어가 예전에 제공하던 것과 같으므로, `navigation`을 등록하면 코어 뷰어의 클릭해서 이동하기와 취소(`www/app.js`)가 계속 동작합니다. `navigation` 패널은 window 이벤트 두 개도 받아, 로봇을 고르는 다른 플러그인(예: 여러 로봇을 모는 RTS 패널)이 이 패널을 쓸 수 있습니다: `nav-external`(`detail = { hint }`, 끝낼 때 `null`)을 내면 그 플러그인이 지도 클릭을 받는 동안 패널의 **이동** 버튼에 불이 들어오고 그 플러그인의 안내가 보입니다 — **이동**을 누르면 이 패널의 이동(기준 ★ 로봇 하나)으로 돌아옵니다. **취소 / 정지** 버튼은 `nav-cancel`도 내서, 그 플러그인이 자기가 보낸 목표를 거두게 합니다.
 
 각 라이브러리는 해당 srf-viz target과 `srf_nav::srf_nav`가 있는 곳에서만 빌드됩니다. 뷰어 앱은 srf-viz 빌드 안에서 빌드되므로, 앱 뷰어가 직접 `viz/`를 추가합니다 — 여러 번 추가해도 안전합니다:
 
