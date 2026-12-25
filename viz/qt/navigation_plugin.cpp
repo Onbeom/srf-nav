@@ -323,7 +323,7 @@ void NavigationPlugin::initialize(VizHost& host) {
     font.setPixelSize(13);
     painter.setFont(font);
     painter.setPen(QColor(255, 179, 107, 242));
-    painter.drawText(QPointF(14, 24), QObject::tr("srf-nav.navigation.localizing_set_it_right_away"));
+    painter.drawText(QPointF(14, 50), QObject::tr("srf-nav.navigation.localizing_set_it_right_away"));
   });
   qApp->installEventFilter(this);
   active_ = true;
