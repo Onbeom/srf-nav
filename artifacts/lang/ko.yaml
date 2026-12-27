@@ -1,4 +1,4 @@
-extends: default.yaml
+extends: ./default.yaml
 translation:
   "srf-nav.common.map_editor": "지도 편집"
   "srf-nav.common.navigation": "주행"
