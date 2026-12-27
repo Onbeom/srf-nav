@@ -336,22 +336,4 @@ void NavPlannerPlugin::configure(srf_engine::Node& node, const std::string& name
   name_ = name;
 }
 
-void PlannerRegistry::add(const std::string& name, PlannerFactory factory) { factories_[name] = std::move(factory); }
-
-std::unique_ptr<NavPlannerPlugin> PlannerRegistry::create(const std::string& name) const {
-  auto it = factories_.find(name);
-  return it == factories_.end() ? nullptr : it->second();
-}
-
-bool PlannerRegistry::contains(const std::string& name) const { return factories_.count(name) != 0; }
-
-std::vector<std::string> PlannerRegistry::names() const {
-  std::vector<std::string> result;
-  for (const auto& [name, factory] : factories_) {
-    (void)factory;
-    result.push_back(name);
-  }
-  return result;
-}
-
 }  // namespace srf_nav

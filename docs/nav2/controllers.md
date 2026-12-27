@@ -29,14 +29,13 @@ All plugin parameters are declared on the controller_server node as **`<id>.<nam
 
 ```cpp
 // from srf_nav/controllers/controller.hpp, shortened
-class NavControllerPlugin {
+class NavControllerPlugin : public srf_engine::Plugin {
   virtual void configure(srf_engine::Node& node, const std::string& name);   // declare parameters
   virtual srf_nav::Velocity compute_velocity_commands(const srf_nav::Pose2& pose, const srf_nav::Velocity& velocity,
                                                       const std::vector<srf_nav::Pose2>& path,
                                                       const srf_nav::Costmap& costmap, double dt) = 0;
   const std::vector<srf_nav::Pose2>& local_plan() const;   // published on the local_plan topic
-  virtual std::string type() const = 0;
-  virtual std::string description() const;       // one line for list_plugins (default: type())
+  // from srf_engine::Plugin: type(), description() (one line for list_plugins, default: type())
 };
 ```
 

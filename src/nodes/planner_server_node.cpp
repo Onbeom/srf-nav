@@ -10,7 +10,6 @@
 
 #include "srf_engine/math.hpp"
 #include "srf_engine/qos.hpp"
-#include "srf_nav/nodes/list_plugins.hpp"
 
 namespace srf_nav {
 
@@ -37,16 +36,10 @@ PlannerServerNode::PlannerServerNode(srf_engine::Context& context, CostmapNode& 
     const auto kind = declare_parameter<std::string>(
         id + ".plugin", "nav2_navfn_planner::NavfnPlanner", srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true},
         [this](const std::string& value) { return registry_.contains(value); }).value();
-    load_plugin(id, kind);
+    planners_.load(id, kind);
   }
-  current_ = planners_.begin()->first;
-  create_service<srf_engine::msgs::String, srf_engine::msgs::String>(this->name() + "/list_plugins", [this](const srf_engine::msgs::String&) {
-    std::lock_guard<std::mutex> lock(plugins_mutex_);
-    return srf_engine::msgs::String{plugins_json(planners_, registry_, current_)};
-  });
-  create_service<srf_engine::msgs::String, srf_engine::msgs::String>(this->name() + "/set_plugin", [this](const srf_engine::msgs::String& request) {
-    return srf_engine::msgs::String{set_plugin_reply(set_plugin(request.data))};
-  });
+  planners_.set(planners_.ids().front());  // 처음 것은 id 이름순 첫째
+  planners_.serve();
   create_service<srf_nav::IsPathValidRequest, srf_nav::IsPathValidResponse>(
       srf_nav::IS_PATH_VALID_SERVICE, [this](const srf_nav::IsPathValidRequest& request) { return is_path_valid(request); });
   action_ = std::make_unique<srf_engine::ActionServer<srf_nav::ComputePathToPoseGoal,
@@ -65,7 +58,7 @@ PlannerServerNode::PlannerServerNode(srf_engine::Context& context, CostmapNode& 
                               srf_nav::ComputePathThroughPosesFeedback>& handle) {
         return compute_path_through_poses(handle.goal());
       });
-  logger().info("planner_server: %zu plugins, costmap=%s", planners_.size(), costmap_.name().c_str());
+  logger().info("planner_server: %zu plugins, costmap=%s", planners_.ids().size(), costmap_.name().c_str());
 }
 
 PlannerServerNode::~PlannerServerNode() {
@@ -76,35 +69,6 @@ PlannerServerNode::~PlannerServerNode() {
     through_action_->shutdown();
   }
   shutdown();  // 타이머·구독 콜백이 멤버를 만지기 전에 멈춘다
-}
-
-void PlannerServerNode::load_plugin(const std::string& id, const std::string& type) {
-  auto plugin = registry_.create(type);
-  if (!plugin) {
-    throw std::runtime_error("planner plugin not found: " + type);
-  }
-  plugin->configure(*this, id);
-  planners_[id] = std::move(plugin);
-  logger().info("planner %s: %s", id.c_str(), type.c_str());
-}
-
-std::string PlannerServerNode::set_plugin(const std::string& wanted) {
-  std::lock_guard<std::mutex> lock(plugins_mutex_);
-  std::string id = wanted;
-  if (planners_.count(id) == 0) {
-    if (!registry_.contains(wanted)) return "없는 플러그인: " + wanted;
-    id = plugin_id(wanted);
-    if (planners_.count(id) == 0) load_plugin(id, wanted);
-  }
-  current_ = id;
-  logger().info("planner = %s", id.c_str());
-  return "";
-}
-
-NavPlannerPlugin* PlannerServerNode::find_plugin(const std::string& id) const {
-  std::lock_guard<std::mutex> lock(plugins_mutex_);
-  const auto found = planners_.find(id.empty() ? current_ : id);
-  return found == planners_.end() ? nullptr : found->second.get();
 }
 
 srf_nav::IsPathValidResponse PlannerServerNode::is_path_valid(const srf_nav::IsPathValidRequest& request) const {
@@ -134,15 +98,7 @@ srf_nav::IsPathValidResponse PlannerServerNode::is_path_valid(const srf_nav::IsP
   return response;
 }
 
-std::vector<std::string> PlannerServerNode::planner_ids() const {
-  std::lock_guard<std::mutex> lock(plugins_mutex_);
-  std::vector<std::string> ids;
-  for (const auto& [id, planner] : planners_) {
-    (void)planner;
-    ids.push_back(id);
-  }
-  return ids;
-}
+std::vector<std::string> PlannerServerNode::planner_ids() const { return planners_.ids(); }
 
 std::optional<Pose2> PlannerServerNode::pose_in_frame(const srf_engine::msgs::PoseStamped& pose, const std::string& frame) const {
   const double yaw = yaw_of(pose.pose.orientation);
@@ -166,7 +122,7 @@ srf_nav::ComputePathToPoseResult PlannerServerNode::plan_path(
     const srf_nav::ComputePathToPoseGoal& goal) {
   const auto started = std::chrono::steady_clock::now();
   srf_nav::ComputePathToPoseResult result;
-  NavPlannerPlugin* const planner = find_plugin(goal.planner_id);
+  NavPlannerPlugin* const planner = planners_.find(goal.planner_id);
   if (planner == nullptr) {
     result.error_code = srf_nav::ComputePathToPoseResult::INVALID_PLANNER;
     result.error_msg = "planner '" + goal.planner_id + "'가 없다";

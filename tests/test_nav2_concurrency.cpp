@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -233,4 +234,63 @@ SRF_TEST(concurrency_nav2_stack_executor_10) {
   odom_thread.join();
   CHECK(wait_until([&] { return global.costmap() != nullptr; }, 1.0));
   context.shutdown();
+}
+
+// 앱이 만든 플래너: 상속받아 등록하고 set_plugin 으로 고른다 — 계획하는 중에도 (srf-engine docs/plugins.md 의 예제와 같은 코드). TSan 으로도 돈다
+namespace my_app {
+class StraightPlanner final : public srf_nav::NavPlannerPlugin {
+ public:
+  void configure(srf_engine::Node& node, const std::string& name) override {
+    NavPlannerPlugin::configure(node, name);
+    step_ = node.declare_parameter<double>(name + ".step", 0.1, [](double value) { return value > 0.0; });
+  }
+  std::vector<std::pair<double, double>> create_plan(const srf_nav::Costmap& costmap, const srf_nav::Pose2& start, const srf_nav::Pose2& goal) override {
+    const int count = std::max(1, static_cast<int>(std::ceil(std::hypot(goal.x - start.x, goal.y - start.y) / step_.value())));
+    std::vector<std::pair<double, double>> points;
+    for (int i = 0; i <= count; ++i) {
+      const double t = static_cast<double>(i) / count;
+      points.emplace_back(start.x + (goal.x - start.x) * t, start.y + (goal.y - start.y) * t);
+      if (costmap.cost_at(points.back().first, points.back().second) >= srf_nav::LETHAL_OBSTACLE)
+        throw srf_nav::PlannerError(srf_nav::ComputePathToPoseResult::NO_VALID_PATH, "something is on the straight line");
+    }
+    return points;
+  }
+  [[nodiscard]] std::string type() const override { return "my_app::StraightPlanner"; }
+  [[nodiscard]] std::string description() const override { return "A straight line, or nothing"; }
+
+ private:
+  srf_engine::Parameter<double> step_;
+};
+}  // namespace my_app
+
+SRF_TEST(nav2_an_app_adds_its_own_planner_and_switches_to_it) {
+  srf_engine::Context context;
+  srf_engine::Node sim(context, "sim");
+  sim.publish("map", make_map(), srf_engine::QOS_LATCHED);
+  srf_tf::StaticTransformBroadcaster static_tf(sim);
+  static_tf.send_transform(transform("map", "base_footprint", 0.5, 1.2, 0.0));
+  srf_nav::CostmapNode global(context, "global_costmap", {{"plugins", std::vector<std::string>{"static_layer"}}, {"robot_radius", 0.1}});
+  srf_nav::PlannerRegistry registry = srf_nav::builtin_planners();
+  registry.add("my_app::StraightPlanner", [] { return std::make_unique<my_app::StraightPlanner>(); });
+  srf_nav::PlannerServerNode planner(context, global, "planner_server", {{"StraightPlanner.step", 0.04}}, registry);
+  CHECK(wait_until([&] { return global.costmap() != nullptr && global.get_robot_pose().has_value(); }));
+  const auto set = [&](const std::string& plugin) { return sim.call_service<srf_engine::msgs::String, srf_engine::msgs::String>("planner_server/set_plugin", {plugin}).data; };
+  srf_nav::ComputePathToPoseGoal goal;
+  goal.goal.header.frame_id = "map";
+  goal.goal.pose.position = {0.8, 1.2, 0.0};
+  const std::string ok = R"({"ok":true})";
+  CHECK_EQ(ok, set("my_app::StraightPlanner"));
+  CHECK_EQ(std::size_t{9}, planner.compute_path(goal).path.poses.size());  // 0.3 m 를 0.04 m 까지로: 여덟 토막
+  CHECK(planner.planner_ids() == (std::vector<std::string>{"GridBased", "StraightPlanner"}));
+
+  std::atomic<bool> stop{false};
+  std::atomic<int> wrong{0};
+  std::thread person([&] {
+    while (!stop)
+      for (const char* wanted : {"GridBased", "StraightPlanner", "nav2_theta_star_planner::ThetaStarPlanner"}) if (set(wanted) != ok) ++wrong;
+  });
+  for (int i = 0; i < 200; ++i) if (planner.compute_path(goal).error_code != srf_nav::ComputePathToPoseResult::NONE) ++wrong;
+  stop = true;
+  person.join();
+  CHECK_EQ(0, wrong.load());
 }

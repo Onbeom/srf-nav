@@ -41,9 +41,6 @@ class ControllerServerNode final : public srf_engine::Node {
   [[nodiscard]] srf_nav::FollowPathResult follow_path(const srf_nav::FollowPathGoal& goal);
 
  private:
-  void load_plugin(const std::string& id, const std::string& type);
-  std::string set_plugin(const std::string& wanted);  // 오류 글 ("" = 됐다)
-  [[nodiscard]] NavControllerPlugin* find_plugin(const std::string& id) const;  // "" = 지금 것. 없으면 nullptr
   struct ProgressChecker {
     // 서비스로 바꾸면 바로 (check 마다 읽는다)
     srf_engine::Parameter<double> required_movement_radius;
@@ -72,9 +69,11 @@ class ControllerServerNode final : public srf_engine::Node {
 
   CostmapNode& costmap_;
   ControllerRegistry registry_;
-  std::map<std::string, std::unique_ptr<NavControllerPlugin>> controllers_;  // 늘기만 한다: 찾아 둔 포인터는 살아 있다
-  std::string current_;  // controller_id 를 비운 목표가 쓰는 것 (set_plugin)
-  mutable std::mutex plugins_mutex_;  // controllers_ · current_
+  // 켤 때는 controller_plugins · <id>.plugin 파라미터가 정하고 (처음 것은 목록의 첫째), 목표가 controller_id 를 적으면 그것이 먼저다
+  srf_engine::PluginSlot<NavControllerPlugin> controllers_{*this, registry_, [this](NavControllerPlugin& plugin, const std::string& id) {
+    plugin.set_registry(&registry_);
+    plugin.configure(*this, id);
+  }};
   srf_engine::Parameter<std::vector<std::string>> controller_plugins_;
   srf_engine::Parameter<double> controller_frequency_;
   srf_engine::Parameter<std::string> odom_topic_;

@@ -13,6 +13,7 @@
 
 #include "srf_nav/msgs.hpp"
 #include "srf_engine/node.hpp"
+#include "srf_engine/plugin.hpp"
 #include "srf_engine/util/i18n.hpp"
 
 #include "srf_nav/costmap/costmap.hpp"
@@ -111,9 +112,8 @@ struct VoxelSearch {
 std::vector<srf_engine::msgs::Point> plan_voxels(const Costmap& costmap, const Pose2& start, const Pose2& goal,
                                                  const VoxelSearch& options);
 
-class NavPlannerPlugin {
+class NavPlannerPlugin : public srf_engine::Plugin {
  public:
-  virtual ~NavPlannerPlugin() = default;
   virtual void configure(srf_engine::Node& node, const std::string& name);
   virtual std::vector<std::pair<double, double>> create_plan(const Costmap& costmap, const Pose2& start,
                                                               const Pose2& goal) = 0;
@@ -122,26 +122,12 @@ class NavPlannerPlugin {
   virtual std::vector<srf_engine::msgs::Point> create_plan_3d(const Costmap& costmap, const Pose2& start, const Pose2& goal) {
     return with_altitude(create_plan(costmap, start, goal), start.z, goal.z);
   }
-  [[nodiscard]] virtual std::string type() const = 0;
-  // 사람이 읽는 한 줄 (list_plugins 서비스 · viz). 기본은 type() — 바깥 플러그인 (default-ws rl_nav) 이 안 덮어도 빌드된다
-  [[nodiscard]] virtual std::string description() const { return type(); }
 
  protected:
   srf_engine::Node* node_ = nullptr;
   std::string name_;
 };
 
-using PlannerFactory = std::function<std::unique_ptr<NavPlannerPlugin>()>;
-
-class PlannerRegistry {
- public:
-  void add(const std::string& name, PlannerFactory factory);
-  [[nodiscard]] std::unique_ptr<NavPlannerPlugin> create(const std::string& name) const;
-  [[nodiscard]] bool contains(const std::string& name) const;
-  [[nodiscard]] std::vector<std::string> names() const;
-
- private:
-  std::map<std::string, PlannerFactory> factories_;
-};
+using PlannerRegistry = srf_engine::PluginRegistry<NavPlannerPlugin>;
 
 }  // namespace srf_nav

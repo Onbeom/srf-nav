@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- `NavPlannerPlugin` and `NavControllerPlugin` derive from `srf_engine::Plugin`; `PlannerRegistry` and `ControllerRegistry` are `srf_engine::PluginRegistry` of them (needs the srf-engine with `plugin.hpp`). `set_plugin` answers an unknown name in English (`unknown plugin: …`), and `{"ok": false, "error"}` when a plugin fails to load. Removed: `PlannerFactory`, `ControllerFactory`, `nodes/list_plugins.hpp`.
 - costmap `voxel_layer`: `max_obstacle_height` limits the 2D grid only. The height layers (`z_voxels`) take every point in their range, so a wheeled App plans in 2D under a table and still has the whole 3D costmap.
 - The SLAM / Map panel (web, Qt, terminal) is two panels: **SLAM** here (on/off, state, setup in use, collision monitor) and **Map** in srf-map (id `maps`: load, unload, save, delete, copy, filling when saving). Apps add `"maps"` to their plugins to keep the map buttons. A map copy takes `keyframe_clouds.bin` too.
 

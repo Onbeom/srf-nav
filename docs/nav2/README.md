@@ -217,7 +217,7 @@ auto result = handle->result(60.0);   // ActionResult (status + std::any result)
 
 ## Choosing plugins
 
-Plugins are selected through a **static name → factory registry** instead of pluginlib. Put the same strings as in Nav2 into the parameters.
+Plugins are selected through a **static name → factory registry** ([srf-engine plugins](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/plugins.md)) instead of pluginlib. Put the same strings as in Nav2 into the parameters.
 
 ```mermaid
 flowchart LR

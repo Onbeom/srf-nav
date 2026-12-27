@@ -217,7 +217,7 @@ auto result = handle->result(60.0);   // ActionResult (status + std::any result)
 
 ## 플러그인 고르기
 
-pluginlib 대신 **이름 → 만드는 함수의 정적 등록부**로 플러그인을 고른다. 파라미터에는 Nav2와 같은 글을 넣는다.
+pluginlib 대신 **이름 → 만드는 함수의 정적 등록부**([srf-engine 플러그인](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/plugins_KO.md))로 플러그인을 고른다. 파라미터에는 Nav2와 같은 글을 넣는다.
 
 ```mermaid
 flowchart LR

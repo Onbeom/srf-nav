@@ -13,6 +13,7 @@
 
 #include "srf_nav/msgs.hpp"
 #include "srf_engine/node.hpp"
+#include "srf_engine/plugin.hpp"
 #include "srf_engine/util/i18n.hpp"
 
 #include "srf_nav/costmap/costmap.hpp"
@@ -122,11 +123,11 @@ inline std::vector<Pose2> simulate(const Pose2& pose, double linear, double angu
   return points;
 }
 
-class ControllerRegistry;
+class NavControllerPlugin;
+using ControllerRegistry = srf_engine::PluginRegistry<NavControllerPlugin>;
 
-class NavControllerPlugin {
+class NavControllerPlugin : public srf_engine::Plugin {
  public:
-  virtual ~NavControllerPlugin() = default;
   // pluginlib 대신 정적 registry를 쓰므로, primary controller를 만드는 플러그인
   // (rotation shim)이 서버의 registry를 볼 수 있게 넘긴다.
   void set_registry(const ControllerRegistry* registry) { registry_ = registry; }
@@ -141,38 +142,12 @@ class NavControllerPlugin {
                                              const std::vector<Pose2>& path, const Costmap& costmap,
                                              double dt) = 0;
   [[nodiscard]] const std::vector<Pose2>& local_plan() const { return local_plan_; }
-  [[nodiscard]] virtual std::string type() const = 0;
-  // 사람이 읽는 한 줄 (list_plugins 서비스 · viz). 기본은 type() — 바깥 플러그인 (default-ws rl_nav) 이 안 덮어도 빌드된다
-  [[nodiscard]] virtual std::string description() const { return type(); }
 
  protected:
   srf_engine::Node* node_ = nullptr;
   std::string name_;
   std::vector<Pose2> local_plan_;
   const ControllerRegistry* registry_ = nullptr;
-};
-
-using ControllerFactory = std::function<std::unique_ptr<NavControllerPlugin>()>;
-
-class ControllerRegistry {
- public:
-  void add(const std::string& name, ControllerFactory factory) { factories_[name] = std::move(factory); }
-  [[nodiscard]] std::unique_ptr<NavControllerPlugin> create(const std::string& name) const {
-    auto it = factories_.find(name);
-    return it == factories_.end() ? nullptr : it->second();
-  }
-  [[nodiscard]] bool contains(const std::string& name) const { return factories_.count(name) != 0; }
-  [[nodiscard]] std::vector<std::string> names() const {
-    std::vector<std::string> result;
-    for (const auto& [name, factory] : factories_) {
-      (void)factory;
-      result.push_back(name);
-    }
-    return result;
-  }
-
- private:
-  std::map<std::string, ControllerFactory> factories_;
 };
 
 ControllerRegistry builtin_controllers();
