@@ -202,11 +202,11 @@ SRF_TEST(navigation_state_shows_every_robot_in_all_view) {
   slam.accept("robot2", msgs::String{"localization"});
   slam.accept("d1", msgs::String{"mapping"});
   goal.accept("robot1", msgs::String{"active"});
-  CHECK_EQ(std::string("SLAM, several robots: localization 2 · mapping 1"), model.slam_text());
+  CHECK_EQ(std::string("SLAM, several apps: localization 2 · mapping 1"), model.slam_text());
   CHECK(!model.all_localized());
   CHECK_EQ(std::string("Goal: active"), model.goal_text());  // 목표를 낸 로봇이 하나뿐
   goal.accept("robot2", msgs::String{"failed"});
-  CHECK_EQ(std::string("Goal, several robots: active 1 · failed 1"), model.goal_text());
+  CHECK_EQ(std::string("Goal, several apps: active 1 · failed 1"), model.goal_text());
   app.robots().set_focus("d1");  // 보는 로봇이 있으면 그 로봇 것만
   CHECK_EQ(std::string("SLAM mapping"), model.slam_text());
   CHECK_EQ(std::string("No goal"), model.goal_text());
