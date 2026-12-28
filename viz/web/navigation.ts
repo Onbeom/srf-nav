@@ -1,35 +1,60 @@
-import { say, t, tr } from '../i18n.js';
-import { disarmInitialPose, initialPoseArmed, initialPoseButton } from './initial_pose.js';  // srf-map
-import { button, buttonRow, row, setLevel, numberDialog } from './util.js';
+import { t, tr } from 'srf-viz/i18n';
+import { disarmInitialPose, initialPoseArmed, initialPoseButton } from 'srf-map';
+import { numberDialog } from 'srf-viz/util';
+import defineNavigationPanel, { type Mode, type NavigationPanel } from './NavigationPanel.ts';
+import defineNavPluginChoice, { type NavPluginChoice } from './NavPluginChoice.ts';
 
 // ---- 지도 표시 · 지도 도구 (srf-viz 코어에서 옮겨 왔다) ----
-// costmap (global · local) · plan · local_plan, 보낸 목표 · 웨이포인트, 지도 누르기 도구 (목표 · 웨이포인트). 지금 자리 찍기는 srf-map 의 initial_pose.js
+// costmap (global · local) · plan · local_plan, 보낸 목표 · 웨이포인트, 지도 누르기 도구 (목표 · 웨이포인트). 지금 자리 찍기는 srf-map 의 initial_pose.ts
 const PLAN_COLOR = '#ff3d00';  // 진한 주황빨강 — odom 분홍 · costmap 자홍 · 지도 파랑과 겹치지 않게
 const COSTMAP_LEGEND = 'linear-gradient(90deg, rgb(0,0,255), rgb(255,0,0) 70%, rgb(0,255,255) 70%, rgb(0,255,255) 85%, rgb(255,0,255) 85%)';  // 낮음→높음 · 몸 안 · 벽
+type Point = { x: number; y: number };
+type Path = SrfViz.Messages[9];
+type Grid = SrfViz.Grid & { _costCanvas?: HTMLCanvasElement };
+/** 풀어 둔 높이 층 costmap */
+type Voxels = { xyz: Float32Array; color: Uint8Array; count: number; solid: number; cell: number };
+/** z 는 3D 탭에서 찍은 목표만 (없거나 0 = 지금 높이 그대로). draft = 놓아 두고 아직 안 보냈다 */
+type Goal = Point & { yaw: number; preview?: boolean; z?: number; draft?: boolean };
+type Accepted = { accepted: boolean; error?: string };
+/** <노드>/list_plugins 의 답 */
+type Plugins = { loaded?: { id: string; type: string; description?: string }[]; available?: { type: string }[]; current?: string };
+type NavigationHost = {
+  onTopic(name: 'goal_status' | 'slam_status', callback: (message: SrfViz.Messages[2], origin: string) => void, options?: SrfViz.TopicOptions): () => void;
+  latest(name: 'plan' | 'local_plan'): Path | undefined;
+  latest(name: 'slam_status'): SrfViz.Messages[2] | undefined;
+  latest(name: `${string}/costmap_voxels`): SrfViz.Messages[21] & { _voxels?: Voxels | null } | undefined;
+  latest(name: `${string}/costmap`): Grid | undefined;
+  rpc(method: 'nav/compute_path_to_pose' | 'nav/navigate_to_pose', params: { x: number; y: number; yaw: number; z?: number }): Promise<Accepted>;
+  rpc(method: 'nav/compute_path_through_poses' | 'nav/navigate_through_poses', params: { poses: { x: number; y: number; yaw: number }[] }): Promise<Accepted>;
+  rpc(method: 'nav/list_plugins', params: { node: string }): Promise<Plugins>;
+  rpc(method: 'nav/set_plugin', params: { node: string; plugin: string }): Promise<{ ok: boolean; error?: string }>;
+  getParameters(node: string, names: string[]): Promise<{ values?: Record<string, number> }>;
+} & Parameters<typeof initialPoseButton>[0];
+
 // 목표 상태: 패널이 mode 를 고르고, 지도 도구가 waypoints · lastGoal 을 채운다
 const nav = {
-  mode: '',          // '', 'preview', 'move', 'waypoint'
-  lastGoal: null,    // {x, y, yaw, preview, z} — z 는 3D 탭에서 찍은 목표만 (없거나 0 = 지금 높이 그대로)
-  waypoints: [],     // [{x, y, yaw}]
+  mode: '' as Mode,
+  lastGoal: null as Goal | null,
+  waypoints: [] as (Point & { yaw: number })[],
   onSent: () => {},  // 목표 · 위치를 보냈다 (패널이 모드를 끈다)
 };
-let goalDrag = null;  // 3D 탭에서 끌고 있는 목표 {x, y, z, preview, height: 높이만 바꾸는 중 (Shift)}
-let waypointDraft = null;  // 누른 지점 + 끌고 있는 지점 {x, y, cx, cy}
+let goalDrag: Goal & { z: number; kind: 'z' | 'yaw' | 'xy' } | null = null;  // 3D 탭에서 끌고 있는 목표
+let waypointDraft: Point & { cx: number; cy: number } | null = null;  // 누른 지점 + 끌고 있는 지점
 // ---- srf-viz 코어 app.js 에서 옮긴 그리기 함수가 그대로 돌게, 코어의 전역 이름을 host 로 잇는다 ----
-let host = null;
-let context = null, context3d = null, view = null, worldToScreen = null, project3d = null;
-const frameTransform = (...args) => host.frameTransform(...args);
-const transformPoint = (...args) => host.transformPoint(...args);
-function bindHost(viewerHost) {
+let host: NavigationHost;
+let context: CanvasRenderingContext2D, context3d: CanvasRenderingContext2D, view: SrfViz.View2d['view'], worldToScreen: SrfViz.View2d['worldToScreen'], project3d: SrfViz.View3d['project3d'];
+const frameTransform = (frame: string) => host.frameTransform(frame);
+const transformPoint = (...args: Parameters<SrfViz.Host['transformPoint']>) => host.transformPoint(...args);
+function bindHost(viewerHost: NavigationHost) {
   host = viewerHost;
 }
-const in2d = (draw) => (ctx, info) => {
+const in2d = (draw: () => void) => (ctx: CanvasRenderingContext2D, info: SrfViz.View2d) => {
   context = ctx;
   worldToScreen = info.worldToScreen;
   view = info.view;
   draw();
 };
-const in3d = (draw) => (ctx, info) => {
+const in3d = (draw: () => void) => (ctx: CanvasRenderingContext2D, info: SrfViz.View3d) => {
   context3d = ctx;
   project3d = info.project3d;
   draw();
@@ -40,20 +65,20 @@ const in3d = (draw) => (ctx, info) => {
 //   점의 16 번째 바이트 = 종류 (costmap_node 의 voxel_cloud): 비용 1 ~ 253 · 장애물 254 · 위가 뚫린 장애물 255.
 // WebGL (info.drawPoints) 이 없으면 CPU 로: 점마다 투영해 같은 색끼리 한 번에 칠한다 (느리고 껍질 · 안개 없이 색 점)
 // shortcut: 높이 자르기 · 투명도 조절은 없다 (플러그인에 슬라이더를 다는 길이 없다) — 속이 안 보여 답답하면 코어에 설정 칸을 낸다
-function drawVoxels3d(name, info) {
-  const cloud = host.latest(name);
-  const resolution = host.latest(name.replace('_voxels', ''))?.resolution;  // 바닥 칸 크기 — 같이 오는 2D costmap 에서
+function drawVoxels3d(costmap: 'global_costmap/costmap' | 'local_costmap/costmap', info: SrfViz.View3d) {
+  const name = `${costmap}_voxels` as const, cloud = host.latest(name);
+  const resolution = host.latest(costmap)?.resolution;  // 바닥 칸 크기 — 같이 오는 2D costmap 에서
   if (!cloud || !cloud.fields || !resolution) return;
   if (cloud._voxels === undefined) {
     cloud._voxels = null;
-    const field = (key) => cloud.fields.find((f) => f.name === key);
+    const field = (key: string) => cloud.fields.find((f) => f.name === key);
     const fx = field('x'), fy = field('y'), fz = field('z'), frgb = field('rgb');
     const count = cloud.width * cloud.height, step = cloud.point_step;
     if (fx && fy && fz && frgb && step && cloud.data.length >= count * step) {
       const view = new DataView(cloud.data.buffer, cloud.data.byteOffset, cloud.data.byteLength);
-      const kindOf = (rgb) => Math.max(1, rgb >>> 24);
+      const kindOf = (rgb: number) => Math.max(1, rgb >>> 24);
       let solid = 0, low = Infinity, high = -Infinity;
-      const heights = new Set();
+      const heights = new Set<number>();
       for (let i = 0; i < count; ++i) {
         const z = view.getFloat32(i * step + fz.offset, true);
         if (kindOf(view.getUint32(i * step + frgb.offset, true)) >= 254) ++solid;
@@ -93,8 +118,8 @@ function drawVoxels3d(name, info) {
   const { xyz, color, count, solid } = cloud._voxels;
   const cell = Math.max(cloud._voxels.cell, resolution);  // 점 사이 간격 (m)
   const px = Math.min(info.width, info.height) * 0.95 * cell;  // 깊이 1 에서 칸 한 변의 화면 크기 (코어의 투영과 같다)
-  if (info.drawPoints?.({ key: name, xyz, color, channels: 4, count, solid, frame, size: [px * 1.6, 2, 160] })) return;
-  const c = Math.cos(frame.yaw), s = Math.sin(frame.yaw), paths = new Map();
+  if (info.drawPoints({ key: name, xyz, color, channels: 4, count, solid, frame, size: [px * 1.6, 2, 160] })) return;
+  const c = Math.cos(frame.yaw), s = Math.sin(frame.yaw), paths = new Map<number, Path2D>();
   for (let i = 0; i < count; ++i) {
     const at = project3d(frame.x + c * xyz[i * 3] - s * xyz[i * 3 + 1], frame.y + s * xyz[i * 3] + c * xyz[i * 3 + 1], xyz[i * 3 + 2]);
     if (!at) continue;
@@ -109,13 +134,13 @@ function drawVoxels3d(name, info) {
   }
 }
 
-function costmapCanvas(grid) {
+function costmapCanvas(grid: Grid) {
   if (grid._costCanvas) return grid._costCanvas;
   if (!grid.width || !grid.height) return null;
   const image = document.createElement('canvas');
   image.width = grid.width;
   image.height = grid.height;
-  const imageContext = image.getContext('2d');
+  const imageContext = image.getContext('2d')!;
   const imageData = imageContext.createImageData(grid.width, grid.height);
   const pixels = imageData.data;
   // Qt Viz의 costmap_color()와 같은 팔레트:
@@ -146,7 +171,7 @@ function costmapCanvas(grid) {
 }
 
 // 3D: 경로를 그 높이 (pose z — 드론) 에 그린다
-function draw3dPath(message, color, width) {
+function draw3dPath(message: Path | undefined, color: string, width: number) {
   if (!message || message.poses.length === 0) return;
   const transform = frameTransform(message.header.frame);
   if (!transform) return;
@@ -164,7 +189,7 @@ function draw3dPath(message, color, width) {
   context3d.stroke();
 }
 
-function drawPath(message, color, width, marks = false) {
+function drawPath(message: Path | undefined, color: string, width: number, marks = false) {
   if (!message || message.poses.length === 0) return;
   const transform = frameTransform(message.header.frame);
   if (!transform) return;
@@ -212,7 +237,7 @@ function drawPath(message, color, width, marks = false) {
   context.stroke();
 }
 
-function drawWaypointArrow(screen, yaw, color) {
+function drawWaypointArrow(screen: Point, yaw: number, color: string) {
   const length = Math.max(0.45 * view.scale, 18);
   const tip = { x: screen.x + Math.cos(yaw) * length, y: screen.y - Math.sin(yaw) * length };
   context.strokeStyle = color;
@@ -396,7 +421,7 @@ function draw3dGoal() {
   }
 }
 
-function sendGoal(x, y, yaw = 0, preview = false, z = 0) {
+function sendGoal(x: number, y: number, yaw = 0, preview = false, z = 0) {
   nav.lastGoal = { x, y, yaw, preview, z };
   host.noteReferenceOnly(preview ? t('srf-nav.navigation.preview_path') : t('srf-nav.navigation.goal'));
   return host.rpc(preview ? 'nav/compute_path_to_pose' : 'nav/navigate_to_pose', { x, y, yaw, z })
@@ -412,14 +437,14 @@ function sendGoal(x, y, yaw = 0, preview = false, z = 0) {
 
 // 3D 탭에서 놓아 둔 목표 (draft) 를 보낸다
 // preview 면 경로만 보고 목표는 놓인 채 남는다 (이어서 [이동] 으로 보낸다)
-nav.sendDraft = (preview = nav.lastGoal?.preview) => {
+const sendDraft = (preview = nav.lastGoal?.preview) => {
   const goal = nav.lastGoal;
   if (!goal?.draft) return;
   sendGoal(goal.x, goal.y, goal.yaw || 0, preview, goal.z);
   if (preview) nav.lastGoal = { ...goal, preview, draft: true };
   if (nav.mode) nav.onSent();
 };
-nav.sendWaypoints = (preview) => {
+const sendWaypoints = (preview: boolean) => {
   host.noteReferenceOnly(t('srf-nav.navigation.waypoints_3'));
   return host.rpc(preview ? 'nav/compute_path_through_poses' : 'nav/navigate_through_poses', {
     poses: nav.waypoints.map(({ x, y, yaw }) => ({ x, y, yaw })),
@@ -429,19 +454,19 @@ nav.sendWaypoints = (preview) => {
   });
 };
 // 취소 · 정지는 대상 모두에게 — 로봇마다 그 로봇의 이동 목표를 모두 (다른 패널 · App 이 보낸 것까지)
-nav.cancel = () => host.rpcTargets('nav/cancel').then((replies) => {
+const cancelAll = () => host.rpcTargets<{ canceled?: boolean }>('nav/cancel').then((replies) => {
   const failed = replies.filter((reply) => reply.error);
-  if (failed.length) host.toast(t('srf-nav.navigation.cancel_failed', t((tr) => failed.map((reply) => `${host.appLabel(reply.origin) || tr('srf-nav.common.robot')} ${reply.error.message}`).join(' · '))));
+  if (failed.length) host.toast(t('srf-nav.navigation.cancel_failed', t((tr) => failed.map((reply) => `${host.appLabel(reply.origin) || tr('srf-nav.common.robot')} ${reply.error!.message}`).join(' · '))));
   return { ok: !failed.length, canceled: replies.some((reply) => reply.value?.canceled) };
 });
 
-function addNavigationDisplays(viewerHost) {
+function addNavigationDisplays(viewerHost: NavigationHost) {
   bindHost(viewerHost);
   // 지도 누르기: 누른 곳 = 위치, 끌면 방향
   const mapTool = {
     active: () => nav.mode !== '',
-    down(world) { waypointDraft = { x: world.x, y: world.y, cx: world.x, cy: world.y }; },
-    move(world) { if (waypointDraft) { waypointDraft.cx = world.x; waypointDraft.cy = world.y; } },
+    down(world: Point) { waypointDraft = { x: world.x, y: world.y, cx: world.x, cy: world.y }; },
+    move(world: Point) { if (waypointDraft) { waypointDraft.cx = world.x; waypointDraft.cy = world.y; } },
     cancel() { waypointDraft = null; },
     up() {
       const draft = waypointDraft;
@@ -461,9 +486,9 @@ function addNavigationDisplays(viewerHost) {
   host.addMapTool(mapTool);
   // 3D 탭: 미리보기 · 이동 모드에서 누른 곳 = 로봇의 지금 높이 평면 위의 목표. 찍힌 표식은 (모드가 꺼진 뒤에도) 끌어 옮긴다 — Shift+끌기는 높이만 · Ctrl+끌기는 방향만. 처음 누른 채 끌면 방향. [이동] · [경로 미리보기] 를 한 번 더 누르거나 Enter 로 보낸다
   // 웨이포인트는 3D 탭에서도 2D 탭과 같다 (누른 곳 = 바닥 평면 위의 자리, 끌면 방향) — 높이는 안 쓴다
-  const flat = (pointer) => pointer.onPlane(0);  // 바닥에 깔린 2D 지도를 보고 찍는다
+  const flat = (pointer: SrfViz.Pointer3d) => pointer.onPlane(0);  // 바닥에 깔린 2D 지도를 보고 찍는다
   let flatDrag = false;
-  host.add3dTool?.({
+  host.add3dTool({
     active: () => !initialPoseArmed() && (nav.mode !== '' || nav.lastGoal !== null),
     down(pointer, event) {
       if (nav.mode === 'waypoint') {
@@ -476,7 +501,7 @@ function addNavigationDisplays(viewerHost) {
       const goal = nav.lastGoal;
       const mark = goal && project3d ? project3d(goal.x, goal.y, goal.z || 0.5) : null;
       if (mark && Math.hypot(mark.x - pointer.x, mark.y - pointer.y) < 14) {  // 표식을 잡았다: 옮기기 · Shift 높이 · Ctrl 방향
-        goalDrag = { x: goal.x, y: goal.y, z: goal.z || 0, yaw: goal.yaw || 0, preview: goal.preview, kind: event.shiftKey ? 'z' : event.ctrlKey ? 'yaw' : 'xy' };
+        goalDrag = { x: goal!.x, y: goal!.y, z: goal!.z || 0, yaw: goal!.yaw || 0, preview: goal!.preview, kind: event.shiftKey ? 'z' : event.ctrlKey ? 'yaw' : 'xy' };
       } else if ((nav.mode === 'preview' || nav.mode === 'move') && !goal?.draft) {  // 놓아 둔 목표가 있으면 표식만 잡힌다 (다른 곳은 화면 돌리기)
         const z = host.lookup('map', 'base_link')?.z || 0;
         const at = pointer.onPlane(z);
@@ -510,7 +535,7 @@ function addNavigationDisplays(viewerHost) {
   window.addEventListener('keydown', (event) => {  // 웨이포인트 모드: Backspace = 마지막 취소
     if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement ||
         event.target instanceof HTMLTextAreaElement) return;
-    if (event.key === 'Enter' && nav.lastGoal?.draft) { event.preventDefault(); nav.sendDraft(); return; }
+    if (event.key === 'Enter' && nav.lastGoal?.draft) { event.preventDefault(); sendDraft(); return; }
     if (event.key === 'Backspace' && nav.mode === 'waypoint' && nav.waypoints.length > 0) {
       event.preventDefault();
       nav.waypoints.pop();
@@ -521,12 +546,12 @@ function addNavigationDisplays(viewerHost) {
   host.addOverlay({
     key: 'global_costmap', topics: ['global_costmap/costmap', 'global_costmap/costmap_voxels'], label: t('srf-nav.navigation.global_costmap'), tool: t('srf-nav.navigation.global_costmap'), color: COSTMAP_LEGEND, visible: false, order: 20,
     draw2d() { host.draw.grid2d('global_costmap/costmap', costmapCanvas, 0.55); },
-    draw3d(ctx, info) { host.draw.grid3d('global_costmap/costmap', costmapCanvas, 0.6); drawVoxels3d('global_costmap/costmap_voxels', info); },
+    draw3d(ctx, info) { host.draw.grid3d('global_costmap/costmap', costmapCanvas, 0.6); drawVoxels3d('global_costmap/costmap', info); },
   });
   host.addOverlay({
     key: 'local_costmap', topics: ['local_costmap/costmap', 'local_costmap/costmap_voxels'], label: t('srf-nav.navigation.local_costmap'), tool: t('srf-nav.navigation.local_costmap'), color: COSTMAP_LEGEND, visible: false, order: 21,
     draw2d() { host.draw.grid2d('local_costmap/costmap', costmapCanvas, 0.6); },
-    draw3d(ctx, info) { host.draw.grid3d('local_costmap/costmap', costmapCanvas, 0.7); drawVoxels3d('local_costmap/costmap_voxels', info); },
+    draw3d(ctx, info) { host.draw.grid3d('local_costmap/costmap', costmapCanvas, 0.7); drawVoxels3d('local_costmap/costmap', info); },
   });
   // 밝은 지도 위에서도 보이게 굵게 (파랑은 지도 · 셀 선과 묻혔다)
   host.addOverlay({ key: 'path', topics: ['plan'], label: t('srf-nav.navigation.plan'), color: PLAN_COLOR, order: 30, draw2d: in2d(() => drawPath(host.latest('plan'), PLAN_COLOR, 3, true)), draw3d: in3d(() => draw3dPath(host.latest('plan'), PLAN_COLOR, 3)) });
@@ -549,306 +574,130 @@ function addNavigationDisplays(viewerHost) {
 }
 
 // 경로 계획기 · 주행 제어기 고르기: 목록 · 지금 것은 서버가 말하고 (<노드>/list_plugins), 고르면 바로 바꾼다 (<노드>/set_plugin — 달리는 중에도). 플러그인은 App 마다 다르니 기준 ★ 에게만
-function pluginChoice(host, body, label, node) {
-  const short = (type) => type.slice(type.lastIndexOf(':') + 1);
-  const field = document.createElement('div');
-  field.className = 'moveit-field';  // 이름은 위, 목록은 폭 전체: 이름이 길어도 겹치지 않는다
-  field.style.marginBottom = '10px';
-  const name = say(document.createElement('label'), label);
-  const select = document.createElement('select');
-  const note = document.createElement('div');
-  note.className = 'muted';
-  note.style.cssText = 'font-size:11px;line-height:1.4';
-  field.append(name, select, note);
-  body.append(field);
-  let turn = 0, shown = '';  // 늦게 온 옛 답은 버린다 · 같은 목록이면 다시 그리지 않는다 (펼쳐 둔 칸이 닫힌다)
+function pluginChoice(host: NavigationHost, body: HTMLElement, label: SrfViz.Said, node: string) {
+  const short = (type: string) => type.slice(type.lastIndexOf(':') + 1);
+  const choice = document.createElement(defineNavPluginChoice(window)) as NavPluginChoice;
+  let turn = 0;  // 늦게 온 옛 답은 버린다
   const read = async () => {
     const mine = ++turn;
-    let answer = {}, problem = '';
-    try { answer = await host.rpc('nav/list_plugins', { node }); } catch (error) { problem = error.message; }
+    let answer: Plugins = {}, problem = '';
+    try { answer = await host.rpc('nav/list_plugins', { node }); } catch (error) { problem = (error as Error).message; }
     if (mine !== turn) return;
     const { loaded = [], available = [], current } = answer;
     const options = [
       ...loaded.map((item) => [item.id, short(item.type) === item.id ? item.id : `${short(item.type)} (${item.id})`]),
       ...available.filter((item) => !loaded.some((one) => one.type === item.type)).map((item) => [item.type, short(item.type)]),
     ];
-    if (shown !== JSON.stringify(options)) {
-      shown = JSON.stringify(options);
-      select.replaceChildren(...options.map(([value, text]) => new Option(text, value)));
-    }
-    select.value = current ?? loaded[0]?.id ?? '';
-    select.disabled = current === undefined;  // set_plugin 이 없는 옛 App 은 보기만
-    say(note, problem ? t('srf-nav.navigation.cannot_read', problem) : t(loaded.find((item) => item.id === select.value)?.description ?? ''));
+    const value = current ?? loaded[0]?.id ?? '';
+    choice.show(options, value, current === undefined,  // set_plugin 이 없는 옛 App 은 보기만
+                problem ? t('srf-nav.navigation.cannot_read', problem) : t(loaded.find((item) => item.id === value)?.description ?? ''));
   };
-  select.addEventListener('change', async () => {
-    const plugin = select.value;
+  choice.label = label;
+  choice.choose = async (plugin) => {
     ++turn;
-    select.disabled = true;
     host.noteReferenceOnly(label);
     try {
       const answer = await host.rpc('nav/set_plugin', { node, plugin });
       if (!answer.ok) throw new Error(answer.error);
     } catch (error) {
-      host.toast(t('srf-nav.navigation.not_switched', error.message));
+      host.toast(t('srf-nav.navigation.not_switched', (error as Error).message));
     }
     read();
-  });
+  };
   setInterval(() => { if (body.offsetParent !== null) read(); }, 2000);  // 다른 화면에서 바꾼 것도 보인다
   window.addEventListener('app-reference', read);
   read();
+  return choice;
 }
 
-// 묶음 제목 (SLAM 패널의 "적용된 구성" 과 같은 모양)
-function heading(body, text) {
-  const title = say(document.createElement('div'), text);
-  title.style.cssText = 'margin:14px 0 8px;padding-bottom:4px;border-bottom:1px solid var(--line);font-weight:600';
-  body.append(title);
-}
-
-export function init(host) {
+export function navigation(host: NavigationHost) {
   addNavigationDisplays(host);
   const body = host.addPanel(t('srf-nav.common.navigation'), { route: 'targets', routeNote: t('srf-nav.navigation.goals_initialpose_waypoints_only_to') });
-  const status = row(body, t('srf-nav.navigation.goal_2'));
-  // 대상이 여럿이면 로봇마다 goal 상태 한 줄 — 위 칸은 기준 ★ 것
-  const perTarget = document.createElement('div');
-  perTarget.className = 'muted';
-  perTarget.style.cssText = 'font-size:11px;white-space:pre;margin:2px 0 6px';
-  body.append(perTarget);
-  const goalOf = new Map();
-  const renderPerTarget = () => {
-    const targets = host.targets?.() ?? [];
-    perTarget.hidden = targets.length < 2;
-    perTarget.textContent = targets.map((origin) => `${origin === host.reference() ? '★' : '·'} ${host.appLabel(origin)}  ${goalOf.get(origin) || '-'}`).join('\n');
-  };
-  host.onTopic('goal_status', (message, origin) => { goalOf.set(origin, String(message.data || '-')); renderPerTarget(); }, { allOrigins: true });
-  window.addEventListener('app-targets', renderPerTarget);
-  pluginChoice(host, body, t('srf-nav.navigation.planner'), 'planner_server');
-  pluginChoice(host, body, t('srf-nav.navigation.controller'), 'controller_server');
-  const hint = document.createElement('div');
-  hint.className = 'muted';
-  hint.style.cssText = 'font-size:11px;line-height:1.4';
-  body.append(hint);
-
+  const panel = document.createElement(defineNavigationPanel(window)) as NavigationPanel;
   let slamMode = 'idle';
-  let mode = '';  // '', 'preview', 'move', 'waypoint'
+  const update = () => panel.show({ mode: nav.mode, posing: initialPoseArmed(), waypoints: nav.waypoints.length, slam: slamMode });
+  const toggle = (next: Mode) => {
+    const mode = nav.mode === next ? '' : next;
+    disarmInitialPose();
+    nav.mode = mode;  // 지도 누르기 도구가 이 모드로 받는다
+    update();
+  };
 
-  // ---- 위치 ----
-  heading(body, t('srf-nav.navigation.position_localization'));
-  const poseRow = buttonRow(body);
-  initialPoseButton(host, poseRow, (on) => { if (on) { mode = ''; disarm(); } updateUi(); });
-  const cancelButton = button(poseRow, t('srf-nav.navigation.cancel_stop'), async () => {
+  panel.choices = [pluginChoice(host, body, t('srf-nav.navigation.planner'), 'planner_server'), pluginChoice(host, body, t('srf-nav.navigation.controller'), 'controller_server')];
+  panel.pose = initialPoseButton(host, new DocumentFragment(), (on) => { if (on) nav.mode = ''; update(); });
+  panel.stop = async () => {
     nav.waypoints = [];
     nav.lastGoal = null;  // 목표 표식 (놓아 둔 것 포함) 도 지운다
-    const { ok, canceled } = await nav.cancel();
-    setLevel(status, !ok ? t('srf-nav.navigation.some_robots_did_not_get') : canceled ? t('srf-nav.navigation.cancel_requested') : t('srf-nav.navigation.there_is_no_goal_to'), ok ? 'warn' : 'bad');
-  }, 'danger');
-
-  // ---- 단일 목표 ----
-  heading(body, t('srf-nav.navigation.one_goal_click_the_map'));
-  const singleRow = buttonRow(body);
+    const { ok, canceled } = await cancelAll();
+    panel.showStatus(!ok ? t('srf-nav.navigation.some_robots_did_not_get') : canceled ? t('srf-nav.navigation.cancel_requested') : t('srf-nav.navigation.there_is_no_goal_to'), ok ? 'warn' : 'bad');
+  };
   // 3D 탭에 놓아 둔 목표 (draft) 가 있으면 같은 버튼이 그것을 보낸다 (Enter 는 놓을 때 고른 쪽)
-  const previewButton = button(singleRow, t('srf-nav.navigation.preview_path'), () => (nav.lastGoal?.draft ? nav.sendDraft(true) : toggle('preview')));
-  const moveButton = button(singleRow, t('srf-nav.navigation.go'), () => (nav.lastGoal?.draft ? nav.sendDraft(false) : toggle('move')), 'primary');
-
-  // ---- 멀티 목표 ----
-  heading(body, t('srf-nav.navigation.several_goals_waypoints'));
-  const multiRow = buttonRow(body);
-  const waypointButton = button(multiRow, t('srf-nav.navigation.add_waypoints'), () => toggle('waypoint'));
-  const multiPreview = button(multiRow, t('srf-nav.navigation.preview_path'), () => sendMulti(true));
-  const multiGo = button(multiRow, t('srf-nav.navigation.start'), () => sendMulti(false), 'primary');
-  const clearButton = button(multiRow, t('srf-nav.navigation.clear'), async () => {
-    nav.waypoints = [];
-    await nav.cancel();
-    setLevel(status, t('srf-nav.navigation.waypoints_cleared'), 'warn');
-    updateUi();
-  });
-  const countLabel = document.createElement('div');
-  countLabel.className = 'muted';
-  countLabel.style.cssText = 'font-size:11px;margin-top:6px';
-  body.append(countLabel);
-
-  function disarm() {
-    nav.mode = '';
-  }
-
-  function toggle(next) {
-    const same = mode === next;
-    disarmInitialPose();
-    disarm();
-    mode = same ? '' : next;
-    nav.mode = mode;  // 지도 누르기 도구가 이 모드로 받는다
-    updateUi();
-  }
-
-  async function sendMulti(preview) {
+  panel.single = (preview) => (nav.lastGoal?.draft ? sendDraft(preview) : toggle(preview ? 'preview' : 'move'));
+  panel.addWaypoints = () => toggle('waypoint');
+  panel.sendWaypoints = async (preview) => {
     const count = nav.waypoints.length;
-    if (count === 0) {
-      setLevel(status, t('srf-nav.navigation.no_waypoints_click_the_map'), 'warn');
-      return;
-    }
-    if (slamMode !== 'localization') {
-      setLevel(status, t('srf-nav.navigation.load_a_map_first_localization_2'), 'warn');
-      return;
-    }
+    if (count === 0) { panel.showStatus(t('srf-nav.navigation.no_waypoints_click_the_map'), 'warn'); return; }
+    if (slamMode !== 'localization') { panel.showStatus(t('srf-nav.navigation.load_a_map_first_localization_2'), 'warn'); return; }
     try {
-      await nav.sendWaypoints(preview);
-      setLevel(status, preview ? t('srf-nav.navigation.preview_of_waypoints_the_robot_2', count) : t('srf-nav.navigation.started_with_waypoints_3', count),
-               preview ? 'warn' : 'ok');
+      await sendWaypoints(preview);
+      panel.showStatus(preview ? t('srf-nav.navigation.preview_of_waypoints_the_robot_2', count) : t('srf-nav.navigation.started_with_waypoints_3', count), preview ? 'warn' : 'ok');
     } catch (error) {
-      setLevel(status, `navigation: ${error.message}`, 'bad');
+      panel.showStatus(`navigation: ${(error as Error).message}`, 'bad');
     }
-  }
-
-  function updateUi() {
-    previewButton.className = mode === 'preview' ? 'primary' : '';
-    moveButton.className = mode === 'move' ? 'primary' : '';
-    waypointButton.className = mode === 'waypoint' ? 'primary' : '';
-    const count = nav.waypoints.length;
-    multiPreview.disabled = count === 0;
-    multiGo.disabled = count === 0;
-    clearButton.disabled = count === 0;
-
-    if (initialPoseArmed()) {
-      say(hint, t('srf-nav.navigation.press_and_drag_on_the'));
-    } else if (mode === 'preview') {
-      say(hint, t((tr) => `${tr('srf-nav.navigation.click_the_map_only_plans')} · ${tr('srf-nav.navigation.3d_view_press_and_drag')}`));
-    } else if (mode === 'move') {
-      say(hint, t((tr) => `${tr('srf-nav.navigation.click_the_map_goes_to')} · ${tr('srf-nav.navigation.3d_view_press_and_drag')}`));
-    } else if (mode === 'waypoint') {
-      say(hint, t('srf-nav.navigation.click_the_map_adds_a'));
-    } else {
-      say(hint, t('srf-nav.navigation.choose_a_mode_position_one'));
+  };
+  panel.clearWaypoints = async () => {
+    nav.waypoints = [];
+    await cancelAll();
+    panel.showStatus(t('srf-nav.navigation.waypoints_cleared'), 'warn');
+    update();
+  };
+  panel.ask = numberDialog(body);
+  panel.applyCostmap = async (values) => {
+    try {
+      const global = await host.setParameters('global_costmap', { inflation_radius: values.globalInflation, cost_scaling_factor: values.globalScaling });
+      const local = await host.setParameters('local_costmap', { inflation_radius: values.localInflation, cost_scaling_factor: values.localScaling, width: values.localWidth, height: values.localHeight });
+      const failed = [...(global.results || []), ...(local.results || [])].find((item) => !item.successful);
+      if (failed) { panel.showStatus(t('srf-nav.navigation.costmap_not_changed_2', failed.reason), 'bad'); return; }
+      panel.showStatus(t('srf-nav.navigation.costmap_changed'), 'ok');
+      panel.showApplied(`g ${values.globalInflation} m / ${values.globalScaling} · l ${values.localInflation} m / ${values.localScaling} / ${values.localWidth}x${values.localHeight} m`);
+    } catch (error) {
+      panel.showStatus(t('srf-nav.navigation.costmap_not_changed_2', (error as Error).message), 'bad');
     }
-    say(countLabel, t((tr) => tr('srf-nav.navigation.waypoints_4', count) +
-      (slamMode === 'localization' ? '' : ` · SLAM: ${slamMode}`)));
-  }
+  };
+  body.append(panel);
+
+  // 대상이 여럿이면 로봇마다 goal 상태 한 줄 — 위 칸은 기준 ★ 것
+  const goalOf = new Map<string, string>();
+  const showTargets = () => {
+    const targets = host.targets();
+    panel.showTargets(targets.length < 2 ? [] : targets.map((origin) => `${origin === host.reference() ? '★' : '·'} ${host.appLabel(origin)}  ${goalOf.get(origin) || '-'}`));
+  };
+  host.onTopic('goal_status', (message, origin) => { goalOf.set(origin, String(message.data || '-')); showTargets(); }, { allOrigins: true });
+  window.addEventListener('app-targets', showTargets);
 
   nav.onSent = () => {  // 목표 · 위치는 한 번 보내면 모드를 끈다 (웨이포인트는 계속)
-    mode = '';
-    disarm();
-    updateUi();
+    nav.mode = '';
+    update();
   };
-
-  setInterval(updateUi, 300);
-
+  setInterval(update, 300);
   host.onTopic('slam_status', (message) => {
     slamMode = String(message.data || 'idle');
-    updateUi();
+    update();
   });
   host.onTopic('goal_status', (message) => {
     const text = message.data || '-';
-    const level = /fail|error|abort|cancel/i.test(text) ? 'bad'
-      : /succeed|reached|done|preview/i.test(text) ? 'ok' : 'warn';
-    setLevel(status, text, level);
+    panel.showStatus(text, /fail|error|abort|cancel/i.test(text) ? 'bad' : /succeed|reached|done|preview/i.test(text) ? 'ok' : 'warn');
   });
-  window.addEventListener('app-reference', () => { slamMode = 'idle'; setLevel(status, '-'); updateUi(); });  // 앞 로봇의 상태를 지운다
-
-  // ---- costmap ----
-  heading(body, 'costmap');
-  const costmapGrid = document.createElement('div');
-  costmapGrid.className = 'moveit-grid';
-  body.append(costmapGrid);
-  // 값 입력은 라이브 input 대신 클릭 → 확인 다이얼로그로 받는다 (util.js numberDialog).
-  // 주행/파라미터 갱신 중에 입력 중인 값이 서버 값으로 덮어써지지 않게 한다.
-  const openNumberDialog = numberDialog(body);
-
-  const numberField = (label, value, step) => {
-    const wrapper = document.createElement('div');
-    wrapper.className = 'moveit-field';
-    const name = document.createElement('label');
-    say(name, label);
-    const field = document.createElement('button');
-    field.type = 'button';
-    field.className = 'value-button';
-    say(field, t('srf-nav.navigation.click_to_change_it'), 'title');
-    let current = Number(value);
-    let edited = false;
-    const render = () => {
-      field.textContent = String(current);
-    };
-    render();
-    field.addEventListener('click', async () => {
-      const next = await openNumberDialog(label, current, step);
-      if (next === null) return;
-      current = next;
-      edited = true;
-      render();
-    });
-    wrapper.append(name, field);
-    costmapGrid.append(wrapper);
-    return {
-      element: field,
-      get value() { return current; },
-      set value(next) {
-        if (edited) return;  // 사용자가 수정한 값은 서버 응답으로 덮지 않는다
-        const parsed = Number(next);
-        if (!Number.isFinite(parsed)) return;
-        current = parsed;
-        render();
-      },
-    };
-  };
-  const globalInflation = numberField('global infl (m)', 0.55, 0.05);
-  const globalScaling = numberField('global scale', 3.0, 0.5);
-  const localInflation = numberField('local infl (m)', 0.55, 0.05);
-  const localScaling = numberField('local scale', 3.0, 0.5);
-  const localWidth = numberField('local width (m)', 4.0, 0.5);
-  const localHeight = numberField('local height (m)', 4.0, 0.5);
-  const costmapState = document.createElement('div');
-  costmapState.className = 'muted';
-  const costmapRow = buttonRow(body);
-
-  async function applyCostmap() {
-    try {
-      const global = await host.setParameters('global_costmap', {
-        inflation_radius: Number(globalInflation.value),
-        cost_scaling_factor: Number(globalScaling.value),
-      });
-      const local = await host.setParameters('local_costmap', {
-        inflation_radius: Number(localInflation.value),
-        cost_scaling_factor: Number(localScaling.value),
-        width: Number(localWidth.value),
-        height: Number(localHeight.value),
-      });
-      const results = [...(global.results || []), ...(local.results || [])];
-      const failed = results.find((item) => !item.successful);
-      if (failed) {
-        setLevel(status, t('srf-nav.navigation.costmap_not_changed_2', failed.reason), 'bad');
-        return;
-      }
-      setLevel(status, t('srf-nav.navigation.costmap_changed'), 'ok');
-      costmapState.textContent =
-        `g ${globalInflation.value} m / ${globalScaling.value} · ` +
-        `l ${localInflation.value} m / ${localScaling.value} / ` +
-        `${localWidth.value}x${localHeight.value} m`;
-    } catch (error) {
-      setLevel(status, t('srf-nav.navigation.costmap_not_changed_2', error.message), 'bad');
-    }
-  }
-
-  button(costmapRow, t('srf-nav.navigation.apply_costmap'), applyCostmap, 'primary');
-  body.append(costmapState);
+  window.addEventListener('app-reference', () => { slamMode = 'idle'; panel.showStatus('-'); update(); });  // 앞 로봇의 상태를 지운다
 
   (async () => {
     try {
-      const global = await host.getParameters('global_costmap',
-        ['inflation_radius', 'cost_scaling_factor']);
-      const local = await host.getParameters('local_costmap',
-        ['inflation_radius', 'cost_scaling_factor', 'width', 'height']);
-      const assign = (field, values, key) => {
-        if (values?.[key] !== undefined) field.value = values[key];
-      };
-      assign(globalInflation, global.values, 'inflation_radius');
-      assign(globalScaling, global.values, 'cost_scaling_factor');
-      assign(localInflation, local.values, 'inflation_radius');
-      assign(localScaling, local.values, 'cost_scaling_factor');
-      assign(localWidth, local.values, 'width');
-      assign(localHeight, local.values, 'height');
+      const { values: global = {} } = await host.getParameters('global_costmap', ['inflation_radius', 'cost_scaling_factor']);
+      const { values: local = {} } = await host.getParameters('local_costmap', ['inflation_radius', 'cost_scaling_factor', 'width', 'height']);
+      panel.showCostmap({ globalInflation: global.inflation_radius, globalScaling: global.cost_scaling_factor, localInflation: local.inflation_radius, localScaling: local.cost_scaling_factor, localWidth: local.width, localHeight: local.height });
     } catch (error) {
-      setLevel(status, t('srf-nav.navigation.cannot_read_the_costmap_values', error.message), 'warn');
+      panel.showStatus(t('srf-nav.navigation.cannot_read_the_costmap_values', (error as Error).message), 'warn');
     }
   })();
-
-
-  updateUi();
+  update();
 }

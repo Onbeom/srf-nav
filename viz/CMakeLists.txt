@@ -40,8 +40,9 @@ if(TARGET srf_viz::web AND TARGET srf_nav_viz_core AND TARGET srf_nav::srf_nav A
   add_library(srf_nav::viz_web ALIAS srf_nav_viz_web)
   target_include_directories(srf_nav_viz_web PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/web)
   target_link_libraries(srf_nav_viz_web PUBLIC srf_viz::web srf_map::viz_web srf_nav::viz_core srf_nav::srf_nav)
-  target_compile_definitions(srf_nav_viz_web PRIVATE SRF_NAV_VIZ_WEB_WWW="${CMAKE_CURRENT_SOURCE_DIR}/web/www")
+  target_compile_definitions(srf_nav_viz_web PRIVATE SRF_NAV_VIZ_WEB_WWW="${CMAKE_CURRENT_SOURCE_DIR}/../artifacts/viz/web")
   target_compile_options(srf_nav_viz_web PRIVATE -Wall -Wextra -Wpedantic)
+  srf_viz_web_library(srf_nav_viz_web)
 endif()
 
 if(TARGET srf_viz::tui AND TARGET srf_nav_viz_core AND NOT TARGET srf_nav_viz_tui)

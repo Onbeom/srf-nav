@@ -172,17 +172,17 @@ void add_navigation_topics(srf_viz::web::VizWebHost& host) {
 
 }  // namespace
 
-NavigationWebPlugin::NavigationWebPlugin() : VizWebPlugin({"navigation", srf_viz::i18n::english("srf-nav.common.navigation"), "/plugins/navigation.js"}) {}
+NavigationWebPlugin::NavigationWebPlugin() : VizWebPlugin({"navigation", srf_viz::i18n::english("srf-nav.common.navigation"), "/srf_nav.js"}) {}
 
 void NavigationWebPlugin::configure(srf_viz::web::VizWebHost& host) {
   register_codecs();
   host.add_www(SRF_NAV_VIZ_WEB_WWW);
-  srf_map::viz::add_slam_config(host);  // srf-map 의 플러그인 파일 (initial_pose.js)
+  srf_map::viz::add_slam_config(host);  // srf-map 의 플러그인 파일 (initial_pose.ts)
   add_navigation_topics(host);
   add_navigation_rpc(host.rpc(), host.context());
 }
 
-SlamWebPlugin::SlamWebPlugin() : VizWebPlugin({"slam", "SLAM", "/plugins/slam.js"}) {}
+SlamWebPlugin::SlamWebPlugin() : VizWebPlugin({"slam", "SLAM", "/srf_nav.js"}) {}
 
 void SlamWebPlugin::configure(srf_viz::web::VizWebHost& host) {
   register_codecs();
@@ -201,7 +201,7 @@ void SlamWebPlugin::configure(srf_viz::web::VizWebHost& host) {
   });
 }
 
-MapEditorWebPlugin::MapEditorWebPlugin() : VizWebPlugin({"mapeditor", srf_viz::i18n::english("srf-nav.common.map_editor"), "/plugins/mapeditor.js"}) {}
+MapEditorWebPlugin::MapEditorWebPlugin() : VizWebPlugin({"mapeditor", srf_viz::i18n::english("srf-nav.common.map_editor"), "/srf_nav.js"}) {}
 
 void MapEditorWebPlugin::configure(srf_viz::web::VizWebHost& host) {
   register_codecs();

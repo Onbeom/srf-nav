@@ -1,13 +1,25 @@
-import { t, tr } from '../i18n.js';
-import { button, buttonRow, element, row, setLevel } from './util.js';
+import { t, tr } from 'srf-viz/i18n';
+import { element } from 'srf-viz/util';
+import defineMapEditorPanel, { type MapEditorPanel } from './MapEditorPanel.ts';
 
 // 지도 편집기: 지도 목록에서 하나를 불러와 셀을 칠하고, 덮어쓰기(원본은 map.pgm.bak) 또는 새 이름으로 저장한다.
 // map.pgm 그대로 다룬다 (0 = 장애물, 254 = 빈 곳, 205 = 모름). 파일은 로봇 쪽 map_catalog 가 가진다 (RPC map/image · map/image_put).
-const PAINT = { occupied: 0, free: 254, unknown: 205 };
+type Pgm = { width: number; height: number; header: Uint8Array; data: Uint8Array };
+/** 로봇의 출발 위치 (map 좌표) */
+type Start = { x: number; y: number; yaw: number };
+type Done = { ok: boolean; message?: string };
+type EditorHost = {
+  onTopic(name: 'map_list', callback: (message: SrfViz.Messages[2]) => void): () => void;
+  rpc(method: 'map/image', params: { name: string; offset: number; length: number }): Promise<Done & { total: number; pgm: string; yaml?: string; start?: Start }>;
+  rpc(method: 'map/image_put', params: { name: string; from: string; offset: number; total: number; yaml: string; start?: Start | null; pgm: string }): Promise<Done>;
+  rpc(method: 'map/delete', params: { name: string }): Promise<{ result: boolean; message?: string }>;
+} & SrfViz.Host;
+
+const PAINT: Record<string, number> = { occupied: 0, free: 254, unknown: 205 };
 const UNDO_LIMIT = 30;
 const CHUNK = 30000;  // 원본 바이트 (base64 로 40000자 < 서비스 문자열 한도 64KB)
 
-function parsePgm(bytes) {
+function parsePgm(bytes: Uint8Array): Pgm {
   let pos = 0;
   const token = () => {
     for (;;) {
@@ -26,45 +38,19 @@ function parsePgm(bytes) {
   return { width, height, header: bytes.slice(0, pos), data: bytes.slice(pos, pos + width * height) };
 }
 
-const toBytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-function toBase64(bytes) {
+const toBytes = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+function toBase64(bytes: Uint8Array) {
   let text = '';
   for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(text);
 }
 
-export function init(host) {
+export function mapeditor(host: EditorHost) {
   const view = host.addView({ id: 'mapeditor', title: t('srf-nav.common.map_editor') });
   const body = host.addPanel(t('srf-nav.common.map_editor'));
-  const status = row(body, t('srf-nav.mapeditor.status'));
-  setLevel(status, t('srf-nav.mapeditor.choose_a_map'));
-
-  const select = element('select');
-  const field = element('div', 'field');
-  field.append(element('label', '', t('srf-nav.mapeditor.map_2')), select);
-  body.append(field);
-  const tool = element('select');
-  for (const [value, label] of [['occupied', t('srf-nav.mapeditor.obstacle_black')], ['free', t('srf-nav.mapeditor.free_white')], ['unknown', t('srf-nav.mapeditor.unknown_gray')], ['start', t('srf-nav.mapeditor.start_of_the_robot_click')]]) {
-    const option = element('option', '', label);
-    option.value = value;
-    tool.append(option);
-  }
-  const toolField = element('div', 'field');
-  toolField.append(element('label', '', t('srf-nav.common.tool')), tool);
-  body.append(toolField);
-  const size = element('input');
-  size.type = 'range'; size.min = 1; size.max = 15; size.value = 3;
-  const sizeField = element('div', 'field');
-  sizeField.append(element('label', '', t('srf-nav.mapeditor.brush')), size);
-  body.append(sizeField);
-  const buttons = buttonRow(body);
-
-  const yamlBox = element('textarea');
-  yamlBox.rows = 9; yamlBox.spellcheck = false;
-  yamlBox.style.cssText = 'width:100%; font-family:monospace; margin-top:6px; box-sizing:border-box;';
-  yamlBox.placeholder = 'map.yaml (resolution · origin · thresholds)';
-  body.append(element('div', 'muted', t((tr) => `map.yaml: ${tr('srf-nav.mapeditor.saved_together_with_the_map')}`)), yamlBox);
-  yamlBox.addEventListener('input', () => { dirty = true; });
+  const panel = document.createElement(defineMapEditorPanel(window)) as MapEditorPanel;
+  panel.current = () => current?.name ?? '';
+  panel.edited = () => { dirty = true; };
 
   const canvas = element('canvas');
   canvas.style.cssText = 'image-rendering:pixelated; cursor:crosshair; touch-action:none; background:#888;';
@@ -72,23 +58,23 @@ export function init(host) {
   wrap.style.cssText = 'overflow:auto; width:100%; height:100%;';
   wrap.append(canvas);
   view.panel.append(wrap);
-  const context = canvas.getContext('2d');
+  const context = canvas.getContext('2d')!;
 
-  let start = null;  // { x, y, yaw } (map 좌표) — role=start 마커
+  let start: Start | null = null;  // role=start 마커
   let startChanged = false;
-  let current = null;  // { name, header, width, height, data, image }
-  let undo = [];
+  let current: Pgm & { name: string } | null = null;
+  let undo: Uint8Array[] = [];
   let zoom = 4;
   let dirty = false;
 
   // map.yaml 의 resolution · origin 으로 화소 ↔ map 좌표 (PGM 첫 행이 위쪽 = 가장 큰 y)
   const geo = () => {
-    const res = Number((yamlBox.value.match(/^resolution:\s*([-\d.eE+]+)/m) || [])[1]) || 0.05;
-    const o = (yamlBox.value.match(/^origin:\s*\[([^\]]*)\]/m) || [])[1]?.split(',').map(Number) || [0, 0, 0];
+    const res = Number((panel.yaml.match(/^resolution:\s*([-\d.eE+]+)/m) || [])[1]) || 0.05;
+    const o = (panel.yaml.match(/^origin:\s*\[([^\]]*)\]/m) || [])[1]?.split(',').map(Number) || [0, 0, 0];
     return { res, ox: o[0] || 0, oy: o[1] || 0 };
   };
-  const toWorld = (px, py) => { const g = geo(); return { x: g.ox + (px + 0.5) * g.res, y: g.oy + (current.height - py - 0.5) * g.res }; };
-  const toPixel = (x, y) => { const g = geo(); return { x: (x - g.ox) / g.res - 0.5, y: current.height - (y - g.oy) / g.res - 0.5 }; };
+  const toWorld = (px: number, py: number) => { const g = geo(); return { x: g.ox + (px + 0.5) * g.res, y: g.oy + (current!.height - py - 0.5) * g.res }; };
+  const toPixel = (x: number, y: number) => { const g = geo(); return { x: (x - g.ox) / g.res - 0.5, y: current!.height - (y - g.oy) / g.res - 0.5 }; };
   const redraw = () => {
     if (!current) return;
     const image = context.createImageData(current.width, current.height);
@@ -112,15 +98,14 @@ export function init(host) {
     canvas.style.height = `${current.height * zoom}px`;
   };
 
-  async function open() {
-    if (!select.value) return;
+  const image = (name: string, offset: number) => host.rpc('map/image', { name, offset, length: CHUNK });
+  panel.open = async (name) => {
     if (dirty && !window.confirm(tr('srf-nav.mapeditor.there_are_changes_that_are'))) return;
     try {
       // 서비스 문자열이 64KB 까지라 조각으로 받는다
-      const name = select.value;
-      let first = null, total = 0, parts = [];
+      let first: Awaited<ReturnType<typeof image>> | null = null, total = 0, parts: Uint8Array[] = [];
       for (let got = 0; !first || got < total;) {
-        const reply = await host.rpc('map/image', { name, offset: got, length: CHUNK });
+        const reply = await image(name, got);
         if (!reply.ok) throw new Error(reply.message || tr('srf-nav.mapeditor.no_answer'));
         first = first || reply; total = reply.total;
         const part = toBytes(reply.pgm);
@@ -131,44 +116,43 @@ export function init(host) {
       let at = 0;
       for (const part of parts) { all.set(part, at); at += part.length; }
       const pgm = parsePgm(all);
-      current = { name: select.value, ...pgm };
+      current = { name, ...pgm };
       canvas.width = pgm.width; canvas.height = pgm.height;
       zoom = Math.max(0.5, Math.min(8, 700 / Math.max(pgm.width, pgm.height)));
-      yamlBox.value = first.yaml || '';
-      start = first.start || null; startChanged = false;
+      panel.yaml = first!.yaml || '';
+      start = first!.start || null; startChanged = false;
       undo = []; dirty = false;
       fit(); redraw();
-      setLevel(status, `${current.name} ${pgm.width}×${pgm.height}`, 'ok');
+      panel.showStatus(`${current.name} ${pgm.width}×${pgm.height}`, 'ok');
     } catch (error) {
-      setLevel(status, t('srf-nav.mapeditor.cannot_open_2', error.message || error), 'bad');
+      panel.showStatus(t('srf-nav.mapeditor.cannot_open_2', (error as Error).message || error), 'bad');
     }
-  }
-  async function save(name, overwrite) {
+  };
+  panel.save = async (name, overwrite) => {
     if (!current) { host.toast(t('srf-nav.mapeditor.open_a_map_first')); return; }
     const bytes = new Uint8Array(current.header.length + current.data.length);
     bytes.set(current.header); bytes.set(current.data, current.header.length);
-    setLevel(status, t('srf-nav.mapeditor.saving_2', name), 'warn');
+    panel.showStatus(t('srf-nav.mapeditor.saving_2', name), 'warn');
     try {
-      let reply = { ok: false, message: '' };
+      let reply: Done = { ok: false, message: '' };
       for (let at = 0; at < bytes.length; at += CHUNK) {
-        reply = await host.rpc('map/image_put', { name, from: overwrite ? '' : current.name, offset: at, total: bytes.length, yaml: yamlBox.value, start: startChanged ? start : undefined,
+        reply = await host.rpc('map/image_put', { name, from: overwrite ? '' : current.name, offset: at, total: bytes.length, yaml: panel.yaml, start: startChanged ? start : undefined,
                                                    pgm: toBase64(bytes.subarray(at, at + CHUNK)) });
         if (!reply.ok) break;
       }
-      setLevel(status, reply.ok ? `${name}: ${reply.message}` : t('srf-nav.mapeditor.not_saved_2', reply.message), reply.ok ? 'ok' : 'bad');
+      panel.showStatus(reply.ok ? `${name}: ${reply.message}` : t('srf-nav.mapeditor.not_saved_2', reply.message), reply.ok ? 'ok' : 'bad');
       if (reply.ok) { dirty = false; startChanged = false; if (!overwrite) { current.name = name; } }
     } catch (error) {
-      setLevel(status, t('srf-nav.mapeditor.not_saved_2', error.message), 'bad');
+      panel.showStatus(t('srf-nav.mapeditor.not_saved_2', (error as Error).message), 'bad');
     }
-  }
+  };
 
-  button(buttons, t('srf-nav.mapeditor.open'), open);
-  button(buttons, t('srf-nav.mapeditor.undo'), () => {
+  panel.undo = () => {
     if (!current || !undo.length) return;
-    current.data = undo.pop(); redraw();
-  });
+    current.data = undo.pop()!; redraw();
+  };
   // 줌: 휠은 커서 자리를 고정한 채 확대·축소, 가운데·오른쪽 버튼 드래그나 스크롤바로 이동. 큰 지도는 32 배까지 (칸 하나가 32 화소)
-  const zoomAt = (factor, cx = wrap.clientWidth / 2, cy = wrap.clientHeight / 2) => {
+  const zoomAt = (factor: number, cx = wrap.clientWidth / 2, cy = wrap.clientHeight / 2) => {
     if (!current) return;
     const next = Math.min(32, Math.max(0.5, zoom * factor));
     const ratio = next / zoom;
@@ -176,49 +160,35 @@ export function init(host) {
     zoom = next; fit(); redraw();
     wrap.scrollLeft = wx * ratio - cx; wrap.scrollTop = wy * ratio - cy;
   };
-  button(buttons, t('srf-nav.mapeditor.zoom_in'), () => zoomAt(1.5));
-  button(buttons, t('srf-nav.mapeditor.zoom_out'), () => zoomAt(1 / 1.5));
-  button(buttons, t('srf-nav.mapeditor.fit'), () => { if (!current) return; zoom = Math.max(0.5, Math.min(wrap.clientWidth / current.width, wrap.clientHeight / current.height)); fit(); });
-  button(buttons, t('srf-nav.mapeditor.save_overwrite'), () => {
-    if (current && window.confirm(tr('srf-nav.mapeditor.overwrite_the_original_stays_in_2', current.name))) save(current.name, true);
-  }, 'primary');
-  button(buttons, t('srf-nav.mapeditor.delete_the_map'), async () => {
-    const name = select.value;
-    if (!name || !window.confirm(tr('srf-nav.mapeditor.delete_the_whole_folder_of_2', name))) return;
+  panel.zoom = zoomAt;
+  panel.fit = () => { if (!current) return; zoom = Math.max(0.5, Math.min(wrap.clientWidth / current.width, wrap.clientHeight / current.height)); fit(); };
+  panel.erase = async (name) => {
     try {
       const reply = await host.rpc('map/delete', { name });
-      setLevel(status, reply.result ? t('srf-nav.mapeditor.deleted_2', name) : t('srf-nav.mapeditor.not_deleted_2', reply.message || ''), reply.result ? 'ok' : 'bad');
-      if (reply.result && current?.name === name) { current = null; start = null; dirty = false; context.clearRect(0, 0, canvas.width, canvas.height); yamlBox.value = ''; }
+      panel.showStatus(reply.result ? t('srf-nav.mapeditor.deleted_2', name) : t('srf-nav.mapeditor.not_deleted_2', reply.message || ''), reply.result ? 'ok' : 'bad');
+      if (reply.result && current?.name === name) { current = null; start = null; dirty = false; context.clearRect(0, 0, canvas.width, canvas.height); panel.yaml = ''; }
     } catch (error) {
-      setLevel(status, t('srf-nav.mapeditor.not_deleted_2', error.message || error), 'bad');
+      panel.showStatus(t('srf-nav.mapeditor.not_deleted_2', (error as Error).message || error), 'bad');
     }
-  }, 'danger');
-  button(buttons, t('srf-nav.mapeditor.save_as'), () => {
-    const asked = current && window.prompt(tr('srf-nav.mapeditor.name_of_the_new_map'), `${current.name}_edit`);
-    const name = asked && asked.trim();
-    if (!name) return;
-    // 저장은 늘 한 번 더 묻는다. 이미 있는 이름이면 새로 만드는 것이 아니라 그 지도를 덮어쓰는 것이니 그렇게 알린다 (원본은 .bak 에 남는다)
-    const exists = [...select.options].some((option) => option.value === name);
-    const question = exists ? tr('srf-nav.mapeditor.the_map_is_already_there_2', name) : tr('srf-nav.mapeditor.save_it_as_a_new_2', name);
-    if (window.confirm(question)) save(name, false);
-  });
+  };
+  body.append(panel);
 
   // 드래그로 칠하기. 한 획이 undo 한 단계다.
-  let painting = false, last = null;
-  const placeStart = (event, first) => {
+  let painting = false, last: [x: number, y: number] | null = null;
+  const placeStart = (event: PointerEvent, first: boolean) => {
     const rect = canvas.getBoundingClientRect();
-    const px = Math.floor((event.clientX - rect.left) / rect.width * current.width);
-    const py = Math.floor((event.clientY - rect.top) / rect.height * current.height);
+    const px = Math.floor((event.clientX - rect.left) / rect.width * current!.width);
+    const py = Math.floor((event.clientY - rect.top) / rect.height * current!.height);
     const w = toWorld(px, py);
     if (first) start = { x: w.x, y: w.y, yaw: start?.yaw ?? 0 };
-    else start.yaw = Math.atan2(w.y - start.y, w.x - start.x);
+    else start!.yaw = Math.atan2(w.y - start!.y, w.x - start!.x);
     startChanged = dirty = true; redraw();
   };
-  const paint = (event) => {
+  const paint = (event: PointerEvent) => {
     const rect = canvas.getBoundingClientRect();
-    const x = Math.floor((event.clientX - rect.left) / rect.width * current.width);
-    const y = Math.floor((event.clientY - rect.top) / rect.height * current.height);
-    const radius = Number(size.value) - 1, value = PAINT[tool.value];
+    const x = Math.floor((event.clientX - rect.left) / rect.width * current!.width);
+    const y = Math.floor((event.clientY - rect.top) / rect.height * current!.height);
+    const radius = panel.brush - 1, value = PAINT[panel.tool];
     // 이전 점과 이어 칠한다 (빠르게 끌어도 끊기지 않게)
     const [x0, y0] = last || [x, y];
     const steps = Math.max(Math.abs(x - x0), Math.abs(y - y0), 1);
@@ -227,8 +197,8 @@ export function init(host) {
       for (let dy = -radius; dy <= radius; dy += 1) {
         for (let dx = -radius; dx <= radius; dx += 1) {
           const px = cx + dx, py = cy + dy;
-          if (dx * dx + dy * dy <= radius * radius + radius && px >= 0 && py >= 0 && px < current.width && py < current.height) {
-            current.data[py * current.width + px] = value;
+          if (dx * dx + dy * dy <= radius * radius + radius && px >= 0 && py >= 0 && px < current!.width && py < current!.height) {
+            current!.data[py * current!.width + px] = value;
           }
         }
       }
@@ -240,7 +210,7 @@ export function init(host) {
     const rect = wrap.getBoundingClientRect();
     zoomAt(event.deltaY < 0 ? 1.25 : 0.8, event.clientX - rect.left, event.clientY - rect.top);
   }, { passive: false });
-  let pan = null;
+  let pan: { x: number; y: number } | null = null;
   wrap.addEventListener('contextmenu', (event) => event.preventDefault());
   wrap.addEventListener('pointermove', (event) => {
     if (!pan) return;
@@ -255,23 +225,16 @@ export function init(host) {
       return;
     }
     painting = true; last = null; canvas.setPointerCapture(event.pointerId);
-    if (tool.value === 'start') { placeStart(event, true); return; }
+    if (panel.tool === 'start') { placeStart(event, true); return; }
     undo.push(current.data.slice()); if (undo.length > UNDO_LIMIT) undo.shift();
     paint(event);
   });
-  canvas.addEventListener('pointermove', (event) => { if (painting) { if (tool.value === 'start') placeStart(event, false); else paint(event); } });
+  canvas.addEventListener('pointermove', (event) => { if (painting) { if (panel.tool === 'start') placeStart(event, false); else paint(event); } });
   canvas.addEventListener('pointerup', () => { painting = false; });
 
   host.onTopic('map_list', (message) => {
-    const keep = select.value;
-    select.replaceChildren();
-    let maps = [];  // map_list = [{name, origin, id}, ...]
+    let maps: { name: string }[] = [];  // map_list = [{name, origin, id}, ...]
     try { maps = JSON.parse(String(message.data || '[]')); } catch { /* 깨진 JSON */ }
-    for (const { name } of Array.isArray(maps) ? maps : []) {
-      const option = element('option', '', name);
-      option.value = name;
-      select.append(option);
-    }
-    if (keep) select.value = keep;
+    panel.showMaps(Array.isArray(maps) ? maps.map(({ name }) => name) : []);
   });
 }
