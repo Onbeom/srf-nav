@@ -93,6 +93,7 @@ export default (w: Window) => {
 
     showMaps(names: string[]) {
       this.maps = names;
+      this.chosen = this.chosen ? names.find((name) => name === this.chosen) ?? '' : names[0] ?? '';  // the first one when none was chosen, also before there is a body
       this.drawMaps();
     }
 
@@ -115,8 +116,7 @@ export default (w: Window) => {
     private drawMaps() {
       if (!this.list) return;
       this.list.replaceChildren(...this.maps.map((name) => new Option(name, name)));
-      if (this.chosen) this.list.value = this.chosen;
-      this.chosen = this.list.value;  // the first one when none was chosen
+      this.list.value = this.chosen;
     }
 
     @eventChangeDelegateLight('.maps')
