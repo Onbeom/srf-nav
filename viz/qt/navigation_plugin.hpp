@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QElapsedTimer>
 #include <QObject>
 
 #include <functional>
@@ -58,6 +59,7 @@ class NavigationPlugin final : public QObject, public srf_viz::qt::VizPlugin {
   void set_plugin(const std::string& node, const std::string& plugin);
   void load_plugins();  // planner_server · controller_server 의 고르는 칸을 서버의 목록으로
   void follow_app();
+  void drop_goals();
   void tick();  // 300 ms: 안내 글 · goal_status · 웨이포인트 줄 (SLAM 모드) · 못 읽은 파라미터 다시
   void update_hint();
   [[nodiscard]] std::string slam_status_text() const;
@@ -97,6 +99,7 @@ class NavigationPlugin final : public QObject, public srf_viz::qt::VizPlugin {
   std::vector<std::tuple<double, double, double>> multi_goals_;
   std::string active_tool_;
   bool single_preview_ = false;
+  QElapsedTimer draft_sent_;  // 놓아 둔 목표가 받아들여진 때
   bool active_ = false;
   bool costmap_loaded_ = false, plugins_loaded_ = false;
   bool costmap_asking_ = false, plugins_asking_ = false;  // 답을 기다린다 (다른 스레드에서: 답 없는 로봇이 창을 멎게 하지 않는다)

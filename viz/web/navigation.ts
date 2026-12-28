@@ -36,10 +36,17 @@ const nav = {
   mode: '' as Mode,
   lastGoal: null as Goal | null,
   waypoints: [] as (Point & { yaw: number })[],
+  sentAt: -Infinity,  // 놓아 둔 목표를 보낸 때 (ms)
   onSent: () => {},  // 목표 · 위치를 보냈다 (패널이 모드를 끈다)
 };
 let goalDrag: Goal & { z: number; kind: 'z' | 'yaw' | 'xy' } | null = null;  // 3D 탭에서 끌고 있는 목표
 let waypointDraft: Point & { cx: number; cy: number } | null = null;  // 누른 지점 + 끌고 있는 지점
+// 고르던 것을 모두 지운다 (모드 · 경유점 · 놓아 둔 목표 · 누르던 자리): 정지한 뒤나 다른 로봇에게 남은 것이 나가지 않게
+const dropGoals = () => {
+  nav.mode = '';
+  nav.waypoints = [];
+  nav.lastGoal = goalDrag = waypointDraft = null;
+};
 // ---- srf-viz 코어 app.js 에서 옮긴 그리기 함수가 그대로 돌게, 코어의 전역 이름을 host 로 잇는다 ----
 let host: NavigationHost;
 let context: CanvasRenderingContext2D, context3d: CanvasRenderingContext2D, view: SrfViz.View2d['view'], worldToScreen: SrfViz.View2d['worldToScreen'], project3d: SrfViz.View3d['project3d'];
@@ -442,6 +449,7 @@ const sendDraft = (preview = nav.lastGoal?.preview) => {
   if (!goal?.draft) return;
   sendGoal(goal.x, goal.y, goal.yaw || 0, preview, goal.z);
   if (preview) nav.lastGoal = { ...goal, preview, draft: true };
+  else nav.sentAt = performance.now();
   if (nav.mode) nav.onSent();
 };
 const sendWaypoints = (preview: boolean) => {
@@ -535,7 +543,11 @@ function addNavigationDisplays(viewerHost: NavigationHost) {
   window.addEventListener('keydown', (event) => {  // 웨이포인트 모드: Backspace = 마지막 취소
     if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement ||
         event.target instanceof HTMLTextAreaElement) return;
-    if (event.key === 'Enter' && nav.lastGoal?.draft) { event.preventDefault(); sendDraft(); return; }
+    if (event.key === 'Enter' && nav.lastGoal?.draft && !(event.target instanceof HTMLButtonElement)) {  // 단추의 Enter 는 그 단추를 누른다 ([취소 / 정지] 가 목표를 보내지 않게)
+      event.preventDefault();
+      sendDraft();
+      return;
+    }
     if (event.key === 'Backspace' && nav.mode === 'waypoint' && nav.waypoints.length > 0) {
       event.preventDefault();
       nav.waypoints.pop();
@@ -626,13 +638,16 @@ export function navigation(host: NavigationHost) {
   panel.choices = [pluginChoice(host, body, t('srf-nav.navigation.planner'), 'planner_server'), pluginChoice(host, body, t('srf-nav.navigation.controller'), 'controller_server')];
   panel.pose = initialPoseButton(host, new DocumentFragment(), (on) => { if (on) nav.mode = ''; update(); });
   panel.stop = async () => {
-    nav.waypoints = [];
-    nav.lastGoal = null;  // 목표 표식 (놓아 둔 것 포함) 도 지운다
+    dropGoals();
+    update();
     const { ok, canceled } = await cancelAll();
     panel.showStatus(!ok ? t('srf-nav.navigation.some_robots_did_not_get') : canceled ? t('srf-nav.navigation.cancel_requested') : t('srf-nav.navigation.there_is_no_goal_to'), ok ? 'warn' : 'bad');
   };
   // 3D 탭에 놓아 둔 목표 (draft) 가 있으면 같은 버튼이 그것을 보낸다 (Enter 는 놓을 때 고른 쪽)
-  panel.single = (preview) => (nav.lastGoal?.draft ? sendDraft(preview) : toggle(preview ? 'preview' : 'move'));
+  panel.single = (preview) => {
+    if (nav.lastGoal?.draft) sendDraft(preview);
+    else if (performance.now() - nav.sentAt > 600) toggle(preview ? 'preview' : 'move');  // 두 번 누르기: 보낸 바로 뒤의 것은 모드를 다시 켜지 않는다
+  };
   panel.addWaypoints = () => toggle('waypoint');
   panel.sendWaypoints = async (preview) => {
     const count = nav.waypoints.length;
@@ -688,7 +703,7 @@ export function navigation(host: NavigationHost) {
     const text = message.data || '-';
     panel.showStatus(text, /fail|error|abort|cancel/i.test(text) ? 'bad' : /succeed|reached|done|preview/i.test(text) ? 'ok' : 'warn');
   });
-  window.addEventListener('app-reference', () => { slamMode = 'idle'; panel.showStatus('-'); update(); });  // 앞 로봇의 상태를 지운다
+  window.addEventListener('app-reference', () => { dropGoals(); slamMode = 'idle'; panel.showStatus('-'); update(); });  // 앞 로봇의 상태를 지운다
 
   (async () => {
     try {

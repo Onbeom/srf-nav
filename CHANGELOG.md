@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Web, Qt: what was chosen (the mode, waypoints, a goal placed in the 3D view) is dropped by "Cancel / stop" and when another App becomes the reference ★. Before, the next press on the map or "Go" sent it, to the other robot too. A double click on "Go" sends the placed goal and does not turn the mode on again. Web: Enter on a focused button presses that button; on "Cancel / stop" it sent the placed goal.
 - Qt: goals, "Cancel / stop", the costmap settings and the map editor do not hold up the window either. "Cancel / stop" stops the wheels first, then asks every target at once; a goal that is taken after it is canceled. The map editor is locked while it opens, saves or deletes a map.
 - Qt: the lists of planners and controllers and the settings of the costmaps are read and set without holding up the window (was: 5 seconds at a time while the ★ App did not answer, and E-STOP waited with it).
 - Cancel clears the drawn path: a canceled `navigate_to_pose` publishes an empty `plan`, and the viewers' cancel button also clears a previewed path.

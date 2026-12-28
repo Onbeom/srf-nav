@@ -142,14 +142,9 @@ void NavigationPlugin::initialize(VizHost& host) {
     set_tool(active_tool_ == "initialpose" ? "" : "initialpose");
   });
   connect(cancel, &QPushButton::clicked, this, [this] {
-    multi_goals_.clear();
-    sync_waypoints();
-    update_multi_label();
     host_->model().publish_cmd_vel(0.0, 0.0);  // 정지는 대상 모두에게. 답을 기다릴 것이 없으니 먼저
     cancel_navigation(true);
-    host_->scene().set_goal(std::nullopt);  // 목표 표식 (놓아 둔 것 포함) 도 지운다
-    host_->map_view().set_goal(std::nullopt);
-    update_buttons();
+    drop_goals();
   });
 
   // ---- 단일 목표 ----
@@ -160,10 +155,11 @@ void NavigationPlugin::initialize(VizHost& host) {
   grid->addWidget(move_button_, 3, 2, 1, 2);
   // 3D 탭에 놓아 둔 목표 (draft: 누르고 끌기 = 놓기 + 방향, 표식 끌기 = 옮기기 · Shift 높이 · Ctrl 방향) 가 있으면 같은 버튼이 그것을 보낸다
   const auto single = [this](bool preview) {
+    follow_app();
     single_preview_ = preview;
     if (const auto& goal = host_->scene().goal(); goal && goal->draft) {
       send_draft();
-    } else {
+    } else if (!draft_sent_.isValid() || draft_sent_.hasExpired(600)) {  // 두 번 누르기: 보낸 바로 뒤의 것은 모드를 다시 켜지 않는다
       set_tool(active_tool_ == "goal" ? "" : "goal");
     }
   };
@@ -300,9 +296,21 @@ void NavigationPlugin::tick() {
 // ★ 이 바뀌면 그 App 의 목록으로. 앞 App 의 늦은 답은 버린다
 void NavigationPlugin::follow_app() {
   if (const auto app = host_->model().focus_robot(); app != asked_app_) {
+    if (!asked_app_.empty()) drop_goals();
     asked_app_ = app, plugins_loaded_ = plugins_asking_ = costmap_asking_ = false, ++plugins_turn_;
     for (const auto& box : plugin_boxes_) box.box->setEnabled(false);  // 읽을 때까지: 앞 App 의 것을 이 App 에게 고르지 않게
   }
+}
+
+// 고르던 것을 모두 지운다 (모드 · 경유점 · 놓아 둔 목표와 표식): 정지한 뒤나 다른 로봇에게 남은 것이 나가지 않게
+void NavigationPlugin::drop_goals() {
+  multi_goals_.clear();
+  sync_waypoints();
+  update_multi_label();
+  host_->scene().set_goal(std::nullopt);
+  host_->map_view().set_goal(std::nullopt);
+  if (active_tool_.empty()) update_buttons();  // 다른 플러그인의 도구는 그대로
+  else set_tool("");
 }
 
 void NavigationPlugin::update_hint() {
@@ -535,6 +543,8 @@ std::string NavigationPlugin::slam_status_text() const {
 }
 
 void NavigationPlugin::handle_tool_pose(double x, double y, double yaw, bool from_map) {
+  if (active_tool_.empty()) return;  // 다른 플러그인의 도구
+  follow_app();
   if (!from_map && host_->model().fixed_frame() != "map") {
     try {
       const srf_engine::msgs::TransformStamped transform =
@@ -602,11 +612,14 @@ void NavigationPlugin::publish_initial_pose(double x, double y, double yaw) {
 }
 
 void NavigationPlugin::send_draft() {
+  follow_app();
   const auto goal = host_->scene().goal();
   if (!goal || !goal->draft) return;
   send_goal(goal->x, goal->y, goal->yaw, single_preview_, goal->z, [this, goal, preview = single_preview_] {
     if (preview) {
       host_->scene().set_goal(goal);  // 미리보기: 경로만 보고 목표는 놓인 채 남는다 (이어서 [이동] 으로 보낸다)
+    } else {
+      draft_sent_.start();
     }
     set_tool("");
   });
@@ -664,6 +677,7 @@ void NavigationPlugin::send_goal(double x, double y, double yaw, bool preview, d
 }
 
 void NavigationPlugin::publish_multi(bool preview) {
+  follow_app();
   if (multi_goals_.empty()) {
     srf_viz::qt::say(status_, "srf-nav.navigation.no_waypoints_click_the_map");
     return;

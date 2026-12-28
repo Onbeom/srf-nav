@@ -6,6 +6,7 @@
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QSettings>
 #include <QTimer>
 
 #include <algorithm>
@@ -29,6 +30,7 @@
 #include "srf_engine/util/json.hpp"
 #include "srf_map/map_srv.hpp"
 #include "srf_nav_qt_plugins.hpp"
+#include "srf_viz/qt/map_view.hpp"
 #include "srf_viz/qt/scene_view.hpp"
 #include "srf_viz/qt/viz_model.hpp"
 #include "srf_viz/qt/viz_window.hpp"
@@ -88,11 +90,11 @@ struct Fixture {
   srf_engine::Context viz;
   std::unique_ptr<srf_viz::qt::VizWindow> window;
   double worst = 0.0;  // 창 스레드가 한 번에 가장 오래 기다린 시간 (ms). 답을 기다리면 5000 이다. ★ 를 바꾸면 설정 파일을 한 번 써서, 바쁜 디스크에서는 100 쯤 나온다
-  explicit Fixture(const std::string& plugin = "navigation") : viz([this] {
+  explicit Fixture(const std::string& plugin = "navigation", bool fresh = true) : viz([this] {
     auto o = options("viz");
     for (auto* robot : {&live, &hung}) o.network.add_server("127.0.0.1", robot->context.peer_network()->port());
     return o;
-  }()), window(std::make_unique<srf_viz::qt::VizWindow>(viz)) {
+  }()), window((fresh ? QSettings("srf", "viz").clear() : void(), std::make_unique<srf_viz::qt::VizWindow>(viz))) {  // fresh: 앞 시험이 고른 ★ 을 되살리지 않는다
     hung.silent = true;
     srf_viz::qt::VizPluginRegistry registry;
     srf_nav::viz::register_qt_plugins(registry, {plugin});
@@ -190,6 +192,53 @@ TEST(qt_navigation_buttons_do_not_hold_up_the_window) {
   f.hung.silent = false;
   CHECK(f.until([&] { return f.hung.goals == 1 && f.hung.canceled == 1; }));
   CHECK(!f.until([&] { return f.says("Going to"); }, 500));
+}
+
+// 정지했거나 다른 로봇을 고르면 앞에 고르던 것 (모드 · 경유점 · 놓아 둔 목표) 이 남지 않는다: 남으면 그 다음 누르기가 로봇을 움직인다
+TEST(qt_navigation_stop_and_another_robot_drop_what_was_chosen) {
+  Fixture f;
+  f.hung.silent = false;
+  auto& scene = f.window->scene();
+  const auto put = [&] { scene.set_goal(srf_viz::qt::SceneView::GoalMarker{1.0, 2.0, 0.0, 0.0, true}); };
+  const auto press = [&] { emit f.window->map_view().tool_pose(1.0, 2.0, 0.0); };
+  const auto quiet = [&] { CHECK(!f.until([] { return false; }, 700)); };
+  f.look_at("live");
+  CHECK(f.until([&] { return f.shows("of live"); }));
+
+  f.click("Go");
+  f.click("Cancel / stop");
+  press();
+  quiet();
+  CHECK(f.live.goals == 0);
+
+  put();
+  f.click("Go");
+  CHECK(f.until([&] { return f.live.goals == 1 && !scene.goal()->draft; }));
+  f.click("Go");  // 두 번 누르기의 두 번째
+  press();
+  quiet();
+  CHECK(f.live.goals == 1);
+
+  f.click("Go");
+  f.look_at("hung");
+  press();  // 300 ms 마다 보는 것보다 먼저
+  f.look_at("live");
+  CHECK(!f.until([] { return false; }, 400));
+  put();
+  f.look_at("hung");
+  f.click("Go");
+  quiet();
+  CHECK(f.hung.goals == 0 && f.live.goals == 1);
+}
+
+TEST(qt_navigation_the_chosen_robot_stays_when_the_remembered_one_connects) {
+  {
+    QSettings saved("srf", "viz");
+    saved.setValue("target_reference", "hung"), saved.setValue("targets", "hung");
+  }
+  Fixture f("navigation", false);
+  f.look_at("live");
+  CHECK(!f.until([&] { return !f.window->model().focus_robot().starts_with("live"); }, 2500));
 }
 
 // 지도 편집기: 조각으로 열고 그대로 저장한다. 답을 기다리는 동안은 탭을 잠그고, 저장하는 중에 창을 닫아도 끝까지 보낸다 (반쯤 쓴 지도를 남기지 않는다)

@@ -43,6 +43,11 @@ if(TARGET srf_viz::web AND TARGET srf_nav_viz_core AND TARGET srf_nav::srf_nav A
   target_compile_definitions(srf_nav_viz_web PRIVATE SRF_NAV_VIZ_WEB_WWW="${CMAKE_CURRENT_SOURCE_DIR}/../artifacts/viz/web")
   target_compile_options(srf_nav_viz_web PRIVATE -Wall -Wextra -Wpedantic)
   srf_viz_web_library(srf_nav_viz_web)
+  find_program(NODE_EXECUTABLE node)
+  if(SRF_NAV_BUILD_TESTS AND NODE_EXECUTABLE)
+    get_target_property(_srf_nav_viz_web_dir srf_viz_web_core SOURCE_DIR)
+    add_test(NAME srf_nav_viz_web COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_web.mjs ${_srf_nav_viz_web_dir} ${_srf_nav_viz_map_dir})
+  endif()
 endif()
 
 if(TARGET srf_viz::tui AND TARGET srf_nav_viz_core AND NOT TARGET srf_nav_viz_tui)
