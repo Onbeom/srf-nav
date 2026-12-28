@@ -20,9 +20,11 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <map>
 #include <sstream>
+#include <stdexcept>
 
 #include "core/nav_text.hpp"
 #include "srf_engine/action.hpp"
@@ -44,8 +46,7 @@ namespace srf_nav::viz {
 
 using namespace srf_viz::qt;  // the viewer API (VizHost, VizModel, MapView2D, SceneView, key bindings)
 
-// The nav2 action clients (formerly in VizModel). Each call returns false and fills error when the goal is not
-// accepted.
+// The nav2 action clients (formerly in VizModel). 부르는 함수는 답을 기다린다: 작업 스레드에서 부른다 (run_in_background 가 shared_ptr 로 쥔다)
 struct NavigationPlugin::Actions {
   using NavClient = srf_engine::ActionClient<NavigateToPoseGoal, NavigateToPoseFeedback, NavigateToPoseResult>;
   using ThroughClient = srf_engine::ActionClient<NavigateThroughPosesGoal, NavigateThroughPosesFeedback, NavigateThroughPosesResult>;
@@ -59,91 +60,37 @@ struct NavigationPlugin::Actions {
         path_client(context, COMPUTE_PATH_TO_POSE_ACTION),
         path_through_client(context, COMPUTE_PATH_THROUGH_POSES_ACTION) {}
 
-  bool navigate_to_pose(const srf_engine::msgs::PoseStamped& goal, std::string& error) {
-    try {
-      if (!nav_client.send_goal(NavigateToPoseGoal{goal, ""})->accepted()) {  // 가던 목표 (경유점 포함) 는 bt_navigator 가 새것으로 바꾼다
-        error = srf_viz::tr("srf-nav.navigation.navigate_to_pose_rejected_the");
-        return false;
-      }
-      error.clear();
-      return true;
-    } catch (const std::exception& exception) {
-      error = srf_engine::i18n::local_message(exception);
-      return false;
-    }
+  // 안 받으면 rejected 를 던진다. sent = 누른 때의 stops: 그 뒤에 취소를 눌렀으면 보내지 않고, 이미 받아들여졌으면 그 목표를 취소한다
+  template <class Client, class Goal>
+  void send(Client& client, const Goal& goal, int sent, const char* rejected) {
+    if (stops != sent) return;
+    const auto handle = client.send_goal(goal);
+    if (!handle->accepted()) throw std::runtime_error(srf_viz::tr(rejected));
+    if (stops != sent) handle->cancel();
   }
 
-  bool compute_path_to_pose(const srf_engine::msgs::PoseStamped& goal, std::string& error) {
-    try {
-      const auto handle = path_client.send_goal(ComputePathToPoseGoal{goal, {}, "", false});
-      if (!handle->accepted()) {
-        error = srf_viz::tr("srf-nav.navigation.compute_path_to_pose_rejected");
-        return false;
-      }
-      error.clear();
-      return true;
-    } catch (const std::exception& exception) {
-      error = srf_engine::i18n::local_message(exception);
-      return false;
-    }
+  void go(const srf_engine::msgs::PoseStamped& goal, bool preview, int sent) {
+    if (preview) send(path_client, ComputePathToPoseGoal{goal, {}, "", false}, sent, "srf-nav.navigation.compute_path_to_pose_rejected");
+    else send(nav_client, NavigateToPoseGoal{goal, ""}, sent, "srf-nav.navigation.navigate_to_pose_rejected_the");  // 가던 목표 (경유점 포함) 는 bt_navigator 가 새것으로 바꾼다
   }
 
-  bool navigate_through_poses(const std::vector<srf_engine::msgs::PoseStamped>& goals, std::string& error) {
-    if (goals.empty()) {
-      error = srf_viz::tr("srf-nav.common.no_waypoints");
-      return false;
-    }
-    try {
-      if (!through_client.send_goal(NavigateThroughPosesGoal{goals, ""})->accepted()) {
-        error = srf_viz::tr("srf-nav.navigation.navigate_through_poses_rejected_the");
-        return false;
-      }
-      error.clear();
-      return true;
-    } catch (const std::exception& exception) {
-      error = srf_engine::i18n::local_message(exception);
-      return false;
-    }
+  void go(const std::vector<srf_engine::msgs::PoseStamped>& goals, bool preview, int sent) {
+    if (preview) send(path_through_client, ComputePathThroughPosesGoal{goals, {}, "", false}, sent, "srf-nav.navigation.compute_path_through_poses_rejected");
+    else send(through_client, NavigateThroughPosesGoal{goals, ""}, sent, "srf-nav.navigation.navigate_through_poses_rejected_the");
   }
 
-  bool compute_path_through_poses(const std::vector<srf_engine::msgs::PoseStamped>& goals, std::string& error) {
-    if (goals.empty()) {
-      error = srf_viz::tr("srf-nav.common.no_waypoints");
-      return false;
-    }
+  // 그 로봇의 이동 목표를 모두 (누가 보냈든). 취소한 것이 있으면 true
+  bool cancel(const srf_engine::net::AppFilter& to) {
+    const bool single = nav_client.cancel_all_goals(to);
+    const bool canceled = through_client.cancel_all_goals(to) || single;
     try {
-      const auto handle = path_through_client.send_goal(ComputePathThroughPosesGoal{goals, {}, "", false});
-      if (!handle->accepted()) {
-        error = srf_viz::tr("srf-nav.navigation.compute_path_through_poses_rejected");
-        return false;
-      }
-      error.clear();
-      return true;
-    } catch (const std::exception& exception) {
-      error = srf_engine::i18n::local_message(exception);
-      return false;
-    }
-  }
-
-  // 대상마다 그 로봇의 이동 목표를 모두 (누가 보냈든). 취소한 것이 있으면 true, 못 보낸 로봇은 error 에
-  bool cancel_navigation(const std::vector<srf_engine::net::AppFilter>& targets, std::string& error) {
-    bool canceled = false;
-    error.clear();
-    for (const auto& to : targets) {  // 한 로봇이 안 닿아도 나머지는 세운다
-      try {
-        const bool single = nav_client.cancel_all_goals(to);
-        canceled = through_client.cancel_all_goals(to) || single || canceled;
-        try {
-          path_through_client.send_goal(ComputePathThroughPosesGoal{}, {}, to);  // 목표 0 개 = 미리보기 경로도 지운다
-        } catch (const std::exception&) {  // planner_server 가 없는 App: 지울 경로도 없다
-        }
-      } catch (const std::exception& exception) {
-        error += (error.empty() ? "" : " · ") + srf_engine::net::to_string(to) + " " + srf_engine::i18n::local_message(exception);
-      }
+      path_through_client.send_goal(ComputePathThroughPosesGoal{}, {}, to);  // 목표 0 개 = 미리보기 경로도 지운다
+    } catch (const std::exception&) {  // planner_server 가 없는 App: 지울 경로도 없다
     }
     return canceled;
   }
 
+  std::atomic<int> stops{0};  // 취소를 누른 횟수
   NavClient nav_client;
   ThroughClient through_client;
   PathClient path_client;
@@ -160,7 +107,7 @@ void NavigationPlugin::initialize(VizHost& host) {
   }
   host_ = &host;
   register_codecs();  // goals go to a robot over the peer network
-  actions_ = std::make_unique<Actions>(host.model().node().context());
+  actions_ = std::make_shared<Actions>(host.model().node().context());
   dock_ = new QDockWidget(srf_viz::i18n::english("srf-nav.common.navigation"), &host.window());
   dock_->setObjectName("navigationDock");
   dock_->setProperty("srfRoute", "targets");  // 패널 머리 줄: 취소 / 정지는 대상 모두
@@ -198,12 +145,10 @@ void NavigationPlugin::initialize(VizHost& host) {
     multi_goals_.clear();
     sync_waypoints();
     update_multi_label();
-    std::string error;
-    const bool canceled = actions_->cancel_navigation(host_->model().target_filters(), error);
-    host_->model().publish_cmd_vel(0.0, 0.0);  // 정지는 대상 모두에게
+    host_->model().publish_cmd_vel(0.0, 0.0);  // 정지는 대상 모두에게. 답을 기다릴 것이 없으니 먼저
+    cancel_navigation(true);
     host_->scene().set_goal(std::nullopt);  // 목표 표식 (놓아 둔 것 포함) 도 지운다
     host_->map_view().set_goal(std::nullopt);
-    status_->setText(!error.empty() ? QString::fromStdString(error) : canceled ? QObject::tr("srf-nav.navigation.cancel_requested") : QObject::tr("srf-nav.navigation.there_is_no_goal_to"));
     update_buttons();
   });
 
@@ -243,9 +188,8 @@ void NavigationPlugin::initialize(VizHost& host) {
     multi_goals_.clear();
     sync_waypoints();
     update_multi_label();
-    std::string error;
-    actions_->cancel_navigation(host_->model().target_filters(), error);
-    status_->setText(error.empty() ? QObject::tr("srf-nav.navigation.waypoints_cleared") : QString::fromStdString(error));
+    srf_viz::qt::say(status_, "srf-nav.navigation.waypoints_cleared");
+    cancel_navigation(false);
     update_buttons();
   });
 
@@ -356,7 +300,7 @@ void NavigationPlugin::tick() {
 // ★ 이 바뀌면 그 App 의 목록으로. 앞 App 의 늦은 답은 버린다
 void NavigationPlugin::follow_app() {
   if (const auto app = host_->model().focus_robot(); app != asked_app_) {
-    asked_app_ = app, plugins_loaded_ = plugins_asking_ = costmap_asking_ = false;
+    asked_app_ = app, plugins_loaded_ = plugins_asking_ = costmap_asking_ = false, ++plugins_turn_;
     for (const auto& box : plugin_boxes_) box.box->setEnabled(false);  // 읽을 때까지: 앞 App 의 것을 이 App 에게 고르지 않게
   }
 }
@@ -400,10 +344,10 @@ void NavigationPlugin::load_plugins() {
       }
     }
     return answers;
-  }, [this, app = asked_app_](std::optional<Answers> answers, const std::string&) {
+  }, [this, turn = ++plugins_turn_](std::optional<Answers> answers, const std::string&) {
     if (!active_) return;
     follow_app();
-    if (app != asked_app_) return;
+    if (turn != plugins_turn_) return;
     plugins_asking_ = false;
     for (std::size_t i = 0; answers && i < answers->size(); ++i) {
       const auto& [choice, error] = (*answers)[i];
@@ -431,10 +375,10 @@ void NavigationPlugin::set_plugin(const std::string& node, const std::string& pl
     const auto answer = srf_engine::Json::parse(caller.call_service<srf_engine::msgs::String, srf_engine::msgs::String>(node + "/set_plugin", {plugin}).data);
     if (!answer) return std::string("?");
     return (*answer)["ok"].as_bool() ? std::string() : (*answer)["error"].as_string();
-  }, [this, app = asked_app_](std::optional<std::string> refused, const std::string& failure) {
+  }, [this, turn = ++plugins_turn_](std::optional<std::string> refused, const std::string& failure) {  // 그 앞에 물은 목록은 버린다: 바꾸기 전의 것이다
     if (!active_) return;
     follow_app();
-    if (app != asked_app_) return;
+    if (turn != plugins_turn_) return;
     if (const std::string error = refused.value_or(failure); !error.empty()) status_->setText(QString::fromStdString(srf_viz::i18n::text("srf-nav.navigation.not_switched", error.c_str())));
     plugins_asking_ = plugins_loaded_ = false;  // 다시 읽는다
   });
@@ -659,34 +603,64 @@ void NavigationPlugin::publish_initial_pose(double x, double y, double yaw) {
 
 void NavigationPlugin::send_draft() {
   const auto goal = host_->scene().goal();
-  if (goal && goal->draft && send_goal(goal->x, goal->y, goal->yaw, single_preview_, goal->z)) {
-    if (single_preview_) {
+  if (!goal || !goal->draft) return;
+  send_goal(goal->x, goal->y, goal->yaw, single_preview_, goal->z, [this, goal, preview = single_preview_] {
+    if (preview) {
       host_->scene().set_goal(goal);  // 미리보기: 경로만 보고 목표는 놓인 채 남는다 (이어서 [이동] 으로 보낸다)
     }
     set_tool("");
+  });
+}
+
+// 작업 스레드에서 보내고, 받아들여졌으면 done 을, 아니면 까닭을 보인다. 그 사이 다른 로봇을 보거나 · 취소하거나 · 새 목표를 보냈으면 둘 다 하지 않는다
+template <class Goal>
+void NavigationPlugin::send(const Goal& goal, bool preview, std::function<void()> done) {
+  run_in_background(this, [actions = actions_, goal, preview, stops = actions_->stops.load()] { actions->go(goal, preview, stops); return true; },
+                    [this, done = std::move(done), turn = ++sent_, robot = host_->model().focus_robot()](std::optional<bool> ok, const std::string& error) {
+    if (!active_ || turn != sent_ || robot != host_->model().focus_robot()) return;
+    if (ok) done();
+    else status_->setText(QString::fromStdString(error));
+  });
+}
+
+void NavigationPlugin::cancel_navigation(bool tell) {
+  ++actions_->stops, ++sent_;
+  struct Answers {
+    std::size_t waiting = 0;
+    bool canceled = false;
+    QString error;
+  };
+  const auto filters = host_->model().target_filters();
+  const auto answers = std::make_shared<Answers>(Answers{filters.size(), false, {}});
+  for (const auto& to : filters) {  // 로봇마다 따로: 답 없는 로봇이 나머지를 세우는 것을 늦추지 않는다
+    run_in_background(this, [actions = actions_, to] { return actions->cancel(to); }, [this, tell, answers, to, turn = sent_](std::optional<bool> canceled, const std::string& error) {
+      --answers->waiting;
+      if (!canceled) answers->error += (answers->error.isEmpty() ? "" : " · ") + QString::fromStdString(srf_engine::net::to_string(to) + " " + error);
+      answers->canceled = answers->canceled || canceled.value_or(false);
+      if (!active_ || turn != sent_) return;
+      if (!answers->error.isEmpty()) status_->setText(answers->error);
+      else if (!tell) return;
+      else if (answers->canceled) srf_viz::qt::say(status_, "srf-nav.navigation.cancel_requested");
+      else if (answers->waiting == 0) srf_viz::qt::say(status_, "srf-nav.navigation.there_is_no_goal_to");
+    });
   }
 }
 
-bool NavigationPlugin::send_goal(double x, double y, double yaw, bool preview, double z) {
+void NavigationPlugin::send_goal(double x, double y, double yaw, bool preview, double z, std::function<void()> sent) {
   if (slam_status_text() != "localization") {
     srf_viz::qt::say(status_, "srf-nav.navigation.load_a_map_first_localization_2");
-    return false;
+    return;
   }
   srf_engine::msgs::PoseStamped message;
   message.header = srf_engine::msgs::Header{host_->model().node().now(), "map"};
   message.pose.position = {x, y, z};
   message.pose.orientation = srf_engine::math::from_yaw(yaw);
-  std::string error;
-  const bool ok = preview ? actions_->compute_path_to_pose(message, error)
-                          : actions_->navigate_to_pose(message, error);
-  if (!ok) {
-    status_->setText(QString::fromStdString(error));
-    return false;
-  }
-  host_->scene().set_goal(SceneView::GoalMarker{x, y, z, yaw, false});  // 도착 표식 (방향 포함) — 2D · 3D
-  host_->map_view().set_goal(std::tuple<double, double, double>{x, y, yaw});
-  status_->setText(reference_only(*host_, (preview ? QObject::tr("srf-nav.navigation.preview") : QObject::tr("srf-nav.navigation.going_to")).arg(x, 0, 'f', 2).arg(y, 0, 'f', 2)));
-  return true;
+  send(message, preview, [this, x, y, z, yaw, preview, sent = std::move(sent)] {
+    host_->scene().set_goal(SceneView::GoalMarker{x, y, z, yaw, false});  // 도착 표식 (방향 포함) — 2D · 3D
+    host_->map_view().set_goal(std::tuple<double, double, double>{x, y, yaw});
+    status_->setText(reference_only(*host_, (preview ? QObject::tr("srf-nav.navigation.preview") : QObject::tr("srf-nav.navigation.going_to")).arg(x, 0, 'f', 2).arg(y, 0, 'f', 2)));
+    if (sent) sent();
+  });
 }
 
 void NavigationPlugin::publish_multi(bool preview) {
@@ -711,51 +685,44 @@ void NavigationPlugin::publish_multi(bool preview) {
     pose.pose.orientation = srf_engine::math::from_yaw(yaw);
     goals.push_back(std::move(pose));
   }
-  std::string error;
-  const bool ok = preview ? actions_->compute_path_through_poses(goals, error)
-                          : actions_->navigate_through_poses(goals, error);
-  if (!ok) {
-    status_->setText(QString::fromStdString(error));
-    return;
-  }
-  status_->setText(reference_only(*host_, preview ? QObject::tr("srf-nav.navigation.preview_of_waypoints_the_robot").arg(multi_goals_.size())
-                                                  : QObject::tr("srf-nav.navigation.started_with_waypoints").arg(multi_goals_.size())));
+  send(goals, preview, [this, preview, count = goals.size()] {
+    status_->setText(reference_only(*host_, preview ? QObject::tr("srf-nav.navigation.preview_of_waypoints_the_robot").arg(count)
+                                                    : QObject::tr("srf-nav.navigation.started_with_waypoints").arg(count)));
+  });
 }
 
 void NavigationPlugin::apply_costmap_params() {
   if (host_ == nullptr || global_inflation_ == nullptr) {
     return;
   }
-  std::string error;
-  const bool global_ok = host_->model().set_parameters(
-      "global_costmap",
-      {{"inflation_radius", global_inflation_->value()},
-       {"cost_scaling_factor", global_scaling_->value()}},
-      error);
-  const bool local_ok = host_->model().set_parameters(
-      "local_costmap",
-      {{"inflation_radius", local_inflation_->value()},
-       {"cost_scaling_factor", local_scaling_->value()},
-       {"width", local_width_->value()},
-       {"height", local_height_->value()}},
-      error);
-  if (!global_ok || !local_ok) {
-    status_->setText(QObject::tr("srf-nav.navigation.costmap_not_changed").arg(QString::fromStdString(error)));
-    return;
-  }
-  {
-    std::lock_guard<std::mutex> lock(costmap_mutex_);
-    costmap_state_ =
-        "global.inflation_radius=" + std::to_string(global_inflation_->value()) +
-        ";global.cost_scaling_factor=" + std::to_string(global_scaling_->value()) +
-        ";local.inflation_radius=" + std::to_string(local_inflation_->value()) +
-        ";local.cost_scaling_factor=" + std::to_string(local_scaling_->value()) +
-        ";local.width=" + std::to_string(local_width_->value()) +
-        ";local.height=" + std::to_string(local_height_->value());
-    costmap_dirty_ = true;
-  }
-  refresh_costmap_state();
-  srf_viz::qt::say(status_, "srf-nav.navigation.costmap_changed");
+  using Values = std::map<std::string, srf_engine::ParamValue>;
+  const Values global{{"inflation_radius", global_inflation_->value()}, {"cost_scaling_factor", global_scaling_->value()}};
+  const Values local{{"inflation_radius", local_inflation_->value()}, {"cost_scaling_factor", local_scaling_->value()}, {"width", local_width_->value()}, {"height", local_height_->value()}};
+  std::string state;
+  for (const auto& [node, values] : {std::pair{"global", global}, std::pair{"local", local}})
+    for (const auto& [name, value] : values) state += (state.empty() ? "" : ";") + std::string(node) + "." + name + "=" + std::to_string(std::get<double>(value));
+  costmap_apply_->setEnabled(false);
+  run_in_background(this, [&model = host_->model(), global, local] {
+    std::string error;
+    const bool global_ok = model.set_parameters("global_costmap", global, error);
+    const bool local_ok = model.set_parameters("local_costmap", local, error);
+    if (!global_ok || !local_ok) throw std::runtime_error(error);
+    return true;
+  }, [this, state](std::optional<bool> ok, const std::string& error) {
+    if (!active_) return;
+    costmap_apply_->setEnabled(true);
+    if (!ok) {
+      status_->setText(QObject::tr("srf-nav.navigation.costmap_not_changed").arg(QString::fromStdString(error)));
+      return;
+    }
+    {
+      std::lock_guard<std::mutex> lock(costmap_mutex_);
+      costmap_state_ = state;
+      costmap_dirty_ = true;
+    }
+    refresh_costmap_state();
+    srf_viz::qt::say(status_, "srf-nav.navigation.costmap_changed");
+  });
 }
 
 void NavigationPlugin::refresh_costmap_state() {

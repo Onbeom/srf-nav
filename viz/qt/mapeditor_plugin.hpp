@@ -35,6 +35,8 @@ class MapEditorPlugin final : public QObject, public srf_viz::qt::VizPlugin {
 
  private:
   void refresh_list();
+  template <class Work, class Done>
+  void call(Work work, Done done);
   void open_map();
   void save(const std::string& name, bool overwrite);
   void save_as();

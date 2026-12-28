@@ -2,6 +2,7 @@
 
 #include <QObject>
 
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -45,7 +46,10 @@ class NavigationPlugin final : public QObject, public srf_viz::qt::VizPlugin {
   void remove_last_multi_goal();
   void handle_tool_pose(double x, double y, double yaw, bool from_map);
   void publish_initial_pose(double x, double y, double yaw);
-  bool send_goal(double x, double y, double yaw, bool preview, double z = 0.0);  // z 0 = 높이 없음 (플래너가 지금 고도를 지킨다)
+  template <class Goal>
+  void send(const Goal& goal, bool preview, std::function<void()> done);
+  void send_goal(double x, double y, double yaw, bool preview, double z = 0.0, std::function<void()> sent = {});  // z 0 = 높이 없음 (플래너가 지금 고도를 지킨다). sent = 받아들여진 뒤에
+  void cancel_navigation(bool tell);  // 대상 모두의 이동 목표. tell = 취소했다고 적는다 (못 한 것은 늘 적는다)
   void send_draft();  // 3D 장면에 놓아 둔 목표 (SceneView::goal 의 draft) 를 single_preview_ 대로 보낸다
   void publish_multi(bool preview);
   void apply_costmap_params();
@@ -59,7 +63,8 @@ class NavigationPlugin final : public QObject, public srf_viz::qt::VizPlugin {
   [[nodiscard]] std::string slam_status_text() const;
 
   struct Actions;  // navigate_to_pose / navigate_through_poses / compute_path_* clients
-  std::unique_ptr<Actions> actions_;
+  std::shared_ptr<Actions> actions_;  // 보내는 스레드도 쥔다
+  int sent_ = 0;                      // 보내거나 취소할 때마다: 앞의 것의 늦은 답은 버린다
 
   srf_viz::qt::VizHost* host_ = nullptr;
   QDockWidget* dock_ = nullptr;
@@ -95,6 +100,7 @@ class NavigationPlugin final : public QObject, public srf_viz::qt::VizPlugin {
   bool active_ = false;
   bool costmap_loaded_ = false, plugins_loaded_ = false;
   bool costmap_asking_ = false, plugins_asking_ = false;  // 답을 기다린다 (다른 스레드에서: 답 없는 로봇이 창을 멎게 하지 않는다)
+  int plugins_turn_ = 0;  // 목록을 묻거나 바꿀 때 · ★ 이 바뀔 때마다
   std::string last_goal_status_;
   mutable std::mutex costmap_mutex_;
   std::string costmap_state_;

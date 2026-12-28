@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Qt: goals, "Cancel / stop", the costmap settings and the map editor do not hold up the window either. "Cancel / stop" stops the wheels first, then asks every target at once; a goal that is taken after it is canceled. The map editor is locked while it opens, saves or deletes a map.
 - Qt: the lists of planners and controllers and the settings of the costmaps are read and set without holding up the window (was: 5 seconds at a time while the ★ App did not answer, and E-STOP waited with it).
 - Cancel clears the drawn path: a canceled `navigate_to_pose` publishes an empty `plan`, and the viewers' cancel button also clears a previewed path.
 - Web viewer, SLAM / Map panel: after Start or Stop SLAM the state stayed orange (`slam_mode: mapping`) although it had changed.

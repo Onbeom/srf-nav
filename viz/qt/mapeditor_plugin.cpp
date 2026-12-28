@@ -18,14 +18,19 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
+#include <stdexcept>
+#include <utility>
 
 #include "core/map_text.hpp"  // srf-map
 #include "srf_engine/msgs.hpp"
+#include "srf_engine/net/origin.hpp"
 #include "srf_engine/util/base64.hpp"
 #include "srf_engine/util/json.hpp"
 #include "srf_map/map_srv.hpp"
 #include "srf_nav/codecs.hpp"
 #include "srf_viz/core/i18n.hpp"
+#include "srf_viz/qt/background.hpp"
 #include "srf_viz/qt/viz_model.hpp"
 #include "srf_viz/qt/viz_window.hpp"
 #include "srf_viz/qt/translator.hpp"
@@ -283,6 +288,17 @@ void MapEditorPlugin::refresh_list() {
   if (index >= 0) map_combo_->setCurrentIndex(index);
 }
 
+// 로봇에게 부르는 동안 탭을 잠근다: 그 사이 고친 것이 저장한 것 · 연 것과 섞이지 않게
+template <class Work, class Done>
+void MapEditorPlugin::call(Work work, Done done) {
+  tab_->setEnabled(false);
+  srf_viz::qt::run_in_background(tab_, std::move(work), [this, done = std::move(done)](auto result, const std::string& error) {
+    if (!active_) return;
+    tab_->setEnabled(true);
+    done(std::move(result), error);
+  });
+}
+
 void MapEditorPlugin::open_map() {
   const QString name = map_combo_->currentText();
   if (name.isEmpty()) return;
@@ -290,17 +306,21 @@ void MapEditorPlugin::open_map() {
       QMessageBox::question(tab_, QObject::tr("srf-nav.mapeditor.open"), QObject::tr("srf-nav.mapeditor.there_are_changes_that_are")) != QMessageBox::Yes) {
     return;
   }
-  try {
+  struct Loaded {
+    srf_engine::Json first;
+    Pgm pgm;
+  };
+  call([&node = host_->model().node(), name = name.toStdString()] {
     // 서비스 문자열이 64KB 까지라 조각으로 받는다
     std::vector<std::uint8_t> all;
     srf_engine::Json first;
     for (std::int64_t total = -1; total < 0 || static_cast<std::int64_t>(all.size()) < total;) {
       srf_engine::Json request = srf_engine::Json::object();
-      request["name"] = name.toStdString();
+      request["name"] = name;
       request["offset"] = static_cast<std::int64_t>(all.size());
       request["length"] = kChunk;
       const auto reply = srf_engine::Json::parse(
-          host_->model().node().call_service<srf_engine::msgs::String, srf_engine::msgs::String>(
+          node.call_service<srf_engine::msgs::String, srf_engine::msgs::String>(
               "map_catalog/get_map_image", srf_engine::msgs::String{request.dump()}).data).value_or(srf_engine::Json::object());
       if (!reply["ok"].as_bool()) throw std::runtime_error(reply["message"].as_string(srf_viz::tr("srf-nav.mapeditor.no_answer")));
       if (total < 0) { first = reply; total = reply["total"].as_int(); }
@@ -310,6 +330,13 @@ void MapEditorPlugin::open_map() {
     }
     auto pgm = parse_pgm(all);
     if (!pgm) throw std::runtime_error(srf_viz::tr("srf-nav.mapeditor.not_a_p5_pgm"));
+    return Loaded{std::move(first), std::move(*pgm)};
+  }, [this, name](std::optional<Loaded> loaded, const std::string& error) {
+    if (!loaded) {
+      set_status(QObject::tr("srf-nav.mapeditor.cannot_open").arg(QString::fromStdString(error)));
+      return;
+    }
+    const auto& first = loaded->first;
     std::optional<MapCanvas::Start> start;
     if (first.contains("start") && first["start"].is_object()) {
       start = MapCanvas::Start{first["start"]["x"].as_double(), first["start"]["y"].as_double(), first["start"]["yaw"].as_double()};
@@ -319,50 +346,52 @@ void MapEditorPlugin::open_map() {
     yaml_->setPlainText(QString::fromStdString(yaml));
     yaml_dirty_ = false;
     name_ = name.toStdString();
-    const int w = pgm->width, h = pgm->height;
-    canvas_->load(std::move(*pgm), MapGeo::from_yaml(yaml), start);
+    const int w = loaded->pgm.width, h = loaded->pgm.height;
+    canvas_->load(std::move(loaded->pgm), MapGeo::from_yaml(yaml), start);
     set_status(QString("%1 %2×%3").arg(name).arg(w).arg(h));
-  } catch (const std::exception& error) {
-    set_status(QObject::tr("srf-nav.mapeditor.cannot_open").arg(QString::fromStdString(srf_engine::i18n::local_message(error))));
-  }
+  });
 }
 
 void MapEditorPlugin::save(const std::string& name, bool overwrite) {
   if (!canvas_->has_map()) { set_status(QObject::tr("srf-nav.mapeditor.open_a_map_first")); return; }
-  const auto bytes = pgm_bytes(canvas_->pgm());
   set_status(QObject::tr("srf-nav.mapeditor.saving").arg(QString::fromStdString(name)));
-  try {
+  srf_engine::Json request = srf_engine::Json::object();
+  request["name"] = name;
+  request["from"] = overwrite ? std::string() : name_;
+  request["yaml"] = yaml_->toPlainText().toStdString();
+  if (canvas_->start_changed() && canvas_->start()) {
+    srf_engine::Json start = srf_engine::Json::object();
+    start["x"] = canvas_->start()->x;
+    start["y"] = canvas_->start()->y;
+    start["yaw"] = canvas_->start()->yaw;
+    request["start"] = start;
+  }
+  call([&node = host_->model().node(), request = std::move(request), bytes = pgm_bytes(canvas_->pgm())]() mutable {
+    srf_engine::net::detail::call_stop() = nullptr;  // 창을 닫아도 저장은 끝까지 보낸다
     srf_engine::Json reply = srf_engine::Json::object();
+    request["total"] = static_cast<std::int64_t>(bytes.size());
     for (std::size_t at = 0; at < bytes.size(); at += kChunk) {
-      srf_engine::Json request = srf_engine::Json::object();
-      request["name"] = name;
-      request["from"] = overwrite ? std::string() : name_;
       request["offset"] = static_cast<std::int64_t>(at);
-      request["total"] = static_cast<std::int64_t>(bytes.size());
-      request["yaml"] = yaml_->toPlainText().toStdString();
-      if (canvas_->start_changed() && canvas_->start()) {
-        srf_engine::Json start = srf_engine::Json::object();
-        start["x"] = canvas_->start()->x;
-        start["y"] = canvas_->start()->y;
-        start["yaw"] = canvas_->start()->yaw;
-        request["start"] = start;
-      }
       request["pgm"] = srf_engine::base64::encode(bytes.data() + at, std::min<std::size_t>(kChunk, bytes.size() - at));
       reply = srf_engine::Json::parse(
-          host_->model().node().call_service<srf_engine::msgs::String, srf_engine::msgs::String>(
+          node.call_service<srf_engine::msgs::String, srf_engine::msgs::String>(
               "map_catalog/put_map_image", srf_engine::msgs::String{request.dump()}).data).value_or(srf_engine::Json::object());
       if (!reply["ok"].as_bool()) break;
     }
-    const bool ok = reply["ok"].as_bool();
-    set_status((ok ? QString::fromStdString(name) + ": %1" : QObject::tr("srf-nav.mapeditor.not_saved")).arg(QString::fromStdString(reply["message"].as_string())));
+    return reply;
+  }, [this, name, overwrite](std::optional<srf_engine::Json> reply, const std::string& error) {
+    if (!reply) {
+      set_status(QObject::tr("srf-nav.mapeditor.not_saved").arg(QString::fromStdString(error)));
+      return;
+    }
+    const bool ok = (*reply)["ok"].as_bool();
+    set_status((ok ? QString::fromStdString(name) + ": %1" : QObject::tr("srf-nav.mapeditor.not_saved")).arg(QString::fromStdString((*reply)["message"].as_string())));
     if (ok) {
       canvas_->mark_saved();
       yaml_dirty_ = false;
       if (!overwrite) name_ = name;
     }
-  } catch (const std::exception& error) {
-    set_status(QObject::tr("srf-nav.mapeditor.not_saved").arg(QString::fromStdString(srf_engine::i18n::local_message(error))));
-  }
+  });
 }
 
 void MapEditorPlugin::save_as() {
@@ -384,14 +413,13 @@ void MapEditorPlugin::delete_map() {
       QMessageBox::question(tab_, QObject::tr("srf-nav.mapeditor.delete_the_map"), QObject::tr("srf-nav.mapeditor.delete_the_whole_folder_of").arg(name)) != QMessageBox::Yes) {
     return;
   }
-  try {
-    const auto response = host_->model().node().call_service<srf_map::DeleteMapRequest, srf_map::DeleteMapResponse>(
-        "map_catalog/delete_map", srf_map::DeleteMapRequest{name.toStdString()});
-    set_status(response.result ? QObject::tr("srf-nav.mapeditor.deleted").arg(name) : QObject::tr("srf-nav.mapeditor.not_deleted").arg(QString::fromStdString(response.message)));
-    if (response.result && name_ == name.toStdString()) { canvas_->clear(); yaml_->clear(); name_.clear(); yaml_dirty_ = false; }
-  } catch (const std::exception& error) {
-    set_status(QObject::tr("srf-nav.mapeditor.not_deleted").arg(QString::fromStdString(srf_engine::i18n::local_message(error))));
-  }
+  call([&node = host_->model().node(), name = name.toStdString()] {
+    return node.call_service<srf_map::DeleteMapRequest, srf_map::DeleteMapResponse>("map_catalog/delete_map", srf_map::DeleteMapRequest{name});
+  }, [this, name](std::optional<srf_map::DeleteMapResponse> response, const std::string& error) {
+    const bool deleted = response && response->result;
+    set_status(deleted ? QObject::tr("srf-nav.mapeditor.deleted").arg(name) : QObject::tr("srf-nav.mapeditor.not_deleted").arg(QString::fromStdString(response ? response->message : error)));
+    if (deleted && name_ == name.toStdString()) { canvas_->clear(); yaml_->clear(); name_.clear(); yaml_dirty_ = false; }
+  });
 }
 
 }  // namespace srf_nav::viz
