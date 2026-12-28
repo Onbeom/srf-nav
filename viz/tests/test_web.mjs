@@ -59,7 +59,7 @@ const PAGE = async () => {
 const files = { '/t.html': '<!doctype html><body>', '/srf_nav.js': nav, '/srf_map.js': map + '/artifacts/viz/web/srf_map.js' };
 const server = createServer(async (request, response) => {
   const path = request.url.split('?')[0], html = path.endsWith('.html');
-  const text = html ? files[path] : await readFile(files[path] ?? viz + '/artifacts/web/dist' + path).catch(() => null);
+  const text = html ? files[path] : await readFile(files[path] ?? viz + '/artifacts/web' + path).catch(() => null);
   response.writeHead(text === null ? 404 : 200, { 'content-type': html ? 'text/html' : 'text/javascript' }).end(text);
 }).listen(0, '127.0.0.1');
 await new Promise((ok) => server.once('listening', ok));
