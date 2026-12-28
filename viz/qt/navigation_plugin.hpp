@@ -50,9 +50,10 @@ class NavigationPlugin final : public QObject, public srf_viz::qt::VizPlugin {
   void publish_multi(bool preview);
   void apply_costmap_params();
   void refresh_costmap_state();
-  bool load_costmap_params();  // 읽었으면 true (아직 서비스가 안 보이면 false — 타이머가 다시 부른다)
+  void load_costmap_params();  // 아직 서비스가 안 보이면 그냥 돌아온다 (타이머가 다시 부른다)
   void set_plugin(const std::string& node, const std::string& plugin);
-  bool load_plugins();  // planner_server · controller_server 의 고르는 칸을 서버의 목록으로
+  void load_plugins();  // planner_server · controller_server 의 고르는 칸을 서버의 목록으로
+  void follow_app();
   void tick();  // 300 ms: 안내 글 · goal_status · 웨이포인트 줄 (SLAM 모드) · 못 읽은 파라미터 다시
   void update_hint();
   [[nodiscard]] std::string slam_status_text() const;
@@ -71,7 +72,7 @@ class NavigationPlugin final : public QObject, public srf_viz::qt::VizPlugin {
     QLabel* note = nullptr;  // 지금 것의 설명
   };
   std::vector<PluginBox> plugin_boxes_;
-  std::string plugins_app_;  // 목록을 읽은 App
+  std::string asked_app_;  // 목록 · 파라미터를 물은 App (★). 다른 App 의 늦은 답은 버린다
   QLabel* hint_ = nullptr;
   QPushButton* pose_button_ = nullptr;
   QPushButton* preview_button_ = nullptr;
@@ -93,6 +94,7 @@ class NavigationPlugin final : public QObject, public srf_viz::qt::VizPlugin {
   bool single_preview_ = false;
   bool active_ = false;
   bool costmap_loaded_ = false, plugins_loaded_ = false;
+  bool costmap_asking_ = false, plugins_asking_ = false;  // 답을 기다린다 (다른 스레드에서: 답 없는 로봇이 창을 멎게 하지 않는다)
   std::string last_goal_status_;
   mutable std::mutex costmap_mutex_;
   std::string costmap_state_;

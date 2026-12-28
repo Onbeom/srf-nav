@@ -18,6 +18,8 @@
 #include <QStringList>
 #include <QWidget>
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <map>
 #include <sstream>
@@ -30,6 +32,7 @@
 #include "srf_engine/msgs.hpp"
 #include "srf_engine/qos.hpp"
 #include "srf_viz/core/i18n.hpp"
+#include "srf_viz/qt/background.hpp"
 #include "srf_viz/qt/key_bindings.hpp"
 #include "srf_viz/qt/map_view.hpp"
 #include "srf_viz/qt/scene_view.hpp"
@@ -339,15 +342,23 @@ void NavigationPlugin::tick() {
     return;
   }
   // web 은 응답이 올 때까지 기다린다 — 여기서는 서비스가 보일 때까지 다시 부른다 (한 번 읽으면 그만)
-  costmap_loaded_ = costmap_loaded_ || load_costmap_params();
-  if (const auto app = host_->model().focus_robot(); app != plugins_app_) plugins_app_ = app, plugins_loaded_ = false;  // ★ 이 바뀌면 그 App 의 목록으로
-  plugins_loaded_ = plugins_loaded_ || load_plugins();
+  follow_app();
+  if (!costmap_loaded_ && !costmap_asking_) load_costmap_params();
+  if (!plugins_loaded_ && !plugins_asking_) load_plugins();
   if (const auto goal = host_->model().goal_status(); goal && goal->data != last_goal_status_) {
     last_goal_status_ = goal->data;
     status_->setText(QString::fromStdString(goal->data));  // web 의 goal 줄: 버튼 결과와 goal_status 를 같은 자리에
   }
   update_multi_label();
   update_hint();
+}
+
+// ★ 이 바뀌면 그 App 의 목록으로. 앞 App 의 늦은 답은 버린다
+void NavigationPlugin::follow_app() {
+  if (const auto app = host_->model().focus_robot(); app != asked_app_) {
+    asked_app_ = app, plugins_loaded_ = plugins_asking_ = costmap_asking_ = false;
+    for (const auto& box : plugin_boxes_) box.box->setEnabled(false);  // 읽을 때까지: 앞 App 의 것을 이 App 에게 고르지 않게
+  }
 }
 
 void NavigationPlugin::update_hint() {
@@ -367,74 +378,97 @@ void NavigationPlugin::update_hint() {
 }
 
 // web 과 같다: 목록 · 지금 것은 서버의 <노드>/list_plugins 가 말한다 (글 규칙은 core/nav_text.hpp plugin_choice)
-bool NavigationPlugin::load_plugins() {
+void NavigationPlugin::load_plugins() {
   const auto* peer = host_->model().node().context().peer_network();
-  if (peer != nullptr) {  // peer discovery 전에 동기 RPC 로 UI 를 막지 않는다
+  if (peer != nullptr) {  // peer discovery 전에는 묻지 않는다
     const auto services = peer->remote_services();
     if (std::find(services.begin(), services.end(), "planner_server/list_plugins") == services.end()) {
-      return false;
+      return;
     }
   }
-  for (const auto& [node, box, note] : plugin_boxes_) {
-    try {
-      const auto choice = plugin_choice(host_->model().node().call_service<srf_engine::msgs::String, srf_engine::msgs::String>(node + "/list_plugins", {}).data);
+  plugins_asking_ = true, plugins_loaded_ = true;  // 묻는 사이에 다시 읽으라고 하면 (언어) plugins_loaded_ 가 꺼진다: 답이 온 뒤 다시 묻는다
+  using Answers = std::vector<std::pair<PluginChoice, std::string>>;  // 상자마다 답 · 못 읽은 까닭
+  std::vector<std::string> nodes;
+  for (const auto& box : plugin_boxes_) nodes.push_back(box.node);
+  run_in_background(this, [&node = host_->model().node(), nodes] {
+    Answers answers;
+    for (const auto& name : nodes) {
+      try {
+        answers.push_back({plugin_choice(node.call_service<srf_engine::msgs::String, srf_engine::msgs::String>(name + "/list_plugins", {}).data), ""});
+      } catch (const std::exception& error) {
+        answers.push_back({{}, srf_engine::i18n::local_message(error)});
+      }
+    }
+    return answers;
+  }, [this, app = asked_app_](std::optional<Answers> answers, const std::string&) {
+    if (!active_) return;
+    follow_app();
+    if (app != asked_app_) return;
+    plugins_asking_ = false;
+    for (std::size_t i = 0; answers && i < answers->size(); ++i) {
+      const auto& [choice, error] = (*answers)[i];
+      const auto& [node, box, note] = plugin_boxes_[i];
+      if (!error.empty()) {
+        box->setEnabled(false);
+        note->setText(QString::fromStdString(srf_viz::i18n::text("srf-nav.navigation.cannot_read", error.c_str())));
+        continue;
+      }
       box->clear();
       for (const auto& [value, text] : choice.options) box->addItem(QString::fromStdString(text), QString::fromStdString(value));
       box->setCurrentIndex(box->findData(QString::fromStdString(choice.current)));
       box->setEnabled(!choice.current.empty());
       note->setText(choice.description.empty() ? QString() : QObject::tr(choice.description.c_str()));
-    } catch (const std::exception& error) {
-      box->setEnabled(false);
-      note->setText(QString::fromStdString(srf_viz::i18n::text("srf-nav.navigation.cannot_read", srf_engine::i18n::local_message(error).c_str())));
     }
-  }
-  return true;
+  });
 }
 
 // 고른 것으로 바꾼다 (<노드>/set_plugin — 달리는 중에도). 플러그인은 로봇마다 다르니 기준 ★ 에게만
 void NavigationPlugin::set_plugin(const std::string& node, const std::string& plugin) {
-  std::string error;
-  try {
-    const auto answer = srf_engine::Json::parse(host_->model().node().call_service<srf_engine::msgs::String, srf_engine::msgs::String>(node + "/set_plugin", {plugin}).data);
-    if (!answer || !(*answer)["ok"].as_bool()) error = answer ? (*answer)["error"].as_string() : "?";
-  } catch (const std::exception& failure) {
-    error = srf_engine::i18n::local_message(failure);
-  }
-  if (!error.empty()) status_->setText(QString::fromStdString(srf_viz::i18n::text("srf-nav.navigation.not_switched", error.c_str())));
-  load_plugins();
+  follow_app();
+  plugins_asking_ = true;  // 바꾸는 동안은 묻지 않는다
+  for (const auto& box : plugin_boxes_) box.box->setEnabled(false);
+  run_in_background(this, [&caller = host_->model().node(), node, plugin] {
+    const auto answer = srf_engine::Json::parse(caller.call_service<srf_engine::msgs::String, srf_engine::msgs::String>(node + "/set_plugin", {plugin}).data);
+    if (!answer) return std::string("?");
+    return (*answer)["ok"].as_bool() ? std::string() : (*answer)["error"].as_string();
+  }, [this, app = asked_app_](std::optional<std::string> refused, const std::string& failure) {
+    if (!active_) return;
+    follow_app();
+    if (app != asked_app_) return;
+    if (const std::string error = refused.value_or(failure); !error.empty()) status_->setText(QString::fromStdString(srf_viz::i18n::text("srf-nav.navigation.not_switched", error.c_str())));
+    plugins_asking_ = plugins_loaded_ = false;  // 다시 읽는다
+  });
 }
 
-bool NavigationPlugin::load_costmap_params() {
-  if (host_ == nullptr) {
-    return false;
-  }
-  // peer discovery가 끝나기 전에 동기 RPC로 UI를 막지 않는다.
+void NavigationPlugin::load_costmap_params() {
+  // peer discovery가 끝나기 전에는 묻지 않는다.
   const auto* peer = host_->model().node().context().peer_network();
   if (peer != nullptr) {
     const auto services = peer->remote_services();
     if (services.empty() ||
         std::find(services.begin(), services.end(), "global_costmap/get_parameters") ==
             services.end()) {
-      return false;
-    }
-  }
-  const auto apply = [this](QDoubleSpinBox* spin, const std::string& node,
-                            const std::string& name) {
-    if (spin == nullptr) {
       return;
     }
-    const auto value = host_->model().get_parameter(node, name);
-    if (value && std::holds_alternative<double>(*value)) {
-      spin->setValue(std::get<double>(*value));
+  }
+  static constexpr std::array<std::pair<const char*, const char*>, 6> kParameters{{{"global_costmap", "inflation_radius"}, {"global_costmap", "cost_scaling_factor"},
+      {"local_costmap", "inflation_radius"}, {"local_costmap", "cost_scaling_factor"}, {"local_costmap", "width"}, {"local_costmap", "height"}}};
+  costmap_asking_ = true;
+  run_in_background(this, [&model = host_->model()] {
+    std::array<std::optional<srf_engine::ParamValue>, 6> values;
+    for (std::size_t i = 0; i < values.size(); ++i) values[i] = model.get_parameter(kParameters[i].first, kParameters[i].second);
+    return values;
+  }, [this, app = asked_app_](std::optional<std::array<std::optional<srf_engine::ParamValue>, 6>> values, const std::string&) {
+    if (!active_) return;
+    follow_app();
+    if (app != asked_app_) return;
+    costmap_asking_ = false, costmap_loaded_ = true;
+    const std::array<QDoubleSpinBox*, 6> spins{global_inflation_, global_scaling_, local_inflation_, local_scaling_, local_width_, local_height_};
+    for (std::size_t i = 0; values && i < spins.size(); ++i) {
+      const auto& value = (*values)[i];
+      if (spins[i] != nullptr && value && std::holds_alternative<double>(*value)) spins[i]->setValue(std::get<double>(*value));
     }
-  };
-  apply(global_inflation_, "global_costmap", "inflation_radius");
-  apply(global_scaling_, "global_costmap", "cost_scaling_factor");
-  apply(local_inflation_, "local_costmap", "inflation_radius");
-  apply(local_scaling_, "local_costmap", "cost_scaling_factor");
-  apply(local_width_, "local_costmap", "width");
-  apply(local_height_, "local_costmap", "height");
-  return true;
+  });
 }
 
 void NavigationPlugin::shutdown() {
