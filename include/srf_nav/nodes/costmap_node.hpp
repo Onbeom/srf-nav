@@ -109,6 +109,7 @@ class CostmapNode final : public srf_engine::Node {
   std::optional<srf_engine::msgs::OccupancyGrid> map_;
   std::shared_ptr<Costmap> costmap_;
   std::set<std::pair<int, int>> obstacles_;
+  std::map<std::string, srf_engine::msgs::TransformStamped> scan_poses_;  // source 마다 앞 스캔 때의 센서 자리 (global_frame)
   double last_scan_time_ = -1e18;
   std::vector<srf_engine::Subscription<srf_engine::msgs::LaserScan>> scan_subscriptions_;
   // voxel_layer: 소스별 마지막 점 구름 (global_frame). 높이 구간은 rebuild 때 거른다 (서비스로 바꾸면 바로)

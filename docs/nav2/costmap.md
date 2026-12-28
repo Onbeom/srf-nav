@@ -66,6 +66,7 @@ Converts `map` (OccupancyGrid) cell by cell: **65 or above → 254**, 0~64 → 0
   - cells the beam passed through are **cleared** (up to `raytrace_max_range`, or `range_max` if the beam hit nothing).
   - if the hit point is within `obstacle_max_range`, that cell is **remembered as an obstacle**.
 - The memory is a set of grid coordinates relative to (0, 0) in `global_frame`, so it persists as the rolling window moves. It does not fade over time; cells are cleared **only when a beam passes through them**.
+- When the sensor position jumps (initialpose after a map is loaded, or found again after being lost), the memory is emptied: those cells were marked from a wrong position.
 - With `scan_period > 0`, scans arriving more often than that are dropped.
 - On a rolling costmap, remembered cells that have left the window are forgotten.
 

@@ -15,6 +15,7 @@
 #include "srf_engine/node.hpp"
 #include "srf_nav/nodes/costmap_node.hpp"
 #include "srf_engine/qos.hpp"
+#include "srf_tf/tf_topics.hpp"
 
 #include "test_framework.hpp"
 
@@ -187,4 +188,39 @@ SRF_TEST(costmap_footprint_clearing_and_denoise_layer) {
   off.value.bool_value = false;
   CHECK((source.call_service<srf_engine::msgs::rcl_interfaces::SetParametersRequest, srf_engine::msgs::rcl_interfaces::SetParametersResponse>("local_costmap/set_parameters", {{off}}).results.at(0).successful));
   CHECK(wait_until([&] { return at(1.525, 1.375) == srf_nav::LETHAL_OBSTACLE; }));
+}
+
+// 지도를 불러온 뒤 initialpose 로 자리가 뛰면 그 전에 기억한 칸을 버린다. 달리는 동안에는 빔이 지나갈 때만 지운다
+SRF_TEST(costmap_forgets_laser_obstacles_when_the_robot_is_placed_somewhere_else) {
+  srf_engine::Context context;
+  srf_engine::Node source(context, "source");
+  srf_tf::TransformBroadcaster transforms(source);
+  srf_nav::CostmapNode costmap(context, "test_costmap",
+                               {{"plugins", std::vector<std::string>{"static_layer", "obstacle_layer"}}, {"update_frequency", 20.0}, {"robot_radius", 0.1}});
+  srf_engine::msgs::OccupancyGrid grid;  // 5 x 5 m 빈 지도
+  grid.header.frame_id = "map", grid.info.resolution = 0.05F, grid.info.width = grid.info.height = 100, grid.info.origin.orientation.w = 1.0;
+  grid.data.assign(100 * 100, 0);
+  source.publish("map", grid, srf_engine::QOS_LATCHED);
+  const auto look = [&](double stamp, double x, double y, float angle) {  // 빔 하나: 앞 1 m 에 벽
+    srf_engine::msgs::TransformStamped t;
+    t.header = {stamp, "map"}, t.child_frame_id = "laser", t.transform.translation = {x, y, 0.0}, t.transform.rotation = {0.0, 0.0, 0.0, 1.0};
+    transforms.send_transform(t);
+    srf_engine::msgs::LaserScan scan;
+    scan.header = {stamp, "laser"}, scan.angle_min = scan.angle_max = angle, scan.angle_increment = 0.1F, scan.range_min = 0.1F, scan.range_max = 8.0F, scan.ranges = {1.0F};
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    source.publish("scan", scan, srf_engine::QOS_SENSOR_DATA);
+  };
+  const auto wall = [&](double x, double y) {
+    const auto map = costmap.costmap();
+    const auto cell = map ? map->world_to_map(x, y) : std::nullopt;
+    return cell && map->cost(cell->first, cell->second) == srf_nav::LETHAL_OBSTACLE;
+  };
+  look(1.0, 1.02, 1.02, 0.0F);
+  CHECK(wait_until([&] { return wall(2.02, 1.02); }));
+  look(1.1, 1.07, 1.02, 1.5708F);  // 5 cm 달리며 옆을 봤다
+  CHECK(wait_until([&] { return wall(1.07, 2.02); }));
+  CHECK(wall(2.02, 1.02));  // 빔이 안 지나갔다: 그대로
+  look(1.2, 3.02, 3.02, 0.0F);  // 사실은 여기였다
+  CHECK(wait_until([&] { return wall(4.02, 3.02); }));
+  CHECK(!wall(2.02, 1.02) && !wall(1.07, 2.02));
 }

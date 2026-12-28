@@ -26,6 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - frontier_explorer counted a goal that bt_navigator could not reach (`Succeeded` with an `error_code`) as reached. It is in `failed` now.
 - Destroying a node inside a running Context while one of its callbacks was running could touch members already freed: `collision_monitor`, `planner_server`, `bt_navigator` now wait for their callbacks first.
 - Theta\* could put path points in blocked cells: a straight segment was checked at sample points or Bresenham cells, not at every cell it touches. Along an exact cell corner the outcome also depended on rounding (arm64). `line_clear` now checks every touched cell with integers; paths can be slightly longer around corners.
+- costmap `obstacle_layer`: when the robot's place jumps (initialpose after a map is loaded, found again after being lost), the remembered laser obstacles are dropped. Those marked from the wrong place stayed behind walls and blocked the way.
 
 ### Added
 

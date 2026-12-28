@@ -308,7 +308,6 @@ void CostmapNode::on_map(const srf_engine::msgs::OccupancyGrid& map) {
 }
 
 void CostmapNode::on_scan(const std::string& source, const srf_engine::msgs::LaserScan& scan) {
-  (void)source;
   if (scan_period_.value() > 0.0) {
     const double current = now();
     if (current - last_scan_time_ < scan_period_.value()) {
@@ -355,6 +354,16 @@ void CostmapNode::on_scan(const std::string& source, const srf_engine::msgs::Las
     }
   }
   std::lock_guard<std::mutex> lock(mutex_);
+  // 센서 자리가 갑자기 뛰었다 (지도를 불러온 뒤 initialpose · 위치를 놓쳤다 다시 찾음): 그 전에 기억한 칸은 틀린 자리에 찍은 것이다.
+  //   벽 뒤에 찍힌 것은 빔이 지나가지 않아 영영 안 지워지고, 지도에 없는 벽으로 길을 막는다
+  //   shortcut: 문턱은 상수 — 달려서는 못 내는 속도 (3 m/s · 4 rad/s) 와 칸 몇 개 (0.2 m · 0.2 rad) 를 모두 넘을 때
+  if (const auto last = scan_poses_.find(source); last != scan_poses_.end()) {
+    const auto& from = last->second.transform;
+    const double seconds = std::max(0.0, transform.header.stamp - last->second.header.stamp);
+    const double turned = std::abs(std::remainder(yaw - srf_engine::math::yaw_of(from.rotation), 2.0 * M_PI));
+    if (std::hypot(ox - from.translation.x, oy - from.translation.y) > std::max(0.2, 3.0 * seconds) || turned > std::max(0.2, 4.0 * seconds)) obstacles_.clear();
+  }
+  scan_poses_[source] = transform;
   for (const auto& cell : clears) {
     if (marks.count(cell) == 0) {
       obstacles_.erase(cell);
